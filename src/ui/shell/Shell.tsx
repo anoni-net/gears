@@ -7,7 +7,7 @@ import { LOCALES, getLocale, t, tDynamic } from "../../i18n/index.ts";
 import { navigate, onRouteClick, routeUrl, switchLocale } from "../../router.ts";
 import { COMMUNITY_URL, IS_ONION } from "../../site.ts";
 import { tray } from "../../state.ts";
-import { fileTools } from "../../tools/index.ts";
+import { editorTools, fileTools } from "../../tools/index.ts";
 import { COMMIT, COMMIT_URL, VERSION } from "../../version.ts";
 import { browserDeclines, optedOut, setOptedOut } from "../analytics.ts";
 import { DeskIntro } from "../DeskIntro.tsx";
@@ -306,8 +306,15 @@ export function Shell(props: ShellProps) {
       return;
     }
     tray.select(id);
-    if (route && !TOOL_META[route]) navigate("");
+    // 從空白開始的工具與頁面會蓋過檔案畫面（App 的 selectFile 同一條規則），回到檔案畫面
+    if (route && ![...fileTools, ...editorTools].some((tool) => tool.id === route)) navigate("");
   };
+
+  // 換頁時中間捲回頂端。navigate() 只捲整個視窗，外殼裡捲動的是中間這一欄
+  const content = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (content.current) content.current.scrollTop = 0;
+  }, [route, selected]);
 
   // ⌘O／Ctrl+O 開啟檔案。⌘W、⌘T 這類瀏覽器一定會先攔下，不使用
   useEffect(() => {
@@ -503,7 +510,7 @@ export function Shell(props: ShellProps) {
           <div class="sh-banner">{banner}</div>
 
           <div class="sh-content-row">
-            <main id="sh-content" class={fileOpen ? "sh-content is-file" : atHome ? "sh-content is-start" : "sh-content"}>
+            <main ref={content} id="sh-content" class={fileOpen ? "sh-content is-file" : atHome ? "sh-content is-start" : "sh-content"}>
               {atHome ? <Start onPick={onPick} onOpenTool={onOpenTool} /> : <div class="sh-content-inner">{view}</div>}
             </main>
             {fileOpen && inspectorOpen ? (
