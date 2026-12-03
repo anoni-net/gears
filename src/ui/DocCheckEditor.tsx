@@ -4,6 +4,7 @@ import { type CheckItem, type DocCheck, type HostGroup, checkDocument, groupByHo
 import { track, trackFail } from "./analytics.ts";
 import type { FileEditorProps } from "./types.ts";
 import { callout } from "./callout.ts";
+import { ShellSplit } from "./shell-slots.tsx";
 
 // 文件開啟前檢查：列出文件打開時會連到哪裡、會不會執行程式。只讀檔案的結構，不打開、
 // 不執行、不連線（src/tools/doc-check/）。PDF 可以轉成安全的 PDF：每一頁畫成圖片再組回去，
@@ -123,8 +124,12 @@ export function DocCheckEditor({ blob, format, onDone, onCancel }: FileEditorPro
   const office = ["docx", "xlsx", "pptx", "docm", "xlsm", "pptm", "odt", "ods", "odp", "odg"].includes(format);
 
   return (
-    <div>
-      <p class="hint">{t("docCheck.intro")}</p>
+    <ShellSplit
+      name="doc-check-editor"
+      doc
+      before={<p class="hint">{t("docCheck.intro")}</p>}
+      stage={
+        <>
       <div class={callout(verdict === "clean" ? "info" : verdict === "connect" ? "danger" : "warn")} role="status" data-testid="doc-check-verdict">
         <strong>{tDynamic(`docCheck.verdict.${verdict}`)}</strong>
         <p>{tDynamic(`docCheck.verdict.${verdict}.detail`, { n: String(connect.length) })}</p>
@@ -161,7 +166,10 @@ export function DocCheckEditor({ blob, format, onDone, onCancel }: FileEditorPro
           <LinkGroups groups={linkGroups} />
         </details>
       ) : null}
-
+        </>
+      }
+      side={
+        <>
       <h3>{t("docCheck.section.next")}</h3>
       <p class="hint">{t(pdf ? "docCheck.next.pdf" : office ? "docCheck.next.office" : "docCheck.next.markup")}</p>
       <p class="hint">{t("docCheck.limits")}</p>
@@ -184,6 +192,8 @@ export function DocCheckEditor({ blob, format, onDone, onCancel }: FileEditorPro
           {t("docCheck.safePdfFailed")}
         </p>
       ) : null}
-    </div>
+        </>
+      }
+    />
   );
 }

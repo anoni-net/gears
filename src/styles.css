@@ -1596,6 +1596,7 @@ button.pick-files .icon {
 .desk-user a {
   display: inline-flex;
   align-items: center;
+  min-height: 24px;
   gap: var(--sp-1);
 }
 
@@ -2765,6 +2766,15 @@ button.link {
   font-size: inherit;
 }
 
+/* 不在句子裡、單獨一行的連結按鈕，點擊範圍至少 24 像素高（WCAG 2.5.8） */
+button.link.standalone,
+footer button.link,
+footer .languages a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
 .drop-overlay {
   position: fixed;
   inset: 0;
@@ -3299,6 +3309,13 @@ button.link {
 .tool-models li small {
   flex-basis: 100%;
   color: var(--muted);
+}
+
+/* 模型名稱的連結不在句子裡，點擊範圍至少 24px 高（WCAG 2.2 的 2.5.8） */
+.tool-models li > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 
 /* 已下載的模型：一列一個用途，名稱、大小、刪除。窄螢幕上名稱占滿一行，大小與按鈕並排在下一行 */

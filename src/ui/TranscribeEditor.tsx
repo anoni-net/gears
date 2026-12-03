@@ -28,6 +28,7 @@ import { Icon } from "./Icon.tsx";
 import { track, trackFail } from "./analytics.ts";
 import { useWorking } from "./working.ts";
 import { PrivacyLink } from "./PrivacyLink.tsx";
+import { ShellSplit, useShellSlots } from "./shell-slots.tsx";
 import { ProgressBar } from "./ProgressBar.tsx";
 
 // 逐字稿：把錄音或影片的聲音轉成帶時間的段落。解碼在這裡（Web Audio 只能在主執行緒用），
@@ -435,8 +436,15 @@ export function TranscribeEditor({ blob, format, onCancel }: FileEditorProps) {
     setModel(preferredModel(id));
   };
 
+  const inShell = !!useShellSlots();
+  // 視窗式外殼裡（ShellSplit）：選項與開始的按鈕、轉完之後的整理與下載在檢閱器，中間只放狀態與逐字稿
   return (
-    <div class="transcribe">
+    <ShellSplit
+      name="transcribe"
+      doc
+      sideFirst={segments.length > 0 && !busy}
+      before={
+        <>
       <p class="hint">{t("transcribe.note")}</p>
       {/* 歌聲與背景音樂不會轉成文字：Silero VAD 把它們當成不是說話（src/tools/transcribe/segments.ts）。
           sherpa-onnx 的模型仍用音量判斷，不寫這一句 */}
@@ -542,7 +550,11 @@ export function TranscribeEditor({ blob, format, onCancel }: FileEditorProps) {
           {t("common.cancel")}
         </button>
       </div>
-
+        </>
+      }
+      stage={
+        <>
+      {inShell && !busy && !segments.length && !status ? <p class="sh-stage-empty">{t("shell.stage.transcribe", { button: t("transcribe.start") })}</p> : null}
       <p class={error ? "error" : "hint"} role="status" data-testid="transcribe-status" data-pieces={pieces}>
         {status}
       </p>
@@ -563,7 +575,6 @@ export function TranscribeEditor({ blob, format, onCancel }: FileEditorProps) {
       ) : null}
 
       {segments.length ? (
-        <>
           <ol class="transcript" data-testid="transcript">
             {segments.map((seg, i) => (
               <li key={seg.start}>
@@ -598,6 +609,13 @@ export function TranscribeEditor({ blob, format, onCancel }: FileEditorProps) {
               </li>
             ))}
           </ol>
+      ) : null}
+        </>
+      }
+      side={
+        <>
+      {segments.length ? (
+        <>
           {punctUsable ? (
             <div class="transcribe-punct" data-testid="punct">
               {punctCanStart ? (
@@ -849,6 +867,8 @@ export function TranscribeEditor({ blob, format, onCancel }: FileEditorProps) {
           {t("toolmodels.manageNote")}
         </p>
       </details>
-    </div>
+        </>
+      }
+    />
   );
 }

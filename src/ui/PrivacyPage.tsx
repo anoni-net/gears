@@ -16,7 +16,7 @@ const SECTIONS = [
   ["forms", 3],
   ["models", 4],
   ["remote", 2],
-  ["device", 4],
+  ["device", 5],
   ["contact", 3],
 ] as const;
 

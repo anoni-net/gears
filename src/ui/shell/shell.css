@@ -1,0 +1,1788 @@
+/* 視窗式外殼（第 0 階段的試做）。照 macOS 的 Finder 與預覽程式：淺色、原生感、資訊密度高。
+   只在 ?shell=app 時載入，樣式都掛在 html.shell-mode 或 .sh- 開頭的 class 底下，不影響原本的版面。
+   系統強調色用品牌的 cyan-800 */
+
+html.shell-mode {
+  /* 原本的級距都用 rem，整頁縮成 13px 為基準，工具內容的密度跟著變成桌面軟體的大小 */
+  font-size: 13px;
+  overflow: hidden;
+}
+
+html.shell-mode,
+html.shell-mode body {
+  height: 100%;
+}
+
+.sh-window {
+  --sh-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", "Segoe UI", system-ui, sans-serif;
+  --sh-bg: #ffffff;
+  --sh-sidebar-bg: #f2f2f4;
+  --sh-tabs-bg: #e9e9eb;
+  --sh-canvas: #f6f6f7;
+  --sh-inspector-bg: #fbfbfc;
+  --sh-text: #1d1d1f;
+  --sh-muted: #5f5f64;
+  --sh-faint: #66666b;
+  --sh-line: rgba(0, 0, 0, 0.1);
+  --sh-line-strong: rgba(0, 0, 0, 0.2);
+  --sh-hover: rgba(0, 0, 0, 0.05);
+  --sh-select: rgba(0, 0, 0, 0.08);
+  --sh-accent: var(--brand-cyan-800);
+  --sh-accent-text: #ffffff;
+  /* 文字與圖示用的主色，深色模式換亮一階，在深色底上也有 4.5:1 */
+  --sh-accent-ink: var(--brand-cyan-800);
+  /* 圖示色塊（Shell.tsx 的 Tile）：分類色用淺色模式的那一組，深色模式也一樣，白色圖示才有足夠的對比 */
+  --sh-tile-privacy: #2e7d32;
+  --sh-tile-secure: #a53453;
+  --sh-tile-observe: #026a9d;
+  --sh-tile-neutral: #6e6e73;
+  --sh-menu-bg: rgba(250, 250, 251, 0.96);
+  --sh-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 8px 28px rgba(0, 0, 0, 0.18);
+  --sh-button-bg: #ffffff;
+  --sh-button-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 0.5px 1.5px rgba(0, 0, 0, 0.12);
+
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: var(--sh-sidebar) auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  /* 側邊欄收起與展開時欄寬滑動（Shell.tsx 的 MOTION_MS） */
+  transition: grid-template-columns 0.2s ease;
+  font-family: var(--sh-font);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--sh-text);
+  background: var(--sh-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  .sh-window {
+    --sh-bg: #1e1e1f;
+    --sh-sidebar-bg: #29292b;
+    --sh-tabs-bg: #232325;
+    --sh-canvas: #19191a;
+    --sh-inspector-bg: #232325;
+    --sh-text: #f2f2f4;
+    --sh-muted: #a1a1a6;
+    --sh-faint: #9a9a9f;
+    --sh-accent-ink: var(--brand-cyan-300);
+    --sh-line: rgba(255, 255, 255, 0.1);
+    --sh-line-strong: rgba(255, 255, 255, 0.22);
+    --sh-hover: rgba(255, 255, 255, 0.06);
+    --sh-select: rgba(255, 255, 255, 0.1);
+    --sh-menu-bg: rgba(44, 44, 46, 0.97);
+    --sh-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 8px 28px rgba(0, 0, 0, 0.5);
+    --sh-button-bg: #3a3a3c;
+    --sh-button-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 0.5px 1.5px rgba(0, 0, 0, 0.4);
+  }
+}
+
+.sh-window.no-sidebar {
+  grid-template-columns: 0px 0px minmax(0, 1fr);
+}
+
+/* 拖曳分隔線時不要動畫，寬度跟著滑鼠走 */
+html.sh-resizing .sh-window,
+html.sh-resizing .sh-inspector {
+  transition: none;
+}
+
+.sh-window :focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--sh-accent) 70%, transparent);
+  outline-offset: -2px;
+}
+
+.sh-window .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.sh-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 一般的按鈕改成 macOS 的 push button：小圓角、細外框與一點陰影 */
+.sh-window button,
+.sh-window .button {
+  font: inherit;
+  font-size: 13px;
+  min-height: 24px;
+  padding: 2px 11px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sh-button-bg);
+  color: var(--sh-text);
+  box-shadow: var(--sh-button-shadow);
+}
+
+.sh-window button.primary,
+.sh-window .button.primary {
+  background: var(--sh-accent);
+  color: var(--sh-accent-text);
+  box-shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.2);
+}
+
+.sh-window button:disabled {
+  opacity: 0.45;
+}
+
+.sh-window button.link {
+  min-height: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--link);
+}
+
+.sh-window input:not([type="checkbox"]):not([type="radio"]),
+.sh-window textarea {
+  font: inherit;
+  font-size: 13px;
+  border-radius: 6px;
+}
+
+/* 側邊欄 */
+
+.sh-sidebar {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--sh-sidebar-bg);
+  transition: visibility 0s;
+}
+
+/* 內容維持原本的寬度，收起來時整塊被裁掉，不會擠成一團再消失 */
+.sh-sidebar > * {
+  width: var(--sh-sidebar);
+}
+
+.no-sidebar .sh-sidebar {
+  visibility: hidden;
+  transition: visibility 0s 0.2s;
+}
+
+.sh-brand {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 16px;
+  font-weight: 600;
+}
+
+.sh-badge {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: var(--sh-accent-ink);
+}
+
+.sh-sidebar-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 12px 16px 10px;
+}
+
+.sh-section + .sh-section {
+  margin-top: 12px;
+}
+
+.sh-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 2px 8px;
+}
+
+.sh-window .sh-section-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 24px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sh-faint);
+}
+
+.sh-window .sh-chevron {
+  width: 12px;
+  height: 12px;
+  opacity: 0;
+  transition: transform 0.15s;
+}
+
+.sh-chevron.closed {
+  transform: rotate(-90deg);
+}
+
+.sh-section-head:hover .sh-chevron,
+.sh-section-toggle:focus-visible .sh-chevron,
+.sh-chevron.closed {
+  opacity: 1;
+}
+
+/* 區段收合：高度從內容高滑到 0，照 Finder 側邊欄的「顯示／隱藏」 */
+.sh-section-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.2s ease, visibility 0s;
+}
+
+.sh-section-body > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sh-section-body.closed {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 0.2s ease, visibility 0s 0.2s;
+}
+
+.sh-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sh-row {
+  position: relative;
+}
+
+.sh-window .sh-row-main {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  min-height: 0;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  color: var(--sh-text);
+  text-align: left;
+  text-decoration: none;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.sh-window .sh-row-main:hover {
+  background: var(--sh-hover);
+}
+
+.sh-window .sh-row-main[aria-current] {
+  background: var(--sh-select);
+}
+
+.sh-window .sh-sidebar:focus-within .sh-row-main[aria-current] {
+  background: var(--sh-accent);
+  color: var(--sh-accent-text);
+}
+
+.sh-window .sh-row-icon {
+  flex: none;
+  color: var(--sh-muted);
+}
+
+/* 圖示色塊：圓角方塊、白色圖示，上緣略亮，照 macOS 系統設定的側邊欄 */
+.sh-tile {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  color: #fff;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--tile) 82%, #fff), var(--tile));
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+}
+
+.sh-tile.privacy {
+  --tile: var(--sh-tile-privacy);
+}
+
+.sh-tile.secure {
+  --tile: var(--sh-tile-secure);
+}
+
+.sh-tile.observe {
+  --tile: var(--sh-tile-observe);
+}
+
+.sh-tile.neutral {
+  --tile: var(--sh-tile-neutral);
+}
+
+.sh-window .sh-tile .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.sh-tile.xs {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.sh-window .sh-tile.xs .icon {
+  width: 11px;
+  height: 11px;
+}
+
+.sh-tile.lg {
+  width: 46px;
+  height: 46px;
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.sh-window .sh-tile.lg .icon {
+  width: 26px;
+  height: 26px;
+}
+
+/* 選取的列塗成主色時，藍色的色塊跟底色幾乎一樣，加一圈白邊 */
+.sh-sidebar:focus-within .sh-row-main[aria-current] .sh-tile {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
+}
+
+/* 檔案的狀態：處理過是勾、加密是鎖，在列尾 */
+.sh-window .sh-state {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.sh-state.done {
+  color: var(--ok);
+}
+
+.sh-state.locked {
+  color: var(--sh-muted);
+}
+
+.sh-sidebar:focus-within .sh-row-main[aria-current] .sh-row-icon,
+.sh-sidebar:focus-within .sh-row-main[aria-current] .sh-tag,
+.sh-sidebar:focus-within .sh-row-main[aria-current] .sh-state,
+.sh-sidebar:focus-within .sh-row-main[aria-current] .sh-count {
+  color: inherit;
+}
+
+.sh-sidebar:focus-within .sh-row-main[aria-current] .sh-count {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.sh-thumb {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  object-fit: cover;
+  border-radius: 3px;
+}
+
+.sh-row-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 找到幾項會透露身分的資訊：警示橘的小膠囊，跟 Finder 的未讀數字同一種形狀 */
+.sh-count {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+}
+
+.sh-window .sh-row-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 4px;
+  background: var(--sh-sidebar-bg);
+  box-shadow: none;
+  color: var(--sh-muted);
+  opacity: 0;
+}
+
+.sh-window .sh-row-remove .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.sh-row:hover .sh-row-remove,
+.sh-row-remove:focus-visible {
+  opacity: 1;
+}
+
+.sh-window .sh-tag {
+  flex: none;
+  display: inline-flex;
+  color: var(--sh-faint);
+}
+
+.sh-window .sh-tag .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.sh-empty {
+  margin: 0;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--sh-muted);
+}
+
+/* 分隔線：1px 的線，左右各多 4px 讓滑鼠抓得到。兩邊可以按的東西都離線 12px 以上（WCAG 2.2 的 2.5.8 的間距例外：
+   側邊欄右邊的留白、分頁列左邊的留白、工具列與檢閱器的內距）。點一下不拖曳會在預設寬度與最寬之間切換（2.5.7） */
+.sh-splitter {
+  position: relative;
+  z-index: 2;
+  width: 1px;
+  background: var(--sh-line);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.sh-splitter::after {
+  content: "";
+  position: absolute;
+  inset: 0 -4px;
+}
+
+.sh-splitter:focus-visible {
+  outline-offset: 0;
+}
+
+/* 右邊：工具列、分頁、內容、狀態列 */
+
+.sh-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sh-main > * {
+  flex: none;
+}
+
+.sh-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 12px;
+  background: var(--sh-bg);
+}
+
+.sh-toolbar-group {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sh-toolbar-group.end {
+  gap: 4px;
+}
+
+.sh-window .sh-icon-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--sh-muted);
+}
+
+.sh-window .sh-icon-button .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.sh-window .sh-icon-button.small {
+  width: 24px;
+  height: 24px;
+}
+
+.sh-window .sh-icon-button.small .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.sh-window .sh-icon-button:hover,
+.sh-window .sh-menu-button:hover,
+.sh-window .sh-menu-button[aria-expanded="true"] {
+  background: var(--sh-hover);
+}
+
+.sh-window .sh-icon-button[aria-pressed="true"] {
+  color: var(--sh-text);
+}
+
+.sh-title,
+.sh-head-mount {
+  flex: 1;
+  min-width: 0;
+}
+
+.sh-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 標題與副標上下排，照 macOS 工具列的視窗標題 */
+.sh-title-stack {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sh-title-text {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sh-subtitle {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--sh-muted);
+}
+
+/* 檔案畫面的檔名與下載送到工具列（FileView 的 head 版位） */
+.sh-head .file-head {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.sh-head .file-head > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sh-head .file-head h1 {
+  margin: 0;
+  line-height: 1.25;
+  font-size: 14px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sh-head .file-head .hint {
+  margin: 0;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--sh-muted);
+}
+
+.sh-head .output {
+  margin: 0;
+}
+
+.sh-head .output .buttons {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+}
+
+.sh-head .output .hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 下拉選單 */
+
+.sh-menu {
+  position: relative;
+}
+
+.sh-window .sh-menu-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  min-height: 0;
+  padding: 0 6px 0 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--sh-text);
+}
+
+.sh-window .sh-menu-button .icon {
+  color: var(--sh-muted);
+}
+
+.sh-window .sh-menu-caret {
+  width: 14px;
+  height: 14px;
+}
+
+.sh-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 50;
+  min-width: 15rem;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  border-radius: 9px;
+  background: var(--sh-menu-bg);
+  box-shadow: var(--sh-shadow);
+  backdrop-filter: blur(20px);
+  transform-origin: top right;
+  animation: sh-pop 0.14s ease-out;
+}
+
+@keyframes sh-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+
+.sh-window .sh-menu-list [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: none;
+  box-shadow: none;
+  color: var(--sh-text);
+  justify-content: flex-start;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.sh-window .sh-menu-list [role="menuitem"]:hover,
+.sh-window .sh-menu-list [role="menuitem"]:focus {
+  outline: none;
+  background: var(--sh-accent);
+  color: var(--sh-accent-text);
+}
+
+.sh-window .sh-menu-list [role="menuitem"][aria-disabled="true"] {
+  opacity: 0.4;
+  background: none;
+  color: var(--sh-text);
+}
+
+.sh-window .sh-menu-list .danger:not(:hover):not(:focus) {
+  color: var(--danger-text);
+}
+
+.sh-menu-list .icon {
+  flex: none;
+}
+
+.sh-menu-noicon {
+  flex: none;
+  width: 16px;
+}
+
+.sh-menu-list kbd,
+.sh-window .sh-menu-trail {
+  margin-left: auto;
+  font-family: inherit;
+  color: var(--sh-muted);
+}
+
+.sh-menu-list [role="menuitem"]:hover kbd,
+.sh-menu-list [role="menuitem"]:focus kbd,
+.sh-window .sh-menu-list [role="menuitem"]:hover .sh-menu-trail,
+.sh-window .sh-menu-list [role="menuitem"]:focus .sh-menu-trail {
+  color: inherit;
+}
+
+.sh-menu-sep {
+  height: 1px;
+  margin: 5px 8px;
+  background: var(--sh-line);
+}
+
+/* 分頁，照 Finder：分頁平分寬度，目前的分頁跟內容同色，關閉鈕在左邊、滑鼠移上去才出現 */
+
+.sh-tabs {
+  display: flex;
+  align-items: stretch;
+  height: 28px;
+  padding-left: 12px;
+  overflow: hidden;
+  border-top: 1px solid var(--sh-line);
+  border-bottom: 1px solid var(--sh-line);
+  background: var(--sh-tabs-bg);
+  transition: height 0.2s ease, border-color 0.2s, visibility 0s;
+}
+
+/* 只有一個分頁：分頁列收起來（Shell.tsx），開第二個分頁時往下滑出 */
+.sh-tabs.single {
+  height: 0;
+  border-color: transparent;
+  visibility: hidden;
+  transition: height 0.2s ease, border-color 0.2s, visibility 0s 0.2s;
+}
+
+.sh-tabs ul {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sh-tab {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--sh-line);
+  animation: sh-tab-in 0.2s ease-out;
+}
+
+/* 新分頁從寬度 0 展開，關閉的分頁收回 0，旁邊的分頁跟著滑過去，照 Safari 與 Finder */
+@keyframes sh-tab-in {
+  from {
+    flex-grow: 0.0001;
+    opacity: 0;
+  }
+}
+
+.sh-tab.closing {
+  pointer-events: none;
+  animation: sh-tab-out 0.2s ease-in forwards;
+}
+
+@keyframes sh-tab-out {
+  to {
+    flex-grow: 0.0001;
+    opacity: 0;
+  }
+}
+
+.sh-tab.active {
+  background: var(--sh-bg);
+}
+
+.sh-window .sh-tab-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0 28px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 12px;
+  color: var(--sh-muted);
+}
+
+.sh-tab.active .sh-tab-main {
+  color: var(--sh-text);
+  font-weight: 500;
+}
+
+.sh-window .sh-tab-main:hover {
+  background: var(--sh-hover);
+}
+
+.sh-window .sh-tab-main .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.sh-tab-main span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sh-window .sh-tab-close {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 4px;
+  background: none;
+  box-shadow: none;
+  color: var(--sh-muted);
+  opacity: 0;
+}
+
+.sh-window .sh-tab-close .icon {
+  width: 11px;
+  height: 11px;
+}
+
+.sh-window .sh-tab-close:hover {
+  background: var(--sh-select);
+}
+
+.sh-tab:hover .sh-tab-close,
+.sh-tab-close:focus-visible {
+  opacity: 1;
+}
+
+.sh-tabs > .sh-icon-button {
+  align-self: center;
+  margin: 0 4px;
+}
+
+/* 換版本、語系建議這類提示，放在分頁下面、內容上面 */
+.sh-banner .frame {
+  max-width: none;
+  padding: 6px 12px 0;
+}
+
+.sh-banner .update-bar {
+  margin: 0;
+  padding: 6px 10px;
+}
+
+.sh-banner:empty {
+  display: none;
+}
+
+/* 內容 */
+
+.sh-main > .sh-content-row {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.sh-window main.sh-content {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  overflow: auto;
+}
+
+.sh-content-inner {
+  max-width: 60rem;
+  padding: 20px 32px 48px;
+}
+
+/* 開始畫面 */
+
+.sh-start {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 28px 32px 48px;
+}
+
+.sh-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 28px 24px;
+  border: 1.5px dashed var(--sh-line-strong);
+  border-radius: 12px;
+  text-align: center;
+}
+
+.sh-window .sh-drop > .icon {
+  width: 40px;
+  height: 40px;
+  color: var(--sh-faint);
+}
+
+.sh-drop-title {
+  margin: 6px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sh-drop-note {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--sh-muted);
+}
+
+.sh-grid-group h2 {
+  margin: 28px 0 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.sh-grid-desc {
+  margin: 2px 0 10px;
+  font-size: 12px;
+  color: var(--sh-muted);
+}
+
+.sh-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sh-grid a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 12px 8px 10px;
+  border-radius: 8px;
+  color: var(--sh-text);
+  text-align: center;
+  text-decoration: none;
+}
+
+.sh-grid a:hover {
+  background: var(--sh-hover);
+}
+
+.sh-grid .ic {
+  width: 44px;
+  height: 44px;
+}
+
+.sh-grid .ic .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.sh-grid-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+.sh-grid-when {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--sh-muted);
+}
+
+.sh-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 24px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--sh-line);
+  font-size: 11px;
+  color: var(--sh-muted);
+}
+
+.sh-legend div {
+  display: flex;
+  gap: 6px;
+}
+
+.sh-legend dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+}
+
+.sh-legend dd {
+  margin: 0;
+}
+
+.sh-about {
+  margin-top: 20px;
+}
+
+/* 檔案畫面：中間是燈箱，預覽置中，處理紀錄在下面 */
+
+.sh-window main.sh-content.is-file {
+  overflow: hidden;
+}
+
+.sh-content.is-file .sh-content-inner {
+  height: 100%;
+  max-width: none;
+  padding: 0;
+}
+
+.sh-content.is-file .file {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  height: 100%;
+  gap: 0;
+}
+
+.sh-content.is-file .file-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  border-radius: 0;
+  background: var(--sh-canvas);
+}
+
+.sh-content.is-file .file-main > .preview {
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+  padding: 28px;
+}
+
+.sh-content.is-file .file-main .preview img,
+.sh-content.is-file .file-main .preview video {
+  max-width: 100%;
+  max-height: 100%;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 18px rgba(0, 0, 0, 0.14);
+}
+
+.sh-content.is-file .file-main > .steps {
+  flex: none;
+  max-height: 40%;
+  overflow: auto;
+  padding: 8px 16px 10px;
+  border-top: 1px solid var(--sh-line);
+  background: var(--sh-bg);
+}
+
+.sh-content.is-file .file-main > .steps:only-child {
+  flex: 1;
+  max-height: none;
+}
+
+.sh-content.is-file .steps h2 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  color: var(--sh-faint);
+}
+
+.sh-content.is-file .editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sh-content.is-file .editor:not(:has(> .in-shell)) {
+  overflow: auto;
+  padding: 16px 24px;
+}
+
+/* 遮蔽：畫布佔滿中間，換頁在上面 */
+.redact.in-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--sh-canvas);
+}
+
+.redact.in-shell .redact-pages {
+  flex: none;
+  justify-content: center;
+  margin: 0;
+  padding: 6px;
+  border-bottom: 1px solid var(--sh-line);
+  background: var(--sh-bg);
+}
+
+.redact.in-shell .redact-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  margin: 0;
+  padding: 24px;
+}
+
+.redact.in-shell .redact-canvas {
+  max-width: 100%;
+  max-height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 18px rgba(0, 0, 0, 0.14);
+}
+
+/* 其他編輯畫面（src/ui/shell-slots.tsx 的 ShellSplit）：中間是要操作的頁面、影格或畫布，
+   說明、選項與動作列在檢閱器 */
+.sh-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--sh-canvas);
+}
+
+.sh-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 24px;
+}
+
+.sh-stage > .buttons {
+  justify-content: center;
+  margin: 0 0 10px;
+}
+
+.sh-stage > .hint[role="status"] {
+  margin: 0 0 10px;
+  text-align: center;
+}
+
+.sh-stage .page-grid {
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  margin: 0;
+}
+
+.sh-stage .print-dots-canvas {
+  display: flex;
+  justify-content: center;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  background: none;
+}
+
+.sh-stage .print-dots-canvas canvas {
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 18px rgba(0, 0, 0, 0.14);
+  background: #fff;
+}
+
+.sh-stage .print-dots-canvas:not(.zoomed) canvas {
+  max-height: calc(100vh - 220px);
+  width: auto;
+}
+
+.sh-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.sh-side > p,
+.sh-side fieldset,
+.sh-side details {
+  margin: 0;
+}
+
+.sh-side .pdf-pages-toolbar {
+  display: flex;
+  gap: 6px;
+}
+
+/* 動作列在最後時固定在檢閱器底部（ShellSplit 的編輯畫面）。後面還有錯誤訊息時照一般的排法，
+   固定的動作列會蓋住它 */
+.sh-side > .buttons.action-bar:last-child,
+.sh-side > .redact-actions:last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 8px -14px -16px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--sh-line);
+  background: var(--sh-inspector-bg);
+}
+
+.sh-side > .redact-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.sh-side > .redact-actions p {
+  margin: 0;
+}
+
+.sh-side > .redact-actions .buttons.action-bar {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+/* 放進檢閱器的編輯畫面：選項卡片排成一欄 */
+.sh-inspector .editor {
+  display: flex;
+  flex-direction: column;
+}
+
+.sh-inspector .editor .choices {
+  grid-template-columns: 1fr;
+}
+
+/* 選項型的編輯畫面內容不長，動作列接在選項後面，主要按鈕靠右，照 macOS 對話框的排法 */
+.sh-inspector .editor .buttons.action-bar {
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sh-line);
+}
+
+.sh-inspector .editor .missing {
+  text-align: right;
+}
+
+/* 檢閱器 */
+
+.sh-inspector {
+  flex: none;
+  width: var(--sh-inspector);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--sh-inspector-bg);
+  transition: width 0.2s ease, visibility 0s;
+}
+
+.sh-inspector > * {
+  width: var(--sh-inspector);
+}
+
+.sh-inspector.closed {
+  width: 0;
+  visibility: hidden;
+  transition: width 0.2s ease, visibility 0s 0.2s;
+}
+
+.sh-inspector-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--sh-line);
+  font-weight: 650;
+}
+
+.sh-inspector-head:has(.tool-title) .sh-inspector-label {
+  display: none;
+}
+
+.sh-inspector-title .tool-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.sh-inspector-title .ic {
+  width: 24px;
+  height: 24px;
+}
+
+.sh-inspector-title .ic .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.sh-inspector-mount {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.sh-inspector-body {
+  padding: 4px 14px 16px;
+}
+
+.sh-inspector .panel h2,
+.sh-inspector .qr-found h2 {
+  margin: 16px 0 6px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--sh-faint);
+}
+
+.sh-inspector .panel h2:first-child {
+  margin-top: 10px;
+}
+
+.sh-inspector .panel h3,
+.sh-inspector .shelf-group h3 {
+  margin: 10px 0 4px;
+  font-size: 11px;
+  color: var(--sh-muted);
+}
+
+.sh-inspector .findings {
+  gap: 6px;
+}
+
+.sh-inspector .findings li {
+  padding: 1px 0 1px 9px;
+  border-left-width: 2px;
+}
+
+.sh-inspector .findings li > span {
+  font-size: 12px;
+}
+
+.sh-inspector .findings code {
+  font-size: 11.5px;
+}
+
+.sh-inspector .shelf {
+  gap: 4px;
+}
+
+.sh-inspector .shelf li {
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border-color: var(--sh-line);
+  background: var(--sh-bg);
+}
+
+.sh-inspector .shelf li.compact {
+  padding: 5px 2px;
+  border-radius: 0;
+  border-color: var(--sh-line);
+  background: none;
+}
+
+.sh-inspector .shelf li.compact > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sh-inspector .shelf .ic {
+  width: 28px;
+  height: 28px;
+}
+
+.sh-inspector .shelf .ic .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.sh-inspector .shelf-name strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sh-inspector .shelf-name small {
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.sh-inspector .shelf li.compact .shelf-name small {
+  font-size: 11.5px;
+}
+
+.sh-inspector .shelf li.compact button,
+.sh-inspector .shelf button {
+  min-height: 24px;
+  padding: 1px 10px;
+}
+
+.sh-inspector .badge {
+  font-size: 10px;
+}
+
+.sh-inspector .hint {
+  font-size: 12px;
+}
+
+/* 遮蔽的選項：自動尋找排成一欄，套用與取消固定在檢閱器底部 */
+.redact-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+}
+
+.redact-side p {
+  margin: 0;
+}
+
+.redact-side .redact-auto {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  margin: 4px 0 0;
+}
+
+.sh-window .redact-side .redact-auto button {
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 26px;
+}
+
+.redact-side .redact-toolbar-divider {
+  height: 1px;
+  margin: 3px 0;
+  background: var(--sh-line);
+}
+
+.redact-side .icon-button .label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+}
+
+.redact-side .redact-actions {
+  position: sticky;
+  bottom: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin: 8px -14px -16px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--sh-line);
+  background: var(--sh-inspector-bg);
+}
+
+.redact-side .redact-actions .buttons.action-bar {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+/* 狀態列，照 Finder 的路徑列與狀態列 */
+
+.sh-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 24px;
+  padding: 0 12px;
+  overflow: hidden;
+  border-top: 1px solid var(--sh-line);
+  background: var(--sh-bg);
+  font-size: 11px;
+  color: var(--sh-muted);
+  white-space: nowrap;
+}
+
+.sh-status a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: inherit;
+}
+
+.sh-status code {
+  font-size: 10.5px;
+}
+
+.sh-status-error {
+  color: var(--danger-text);
+}
+
+.sh-spacer {
+  flex: 1;
+}
+
+.sh-langs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sh-window .sh-langs .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.sh-window .sh-langs button {
+  min-height: 24px;
+  padding: 0 4px;
+  background: none;
+  box-shadow: none;
+  font-size: 11px;
+  color: var(--sh-muted);
+}
+
+.sh-window .sh-langs button[aria-current="true"] {
+  color: var(--sh-text);
+  font-weight: 600;
+}
+
+/* 結果本身是要讀的內容（文件開啟前檢查）：中間排成一頁文件 */
+.sh-split.sh-doc .sh-stage {
+  background: var(--sh-bg);
+}
+
+.sh-split.sh-doc .sh-stage > * {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+.sh-split.sh-doc .sh-stage > .callout {
+  margin-bottom: 14px;
+}
+
+/* 動作列在中間時（逐字稿的選項很長）也固定在底部，捲動選項時開始的按鈕一直看得到 */
+.sh-side .buttons.action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--sh-line);
+}
+
+.sh-side > .redact-actions .buttons.action-bar {
+  position: static;
+  padding: 0;
+  border-top: 0;
+}
+
+.sh-split.sh-doc .sh-stage > .hint[role="status"]:empty {
+  display: none;
+}
+
+.sh-split .sh-stage > .sh-stage-empty {
+  max-width: 28rem;
+  margin: 18vh auto 0;
+  text-align: center;
+  color: var(--sh-muted);
+}
+
+/* 放進檢閱器的編輯畫面：固定在底部的動作列用檢閱器的底色 */
+.sh-inspector .editor .buttons.action-bar,
+.sh-side .buttons.action-bar {
+  background: var(--sh-inspector-bg);
+}
+
+/* 檢閱器關掉、裡面有編輯畫面時，排在中間的下方（Shell.tsx 的 docked） */
+.sh-dock {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  max-height: 42%;
+  border-top: 1px solid var(--sh-line-strong);
+  background: var(--sh-inspector-bg);
+}
+
+.sh-dock .sh-inspector-head {
+  min-height: 32px;
+}
+
+.sh-banner .sh-notice {
+  margin: 6px 12px;
+}
+
+/* 逐字稿：播放器在中間的上方 */
+.sh-content.is-file .sh-player {
+  flex: none;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--sh-line);
+  background: var(--sh-canvas);
+}
+
+.sh-content.is-file .sh-player .preview {
+  margin: 0;
+  padding: 0;
+}
+
+.sh-content.is-file .sh-player audio,
+.sh-content.is-file .sh-player video {
+  display: block;
+  width: 100%;
+  max-height: 30vh;
+}
+
+/* macOS 的分段控制：選項少（四個以內）時接成一條，選中的那一段是白底加陰影。原生的圓鈕藏起來，
+   選取狀態與焦點照樣由 input 提供 */
+.sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) {
+  gap: 0;
+}
+
+.sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label {
+  position: relative;
+  min-height: 24px;
+  padding: 2px 12px;
+  border: 0;
+  border-radius: 0;
+  background: var(--sh-tabs-bg);
+  box-shadow: none;
+  font-weight: 400;
+  transition: background-color 0.15s;
+}
+
+.sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label:first-of-type {
+  border-radius: 7px 0 0 7px;
+}
+
+.sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label:last-of-type {
+  border-radius: 0 7px 7px 0;
+}
+
+.sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label:has(input:checked) {
+  border-radius: 6px;
+  background: var(--sh-button-bg);
+  box-shadow: var(--sh-button-shadow);
+  font-weight: 550;
+}
+
+.sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label:has(input:focus-visible) {
+  z-index: 1;
+  outline: 2px solid color-mix(in srgb, var(--sh-accent) 70%, transparent);
+}
+
+/* 選項多的（逐字稿的語言）維持一顆一顆，換成 macOS 的小按鈕外觀 */
+.sh-window fieldset.segmented:not(.stacked):has(> label:nth-of-type(5)) {
+  gap: 4px;
+}
+
+.sh-window fieldset.segmented:not(.stacked):has(> label:nth-of-type(5)) > label {
+  min-height: 24px;
+  padding: 1px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sh-button-bg);
+  box-shadow: var(--sh-button-shadow);
+}
+
+.sh-window fieldset.segmented:not(.stacked):has(> label:nth-of-type(5)) > label:has(input:checked) {
+  background: var(--sh-accent);
+  color: var(--sh-accent-text);
+  font-weight: 500;
+}
+
+.sh-window fieldset.segmented:not(.stacked):has(> label:nth-of-type(5)) > label input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sh-window fieldset.segmented:not(.stacked):has(> label:nth-of-type(5)) > label:has(input:focus-visible) {
+  outline: 2px solid color-mix(in srgb, var(--sh-accent) 70%, transparent);
+  outline-offset: 1px;
+}
+
+/* 選項卡片在檢閱器裡改成 macOS 的圓鈕清單：不要外框與底色，說明是灰色小字 */
+.sh-window .choices .check,
+.sh-window .transcribe > .check,
+.sh-window fieldset.segmented.stacked > label {
+  margin: 0;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.sh-window .choices .check:has(input:checked),
+.sh-window fieldset.segmented.stacked > label:has(input:checked) {
+  background: none;
+  box-shadow: none;
+}
+
+.sh-window .choices .check small {
+  color: var(--sh-muted);
+}
+
+.sh-window input[type="radio"],
+.sh-window input[type="checkbox"] {
+  accent-color: var(--sh-accent);
+}
+
+/* 系統設定減少動態效果時，外殼的動畫與滑動都直接到終點 */
+@media (prefers-reduced-motion: reduce) {
+  .sh-window,
+  .sh-window *,
+  .sh-window *::before,
+  .sh-window *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+}
+
+/* 關掉最後第二個分頁時焦點移到內容區，內容區不在 Tab 順序裡，不畫外框 */
+.sh-window .sh-content:focus {
+  outline: none;
+}

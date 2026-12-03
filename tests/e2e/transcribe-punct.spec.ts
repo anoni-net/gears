@@ -194,7 +194,7 @@ test("標點建議：有建議時的畫面沒有無障礙問題，深色模式�
   await expect(page.getByTestId("punct-status")).toHaveText(/^2 段有建議的標點/);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
-    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     expect(result.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join(" | ")})`), colorScheme).toEqual([]);
   }
 });

@@ -33,6 +33,8 @@ import { AboutPage } from "./ui/AboutPage.tsx";
 import { WhyPage } from "./ui/WhyPage.tsx";
 import { TestingPage } from "./ui/TestingPage.tsx";
 import { type FileSample, makeSampleFile } from "./ui/samples.ts";
+import { SHELL_WIDE, shellEnabled } from "./ui/shell-slots.tsx";
+import type { ShellProps } from "./ui/shell/Shell.tsx";
 
 const isCreateTool = (id: string) => createTools.some((tool) => tool.id === id);
 // 處理整個暫存區的工具，加入檔案時留在原畫面（CreateTool 的 tray）
@@ -47,6 +49,15 @@ function BenchView() {
   }, []);
   return View ? <View /> : null;
 }
+// 視窗式外殼（試做）用到時才載入，沒有打開的讀者不會下載它的程式與樣式
+function useShell(on: boolean) {
+  const [Shell, setShell] = useState<ComponentType<ShellProps> | null>(null);
+  useEffect(() => {
+    if (on && !Shell) void import("./ui/shell/Shell.tsx").then((m) => setShell(() => m.Shell));
+  }, [on]);
+  return on ? Shell : null;
+}
+
 const isFileTool = (id: string) => [...fileTools, ...editorTools].some((tool) => tool.id === id);
 
 // 整個頁面都能拖放，不必瞄準某一塊區域。
@@ -204,6 +215,7 @@ export function App() {
   useKeepTray(state.files.length > 0);
   const route = useRoute();
   const wide = useMedia(WIDE);
+  const Shell = useShell(shellEnabled && useMedia(SHELL_WIDE));
   // 建議與回饋記下讀者從哪個工具過來（src/feedback.ts），在建議與回饋裡換語系時不變
   const from = useRef("");
   if (route !== "feedback") from.current = route;
@@ -373,6 +385,61 @@ export function App() {
     />
   );
 
+  const banner = (
+    <>
+      {/* 外層的 frame 負責左右留白，提示框本身才有邊框，窄螢幕上不會貼齊螢幕邊緣 */}
+      {offline.update && (!working || offline.updating) ? (
+        <div class="frame">
+          <div class="update-bar" role="status">
+            <span>{t(offline.carryFailed ? "app.updateCarryFailed" : offline.idle ? "app.updateIdle" : "app.update")}</span>
+            <button type="button" class="primary" onClick={offline.update} disabled={offline.updating}>
+              {t(offline.updating ? "app.updating" : "app.updateReload")}
+            </button>
+          </div>
+        </div>
+      ) : offline.updated ? (
+        <div class="frame">
+          <div class="update-bar" role="status">
+            <span>{t(offline.updated === "kept" ? "app.updatedKept" : offline.updated === "lost" ? "app.updatedLost" : "app.updated", { version: VERSION })}</span>
+            <button type="button" onClick={offline.dismissUpdated}>
+              {t("app.updatedClose")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <LocaleHint />
+    </>
+  );
+  const fileInput = <input ref={input} type="file" multiple hidden onChange={onChange} data-testid="file-input" />;
+  const dropOverlay = dragging ? (
+    <div class="drop-overlay" aria-hidden="true">
+      {t("desk.dragging")}
+    </div>
+  ) : null;
+
+  if (Shell)
+    return (
+      <div class={dragging ? "app dragging" : "app"}>
+        <Shell
+          route={route}
+          files={state.files}
+          selected={state.selected}
+          busy={state.busy}
+          failed={state.failed}
+          fileOpen={fileOpen}
+          titled={titled}
+          view={view}
+          banner={banner}
+          offlineReady={offline.ready}
+          keep={groupOf(route) === "check" || state.files.every((f) => f.intent === "check")}
+          onPick={pick}
+          onOpenTool={(id) => openTool(id)}
+        />
+        {fileInput}
+        {dropOverlay}
+      </div>
+    );
+
   return (
     <div class={dragging ? "app dragging" : "app"}>
       {/* 頁首的排版跟新聞導讀一致：anoni.net 字標、分隔線、產品名稱，右邊是回到桌面與清空暫存區。
@@ -407,29 +474,9 @@ export function App() {
         </div>
       </header>
 
-      <input ref={input} type="file" multiple hidden onChange={onChange} data-testid="file-input" />
+      {fileInput}
 
-      {/* 外層的 frame 負責左右留白，提示框本身才有邊框，窄螢幕上不會貼齊螢幕邊緣 */}
-      {offline.update && (!working || offline.updating) ? (
-        <div class="frame">
-          <div class="update-bar" role="status">
-            <span>{t(offline.carryFailed ? "app.updateCarryFailed" : offline.idle ? "app.updateIdle" : "app.update")}</span>
-            <button type="button" class="primary" onClick={offline.update} disabled={offline.updating}>
-              {t(offline.updating ? "app.updating" : "app.updateReload")}
-            </button>
-          </div>
-        </div>
-      ) : offline.updated ? (
-        <div class="frame">
-          <div class="update-bar" role="status">
-            <span>{t(offline.updated === "kept" ? "app.updatedKept" : offline.updated === "lost" ? "app.updatedLost" : "app.updated", { version: VERSION })}</span>
-            <button type="button" onClick={offline.dismissUpdated}>
-              {t("app.updatedClose")}
-            </button>
-          </div>
-        </div>
-      ) : null}
-      <LocaleHint />
+      {banner}
 
       {/* 授權、建議與回饋這類工具以外的頁面不顯示暫存區，內容的位置跟首頁相同（styles.css 的 .workbench.solo）。
           寬螢幕上左邊那一欄放暫存區的摘要、使用者區的頁面與本頁目錄（src/ui/PageAside.tsx），手機上不顯示 */}
@@ -511,11 +558,7 @@ export function App() {
         </div>
       </footer>
 
-      {dragging ? (
-        <div class="drop-overlay" aria-hidden="true">
-          {t("desk.dragging")}
-        </div>
-      ) : null}
+      {dropOverlay}
     </div>
   );
 }

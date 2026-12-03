@@ -23,6 +23,7 @@ import { routeUrl } from "../router.ts";
 import { track } from "./analytics.ts";
 import { type Reason, type ShelfEntry, buildShelf } from "./shelf.ts";
 import { useSignals } from "./shelf-signals.ts";
+import { Slot, useShellSlots } from "./shell-slots.tsx";
 
 // 預覽圖。Brave、Chrome、Firefox 不能直接顯示 HEIC，載入失敗時改用 libheif 解碼，
 // 畫成 PNG 再顯示。解碼也失敗時說明原因，中繼資料照樣能處理
@@ -468,6 +469,8 @@ function QrInImage({ blob, onOpenTool }: { blob: Blob; onOpenTool: Props["onOpen
 
 // 要在圖上操作的編輯畫面，用整個寬度（FileView 的 wide）
 const WIDE_EDITORS = new Set(["redact", "print-dots", "pdf-pages", "video-frames"]);
+// 視窗式外殼裡另外佔滿中間的：結果本身就是要讀的內容（逐字稿、檢查到的連線）
+const SHELL_CENTER = new Set(["transcribe", "doc-check"]);
 
 export function FileView({ file, others, index, busy, preferred, onOpenTool }: Props) {
   const current = file.versions.at(-1)!;
@@ -521,7 +524,11 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
 
   // 要在圖上操作的編輯畫面（框選、勾頁面、挑影格）本身就是預覽，用整個寬度。其他的編輯畫面放在右欄，
   // 左邊的預覽與處理紀錄留著：看著照片選尺寸、選加密方式，畫面不會整個換掉
-  const wide = !!editing && WIDE_EDITORS.has(editing);
+  // 視窗式外殼（試做）裡，要在圖上操作的編輯畫面佔滿中間、選項在右邊的檢閱器。只有選項的編輯畫面
+  // （加密、縮成常見尺寸這類）整個放進檢閱器，中間的預覽與處理紀錄留著
+  const inShell = !!useShellSlots();
+  const wide = !!editing && (WIDE_EDITORS.has(editing) || (inShell && SHELL_CENTER.has(editing)));
+  const sideEditor = inShell && !!editing && !wide;
   const editorRef = useRef<HTMLElement>(null);
   useEffect(() => {
     // 從下方的工具列打開時，編輯畫面在預覽的旁邊或下面，捲過去
@@ -537,6 +544,7 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
       aria-labelledby="file-title"
       ref={section}
     >
+      <Slot name="head">
       <div class="file-head">
         <div>
           <h1 id="file-title">{file.name}</h1>
@@ -548,6 +556,7 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
         </div>
         {current.tool && !editing ? <Output version={current} name={outputName(file, index)} /> : null}
       </div>
+      </Slot>
 
       {/* 左欄是檔案本身：現在的樣子，以及怎麼變成這樣。右欄是動作：找到的資訊與工具，或是打開的編輯畫面。
           處理紀錄放在預覽下面，看結果時順著讀到這一步做了什麼。只有原檔時也顯示，第一次處理之後，
@@ -559,12 +568,21 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
           <Steps file={file} busy={busy || !!editing} />
         </div>
       ) : null}
+      {/* 外殼裡的逐字稿佔滿中間，播放器留在上方，對照錄音校對 */}
+      {inShell && editing === "transcribe" && media ? (
+        <div class="sh-player">
+          <MediaPreview blob={current.blob} format={current.format} />
+        </div>
+      ) : null}
       {editing ? (
+        <Slot name={sideEditor ? "inspector" : "none"}>
         <section class={wide ? "editor wide" : "editor"} aria-labelledby="editor-title" ref={editorRef}>
-          <h2 id="editor-title" class="tool-title">
-            <IconCircle name={TOOL_META[editing]!.icon} cat={TOOL_META[editing]!.cat} />
-            {tDynamic(`tool.${editing}`)}
-          </h2>
+          <Slot name="inspectorTitle">
+            <h2 id="editor-title" class="tool-title">
+              <IconCircle name={TOOL_META[editing]!.icon} cat={TOOL_META[editing]!.cat} />
+              {tDynamic(`tool.${editing}`)}
+            </h2>
+          </Slot>
           <FileEditorView
             id={editing}
             blob={base.current.blob}
@@ -594,7 +612,9 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
             </p>
           ) : null}
         </section>
+        </Slot>
       ) : (
+        <Slot name="inspector">
         <div class="panel">
           {/* 加密之後給對方的說明，比較長，放在右欄最上面，不擠在檔名那一列 */}
           {current.tool === "encrypt" ? <RecipientNote version={current} /> : null}
@@ -647,6 +667,7 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
             </p>
           ) : null}
         </div>
+        </Slot>
       )}
     </section>
   );

@@ -21,6 +21,7 @@ import type { PdfPages } from "./pdf-pages.ts";
 import { useWorking } from "./working.ts";
 import { ProgressBar } from "./ProgressBar.tsx";
 import { EditorHelp } from "./EditorHelp.tsx";
+import { Slot, useShellSlots } from "./shell-slots.tsx";
 
 // 編輯時畫面上的圖最多 1600 像素寬，框的座標一律存成原圖的像素
 const PREVIEW_MAX = 1600;
@@ -88,6 +89,7 @@ async function render(bitmap: ImageBitmap, boxes: Box[], format: Format, exif: U
 
 export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEditorProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const inShell = !!useShellSlots();
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
   // PDF 一頁一頁框選，每一頁的框分開存。圖片只有一頁
   const isPdf = format === "pdf";
@@ -125,7 +127,7 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
   const start = useRef<[number, number] | null>(null);
   // 畫布上的手指。兩根以上就改成捲動頁面，記下上一次的中點
   const touches = useRef(new Map<number, [number, number]>());
-  // 鍵盤操作：方向鍵移動游標，Enter 先標一個角、再標對角
+  // 鍵盤操作：方向鍵移動游標，Enter 先標一個角、再標對角。滑鼠與手指也可以不拖拉，點一下標一個角、再點對角（WCAG 2.5.7）
   const [cursor, setCursor] = useState<[number, number] | null>(null);
   const [corner, setCorner] = useState<[number, number] | null>(null);
   const panning = useRef<number | null>(null);
@@ -273,6 +275,17 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
       ctx.moveTo(cx, cy - 12);
       ctx.lineTo(cx, cy + 12);
       ctx.stroke();
+    } else if (corner) {
+      // 用滑鼠或手指標的第一個角
+      const [cx, cy] = [corner[0] * scale, corner[1] * scale];
+      ctx.strokeStyle = "#e53935";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx - 12, cy);
+      ctx.lineTo(cx + 12, cy);
+      ctx.moveTo(cx, cy - 12);
+      ctx.lineTo(cx, cy + 12);
+      ctx.stroke();
     }
   }, [bitmap, boxes, maybe, draft, scale, cursor, corner]);
 
@@ -295,6 +308,7 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
     } else if (e.key === "Escape" && corner) {
       e.preventDefault();
       setCorner(null);
+      setDraft(null);
     } else if ((e.key === "Delete" || e.key === "Backspace") && boxes.length) {
       e.preventDefault();
       setBoxes((list) => list.slice(0, -1));
@@ -319,6 +333,8 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
       return;
     }
     canvas.current!.setPointerCapture(e.pointerId);
+    // preventDefault 擋掉了點擊時的焦點，自己移過來，Escape 才取消得了標了一半的框
+    canvas.current!.focus({ preventScroll: true });
     start.current = toImage(e);
   };
   const move = (e: PointerEvent) => {
@@ -329,9 +345,11 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
       panning.current = now;
       return;
     }
-    if (!start.current || !bitmap) return;
+    if (!bitmap) return;
     const [x, y] = toImage(e);
-    setDraft(boxFromPoints(start.current[0], start.current[1], x, y, bitmap.width, bitmap.height));
+    if (start.current) setDraft(boxFromPoints(start.current[0], start.current[1], x, y, bitmap.width, bitmap.height));
+    // 點了第一個角之後，滑鼠移動時預覽框的範圍
+    else if (corner && !cursor) setDraft(boxFromPoints(corner[0], corner[1], x, y, bitmap.width, bitmap.height));
   };
   const release = (e: PointerEvent) => {
     touches.current.delete(e.pointerId);
@@ -352,6 +370,12 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
     setDraft(null);
     if (isUsable(box, 4 / scale)) {
       setBoxes((list) => [...list, box]);
+      setCorner(null);
+    } else if (corner) {
+      // 第二下：跟第一個角合成一個框
+      const made = boxFromPoints(corner[0], corner[1], x, y, bitmap.width, bitmap.height);
+      if (isUsable(made, 4 / scale)) setBoxes((list) => [...list, made]);
+      setCorner(null);
     } else {
       // 點一下已經框好的範圍就刪掉它，點到虛線的「可能是臉」就加成遮蔽框
       const inside = (b: Box) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
@@ -360,6 +384,7 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
       else {
         const pick = maybe.filter(inside).at(-1);
         if (pick) acceptMaybe([pick]);
+        else setCorner([x, y]);
       }
     }
   };
@@ -530,8 +555,8 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
     }
   };
 
-  return (
-    <div class="redact">
+  const helpPart = (
+    <>
       <p class="hint">{t("redact.help")}</p>
       <EditorHelp>
         {downloadNote ? (
@@ -545,6 +570,9 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
           </p>
         ) : null}
       </EditorHelp>
+    </>);
+  const notices = (
+    <>
       {crashed ? (
         <p class="callout" data-testid="redact-model-crashed">
           {t("redact.model.crashed")}
@@ -555,6 +583,9 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
           {t(isPdf ? "common.pdfFailed" : "common.decodeFailed")}
         </p>
       ) : null}
+    </>);
+  const autoPart = (
+    <>
       {/* 會改變框的動作都在圖片上方，套用與取消固定在底部的完成列 */}
       <div class="redact-auto">
         <button type="button" disabled={!bitmap || running} onClick={() => runAuto("faces")}>
@@ -624,6 +655,9 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
           ))}
         </div>
       </div>
+    </>);
+  const pagesPart = (
+    <>
       {pdf ? (
         <div class="redact-pages">
           <button type="button" disabled={pageIndex === 0 || running || status === "working"} onClick={() => turnPage(-1)}>
@@ -635,6 +669,9 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
           </button>
         </div>
       ) : null}
+    </>);
+  const stagePart = (
+    <>
       <div class="redact-stage">
         <canvas
           ref={canvas}
@@ -647,7 +684,10 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
           // 圖片還在解碼、換頁或套用中時不接受輸入（down、keyDown 開頭就返回），讀螢幕軟體與測試從這裡知道
           aria-busy={status !== "ready"}
           onKeyDown={keyDown}
-          onBlur={() => setCorner(null)}
+          onBlur={() => {
+            setCorner(null);
+            setDraft(null);
+          }}
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}
@@ -665,6 +705,9 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
           />
         ) : null}
       </div>
+    </>);
+  const actionsPart = (
+    <>
       {/* 保留拍攝資訊是套用前的選項，放在固定於底部的完成列裡，按下套用之前一定看得到 */}
       <div class="redact-actions">
         {exif ? (
@@ -678,7 +721,7 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
         ) : null}
         <p aria-live="polite">
           {corner
-            ? t("redact.cornerSet")
+            ? t(cursor ? "redact.cornerSet" : "redact.cornerTapped")
             : pdf && pdf.count > 1
               ? t("redact.countPages", { n: total, page: boxes.length })
               : t("redact.count", { n: total })}
@@ -692,6 +735,9 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
           </button>
         </div>
       </div>
+    </>);
+  const tailPart = (
+    <>
       {status === "failed" ? (
         <p class="error" role="alert">
           {t("redact.failed")}
@@ -707,6 +753,34 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
       </p>
       {isPdf ? <p class="hint">{t("redact.pdfNote")}</p> : null}
       <p class="hint">{t("redact.note")}</p>
+    </>);
+
+  // 視窗式外殼（試做）：畫布與換頁留在中間，說明、自動尋找與套用送到右邊的檢閱器
+  if (inShell)
+    return (
+      <div class="redact in-shell">
+        {pagesPart}
+        {stagePart}
+        <Slot name="inspector">
+          <div class="redact-side">
+            {helpPart}
+            {notices}
+            {autoPart}
+            {tailPart}
+            {actionsPart}
+          </div>
+        </Slot>
+      </div>
+    );
+  return (
+    <div class="redact">
+      {helpPart}
+      {notices}
+      {autoPart}
+      {pagesPart}
+      {stagePart}
+      {actionsPart}
+      {tailPart}
     </div>
   );
 }

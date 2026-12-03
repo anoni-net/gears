@@ -157,7 +157,7 @@ test("連上之後兩端可以互傳文字訊息，傳完檔案之後也可以�
   await expect(receiver.getByTestId("remote-messages")).toContainText("收到了嗎");
   // 確認碼、清單與文字訊息都在畫面上時的無障礙檢查，結果跟瀏覽器無關，只在 Chromium 跑
   if (browser.browserType().name() === "chromium") {
-    const result = await new AxeBuilder({ page: receiver }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    const result = await new AxeBuilder({ page: receiver }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
   }
 

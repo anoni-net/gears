@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t } from "../i18n/index.ts";
+import { ShellSplit } from "./shell-slots.tsx";
 import { Icon } from "./Icon.tsx";
 import { pdfFailReason, trackFail } from "./analytics.ts";
 import { isCanvasBlocked } from "./canvas-access.ts";
@@ -213,7 +214,10 @@ export function PdfPagesEditor({ blob, onDone, onCancel }: FileEditorProps) {
 
   const usable = selected.size > 0 && selected.size < total;
   return (
-    <div>
+    <ShellSplit
+      name="pdf-pages-editor"
+      before={
+        <>
       <p class="hint">{t("pdfPages.help")}</p>
       {pdf && total === 1 ? <p class="hint">{t("pdfPages.single")}</p> : null}
       <div class="pdf-pages-toolbar">
@@ -232,6 +236,10 @@ export function PdfPagesEditor({ blob, onDone, onCancel }: FileEditorProps) {
           <small>{t("pdfPages.asImagesNote")}</small>
         </span>
       </label>
+        </>
+      }
+      stage={
+        <>
       {pdf ? (
         <ul class="page-grid">
           {Array.from({ length: total }, (_, index) => (
@@ -258,6 +266,10 @@ export function PdfPagesEditor({ blob, onDone, onCancel }: FileEditorProps) {
       {pdf && zoom !== null ? (
         <ZoomDialog pdf={pdf} index={zoom} checked={selected.has(zoom)} onToggle={() => toggle(zoom)} onTurn={setZoom} onClose={() => setZoom(null)} />
       ) : null}
+        </>
+      }
+      side={
+        <>
       <div class="redact-actions">
         <p aria-live="polite">{t("pdfPages.count", { n: selected.size, total })}</p>
         <div class="buttons action-bar">
@@ -279,6 +291,8 @@ export function PdfPagesEditor({ blob, onDone, onCancel }: FileEditorProps) {
           {t("canvas.blocked")}
         </p>
       ) : null}
-    </div>
+        </>
+      }
+    />
   );
 }
