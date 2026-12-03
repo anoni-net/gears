@@ -2703,6 +2703,7 @@ export const zhCN: Record<MessageKey, string> = {
   "shell.menu.file": "文件",
   "shell.menu.help": "说明",
   "shell.inspector": "检查器",
+  "shell.stage.transcribe": "选好右边的语言与模型，按“{button}”，逐字稿会逐段出现在这里。",
   "shell.inspector.later": "这个工具的选项还在中间的画面，之后会搬到这里。",
   "shell.files.empty": "还没有文件。把文件拖进窗口，或按＋打开。",
   "shell.status.files": "暂存区 {n} 个文件，关掉分页就清空",

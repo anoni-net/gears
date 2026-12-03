@@ -4,6 +4,7 @@ import { tray } from "../state.ts";
 import { clock, frameName } from "../tools/video-frames/index.ts";
 import { track, trackFail } from "./analytics.ts";
 import { canvasReadable } from "./canvas-access.ts";
+import { ShellSplit } from "./shell-slots.tsx";
 import type { FileEditorProps } from "./types.ts";
 import { type Frame, extractFrames, openVideo } from "./video-frames.ts";
 import { useWorking } from "./working.ts";
@@ -113,7 +114,10 @@ export function VideoFramesEditor({ blob, onCancel }: FileEditorProps) {
   const error = status.kind === "unplayable" || status.kind === "canvasBlocked" || status.kind === "failed";
 
   return (
-    <div class="video-frames">
+    <ShellSplit
+      name="video-frames"
+      before={
+        <>
       <p class="hint">{t("frames.intro")}</p>
       {/* 適合哪些影片：挑法是比對整張畫面的變化，剪輯過的影片效果好，監視器這類只有一小塊在動的挑不到 */}
       <details class="verify-details">
@@ -122,6 +126,10 @@ export function VideoFramesEditor({ blob, onCancel }: FileEditorProps) {
         <p>{t("frames.when.bad")}</p>
         <p>{t("frames.when.how")}</p>
       </details>
+        </>
+      }
+      stage={
+        <>
       <p class={error ? "error" : "hint"} role="status" data-testid="frames-status">
         {message}
       </p>
@@ -140,6 +148,10 @@ export function VideoFramesEditor({ blob, onCancel }: FileEditorProps) {
           ))}
         </ul>
       ) : null}
+        </>
+      }
+      side={
+        <>
       {status.kind === "ready" ? <p class="hint">{t("frames.searchNote")}</p> : null}
       <div class="buttons action-bar">
         {status.kind === "canvasBlocked" ? (
@@ -163,6 +175,8 @@ export function VideoFramesEditor({ blob, onCancel }: FileEditorProps) {
           {t("common.cancel")}
         </button>
       </div>
-    </div>
+        </>
+      }
+    />
   );
 }

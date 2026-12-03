@@ -2725,6 +2725,7 @@ export const zhTW = {
   "shell.menu.file": "檔案",
   "shell.menu.help": "說明",
   "shell.inspector": "檢閱器",
+  "shell.stage.transcribe": "選好右邊的語言與模型，按「{button}」，逐字稿會逐段出現在這裡。",
   "shell.inspector.later": "這個工具的選項還在中間的畫面，之後會搬到這裡。",
   "shell.files.empty": "還沒有檔案。把檔案拖進視窗，或按＋開啟。",
   "shell.status.files": "暫存區 {n} 個檔案，關掉分頁就清空",

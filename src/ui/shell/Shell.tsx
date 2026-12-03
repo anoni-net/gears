@@ -220,7 +220,7 @@ function Start({ onPick, onOpenTool }: { onPick(): void; onOpenTool(id: string):
 
 export function Shell(props: ShellProps) {
   const { route, files, selected, busy, failed, fileOpen, titled, view, banner, offlineReady, onPick, onOpenTool } = props;
-  const [nodes] = useState<Record<SlotName, HTMLElement>>(() => ({
+  const [nodes] = useState<Record<Exclude<SlotName, "none">, HTMLElement>>(() => ({
     head: document.createElement("div"),
     inspectorTitle: document.createElement("div"),
     inspector: document.createElement("div"),

@@ -2702,6 +2702,7 @@ export const en: Record<MessageKey, string> = {
   "shell.menu.file": "File",
   "shell.menu.help": "Help",
   "shell.inspector": "Inspector",
+  "shell.stage.transcribe": "Choose the language and model on the right, then press “{button}”. The transcript appears here as it is ready.",
   "shell.inspector.later": "This tool's options are still in the middle pane and will move here later.",
   "shell.files.empty": "No files yet. Drop files into the window, or press + to open.",
   "shell.status.files": "{n} files in the tray, cleared when you close the tab",

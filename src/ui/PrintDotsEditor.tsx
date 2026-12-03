@@ -5,6 +5,7 @@ import { type DotsFinding, type DotsMode, applyDots, judge, revealYellow } from 
 import { trackFail } from "./analytics.ts";
 import { assertCanvasReadable, canvasReadable, isCanvasBlocked } from "./canvas-access.ts";
 import { decodeImage } from "./image-decode.ts";
+import { ShellSplit } from "./shell-slots.tsx";
 import type { PdfPages } from "./pdf-pages.ts";
 import type { FileEditorProps } from "./types.ts";
 
@@ -146,7 +147,10 @@ export function PrintDotsEditor({ blob, format, onDone, onCancel }: FileEditorPr
 
   const total = pdf?.count ?? 1;
   return (
-    <div>
+    <ShellSplit
+      name="print-dots-editor"
+      before={
+        <>
       <p class="hint">{t("printDots.intro")}</p>
       <fieldset class="segmented">
         <legend>{t("printDots.view")}</legend>
@@ -169,6 +173,10 @@ export function PrintDotsEditor({ blob, format, onDone, onCancel }: FileEditorPr
           {t("printDots.zoom")}
         </label>
       </fieldset>
+        </>
+      }
+      stage={
+        <>
       {pdf && total > 1 ? (
         <div class="buttons">
           <button type="button" disabled={pageIndex === 0} onClick={() => setPageIndex((i) => i - 1)}>
@@ -186,6 +194,10 @@ export function PrintDotsEditor({ blob, format, onDone, onCancel }: FileEditorPr
       <div class={zoom ? "print-dots-canvas zoomed" : "print-dots-canvas"}>
         <canvas ref={canvas} data-testid="print-dots-canvas" role="img" aria-label={tDynamic(`printDots.view.${view}`)} />
       </div>
+        </>
+      }
+      side={
+        <>
 
       <fieldset class="choices">
         <legend>{t("printDots.mode")}</legend>
@@ -218,6 +230,8 @@ export function PrintDotsEditor({ blob, format, onDone, onCancel }: FileEditorPr
           {t("canvas.blocked")}
         </p>
       ) : null}
-    </div>
+        </>
+      }
+    />
   );
 }

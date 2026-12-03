@@ -967,6 +967,132 @@ html.shell-mode body {
   box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 18px rgba(0, 0, 0, 0.14);
 }
 
+/* 其他編輯畫面（src/ui/shell-slots.tsx 的 ShellSplit）：中間是要操作的頁面、影格或畫布，
+   說明、選項與動作列在檢閱器 */
+.sh-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--sh-canvas);
+}
+
+.sh-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 24px;
+}
+
+.sh-stage > .buttons {
+  justify-content: center;
+  margin: 0 0 10px;
+}
+
+.sh-stage > .hint[role="status"] {
+  margin: 0 0 10px;
+  text-align: center;
+}
+
+.sh-stage .page-grid {
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  margin: 0;
+}
+
+.sh-stage .print-dots-canvas {
+  display: flex;
+  justify-content: center;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  background: none;
+}
+
+.sh-stage .print-dots-canvas canvas {
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 18px rgba(0, 0, 0, 0.14);
+  background: #fff;
+}
+
+.sh-stage .print-dots-canvas:not(.zoomed) canvas {
+  max-height: calc(100vh - 220px);
+  width: auto;
+}
+
+.sh-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.sh-side > p,
+.sh-side fieldset,
+.sh-side details {
+  margin: 0;
+}
+
+.sh-side .pdf-pages-toolbar {
+  display: flex;
+  gap: 6px;
+}
+
+/* 動作列在最後時固定在檢閱器底部（ShellSplit 的編輯畫面）。後面還有錯誤訊息時照一般的排法，
+   固定的動作列會蓋住它 */
+.sh-side > .buttons.action-bar:last-child,
+.sh-side > .redact-actions:last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 8px -14px -16px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--sh-line);
+  background: var(--sh-inspector-bg);
+}
+
+.sh-side > .redact-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.sh-side > .redact-actions p {
+  margin: 0;
+}
+
+.sh-side > .redact-actions .buttons.action-bar {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+/* 放進檢閱器的編輯畫面：選項卡片排成一欄 */
+.sh-inspector .editor {
+  display: flex;
+  flex-direction: column;
+}
+
+.sh-inspector .editor .choices {
+  grid-template-columns: 1fr;
+}
+
+/* 選項型的編輯畫面內容不長，動作列接在選項後面，主要按鈕靠右，照 macOS 對話框的排法 */
+.sh-inspector .editor .buttons.action-bar {
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sh-line);
+}
+
+.sh-inspector .editor .missing {
+  text-align: right;
+}
+
 /* 檢閱器 */
 
 .sh-inspector {
@@ -1237,4 +1363,54 @@ html.shell-mode body {
 .sh-window .sh-langs button[aria-current="true"] {
   color: var(--sh-text);
   font-weight: 600;
+}
+
+/* 結果本身是要讀的內容（文件開啟前檢查）：中間排成一頁文件 */
+.sh-split.sh-doc .sh-stage {
+  background: var(--sh-bg);
+}
+
+.sh-split.sh-doc .sh-stage > * {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+.sh-split.sh-doc .sh-stage > .callout {
+  margin-bottom: 14px;
+}
+
+/* 動作列在中間時（逐字稿的選項很長）也固定在底部，捲動選項時開始的按鈕一直看得到 */
+.sh-side .buttons.action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--sh-line);
+}
+
+.sh-side > .redact-actions .buttons.action-bar {
+  position: static;
+  padding: 0;
+  border-top: 0;
+}
+
+.sh-split.sh-doc .sh-stage > .hint[role="status"]:empty {
+  display: none;
+}
+
+.sh-split .sh-stage > .sh-stage-empty {
+  max-width: 28rem;
+  margin: 18vh auto 0;
+  text-align: center;
+  color: var(--sh-muted);
+}
+
+/* 放進檢閱器的編輯畫面：固定在底部的動作列用檢閱器的底色 */
+.sh-inspector .editor .buttons.action-bar,
+.sh-side .buttons.action-bar {
+  background: var(--sh-inspector-bg);
 }

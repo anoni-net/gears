@@ -469,6 +469,8 @@ function QrInImage({ blob, onOpenTool }: { blob: Blob; onOpenTool: Props["onOpen
 
 // 要在圖上操作的編輯畫面，用整個寬度（FileView 的 wide）
 const WIDE_EDITORS = new Set(["redact", "print-dots", "pdf-pages", "video-frames"]);
+// 視窗式外殼裡另外佔滿中間的：結果本身就是要讀的內容（逐字稿、檢查到的連線）
+const SHELL_CENTER = new Set(["transcribe", "doc-check"]);
 
 export function FileView({ file, others, index, busy, preferred, onOpenTool }: Props) {
   const current = file.versions.at(-1)!;
@@ -522,9 +524,11 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
 
   // 要在圖上操作的編輯畫面（框選、勾頁面、挑影格）本身就是預覽，用整個寬度。其他的編輯畫面放在右欄，
   // 左邊的預覽與處理紀錄留著：看著照片選尺寸、選加密方式，畫面不會整個換掉
-  // 視窗式外殼（試做）裡編輯畫面一律佔滿中間，選項在右邊的檢閱器
+  // 視窗式外殼（試做）裡，要在圖上操作的編輯畫面佔滿中間、選項在右邊的檢閱器。只有選項的編輯畫面
+  // （加密、縮成常見尺寸這類）整個放進檢閱器，中間的預覽與處理紀錄留著
   const inShell = !!useShellSlots();
-  const wide = !!editing && (inShell || WIDE_EDITORS.has(editing));
+  const wide = !!editing && (WIDE_EDITORS.has(editing) || (inShell && SHELL_CENTER.has(editing)));
+  const sideEditor = inShell && !!editing && !wide;
   const editorRef = useRef<HTMLElement>(null);
   useEffect(() => {
     // 從下方的工具列打開時，編輯畫面在預覽的旁邊或下面，捲過去
@@ -565,6 +569,7 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
         </div>
       ) : null}
       {editing ? (
+        <Slot name={sideEditor ? "inspector" : "none"}>
         <section class={wide ? "editor wide" : "editor"} aria-labelledby="editor-title" ref={editorRef}>
           <Slot name="inspectorTitle">
             <h2 id="editor-title" class="tool-title">
@@ -601,6 +606,7 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
             </p>
           ) : null}
         </section>
+        </Slot>
       ) : (
         <Slot name="inspector">
         <div class="panel">
