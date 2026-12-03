@@ -146,6 +146,29 @@ test("在檔案分頁點另一個檔案開新分頁，關掉分頁回到前一�
   await expect(page.locator(".sh-tabs")).toBeHidden();
 });
 
+test("用鍵盤關掉分頁之後焦點留在視窗裡，只有一個分頁時從檔案選單開新分頁", async ({ page }) => {
+  await openShell(page);
+  await addPhotos(page, ["a.jpg", "b.jpg", "c.jpg"]);
+  const sidebar = page.getByRole("complementary", { name: "側邊欄" });
+  await sidebar.getByRole("button", { name: /^a\.jpg/ }).click();
+  await sidebar.getByRole("button", { name: /^b\.jpg/ }).click();
+  await sidebar.getByRole("button", { name: /^c\.jpg/ }).click();
+  await expect(page.locator(".sh-tabs .sh-tab")).toHaveCount(3);
+  await page.getByRole("button", { name: "關閉分頁：c.jpg" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".sh-tabs .sh-tab")).toHaveCount(2);
+  await expect(page.locator(".sh-tab.active .sh-tab-main")).toBeFocused();
+  await page.getByRole("button", { name: "關閉分頁：b.jpg" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".sh-tabs")).toBeHidden();
+  await expect(page.locator("#sh-content")).toBeFocused();
+
+  await page.getByRole("button", { name: "檔案", exact: true }).click();
+  await page.getByRole("menuitem", { name: "新分頁" }).click();
+  await expect(page.locator(".sh-tabs")).toBeVisible();
+  await expect(page.locator(".sh-tabs .sh-tab")).toHaveCount(2);
+});
+
 test.describe("開著動態效果", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
   test("關閉的分頁播完收起來的動畫之後真的拿掉，側邊欄收起來之後鍵盤到不了", async ({ page }) => {

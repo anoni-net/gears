@@ -1744,7 +1744,8 @@ html.sh-resizing .sh-inspector {
 
 /* 選項卡片在檢閱器裡改成 macOS 的圓鈕清單：不要外框與底色，說明是灰色小字 */
 .sh-window .choices .check,
-.sh-window .transcribe > .check {
+.sh-window .transcribe > .check,
+.sh-window fieldset.segmented.stacked > label {
   margin: 0;
   padding: 4px 0;
   border: 0;
@@ -1753,7 +1754,8 @@ html.sh-resizing .sh-inspector {
   box-shadow: none;
 }
 
-.sh-window .choices .check:has(input:checked) {
+.sh-window .choices .check:has(input:checked),
+.sh-window fieldset.segmented.stacked > label:has(input:checked) {
   background: none;
   box-shadow: none;
 }
@@ -1778,4 +1780,9 @@ html.sh-resizing .sh-inspector {
     transition-duration: 0s !important;
     transition-delay: 0s !important;
   }
+}
+
+/* 關掉最後第二個分頁時焦點移到內容區，內容區不在 Tab 順序裡，不畫外框 */
+.sh-window .sh-content:focus {
+  outline: none;
 }

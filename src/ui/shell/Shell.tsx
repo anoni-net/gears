@@ -347,7 +347,16 @@ export function Shell(props: ShellProps) {
     tray.select(null);
     navigate("");
   };
+  // 關掉分頁時按鈕跟著消失，只剩一個分頁時整列也收起來，焦點要交給還在的地方，不能掉到 body
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    const tabButton = document.querySelector<HTMLElement>(".sh-tabs:not(.single) .sh-tab.active:not(.closing) .sh-tab-main");
+    (tabButton ?? content.current)?.focus({ preventScroll: true });
+  });
   const closeTab = (tab: Tab) => {
+    refocus.current = !!document.activeElement?.closest(".sh-tabs");
     if (live.length === 1) {
       tray.select(null);
       navigate("");
@@ -607,7 +616,7 @@ export function Shell(props: ShellProps) {
           </div>
 
           <div class="sh-content-row">
-            <main ref={content} id="sh-content" class={fileOpen ? "sh-content is-file" : atHome ? "sh-content is-start" : "sh-content"}>
+            <main ref={content} id="sh-content" tabIndex={-1} class={fileOpen ? "sh-content is-file" : atHome ? "sh-content is-start" : "sh-content"}>
               {atHome ? <Start onPick={onPick} onOpenTool={onOpenTool} /> : <div class="sh-content-inner">{view}</div>}
             </main>
             {/* 檢閱器在檔案畫面一直留著，關掉時寬度滑到 0、inert。裡面有編輯畫面時，版位的節點改掛到下方（docked） */}
