@@ -568,6 +568,12 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
           <Steps file={file} busy={busy || !!editing} />
         </div>
       ) : null}
+      {/* 外殼裡的逐字稿佔滿中間，播放器留在上方，對照錄音校對 */}
+      {inShell && editing === "transcribe" && media ? (
+        <div class="sh-player">
+          <MediaPreview blob={current.blob} format={current.format} />
+        </div>
+      ) : null}
       {editing ? (
         <Slot name={sideEditor ? "inspector" : "none"}>
         <section class={wide ? "editor wide" : "editor"} aria-labelledby="editor-title" ref={editorRef}>

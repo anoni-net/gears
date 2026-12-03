@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { isPhoto } from "../../core/bytes.ts";
 import { CONTENT_FINDINGS } from "../../core/tool.ts";
 import type { TrayFile } from "../../core/tray.ts";
@@ -11,6 +11,7 @@ import { editorTools, fileTools } from "../../tools/index.ts";
 import { COMMIT, COMMIT_URL, VERSION } from "../../version.ts";
 import { browserDeclines, optedOut, setOptedOut } from "../analytics.ts";
 import { useBatch } from "../BatchActions.tsx";
+import { callout } from "../callout.ts";
 import { DeskIntro } from "../DeskIntro.tsx";
 import { fileIcon } from "../file-icon.ts";
 import { useObjectUrl } from "../hooks.ts";
@@ -236,8 +237,17 @@ export function Shell(props: ShellProps) {
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
-  // 檢閱器關掉時不提供它的版位，編輯畫面的選項與套用的按鈕退回中間，不會跟著被藏起來
-  const slots = useMemo(() => (fileOpen && inspectorOpen ? nodes : { head: nodes.head }), [fileOpen, inspectorOpen, nodes]);
+  // 檢閱器裡有編輯畫面（選項與套用的按鈕）時，關掉檢閱器不把它藏起來，改排在中間的下方。
+  // 版位的節點一直是同一個，只換掛載的位置，編輯畫面不會重新掛載、輸入到一半的內容留著
+  const [editorInside, setEditorInside] = useState(false);
+  useEffect(() => {
+    const check = () => setEditorInside(!!nodes.inspector.querySelector(".sh-side, .redact-side, .editor"));
+    const observer = new MutationObserver(check);
+    observer.observe(nodes.inspector, { childList: true, subtree: true });
+    check();
+    return () => observer.disconnect();
+  }, [nodes]);
+  const docked = fileOpen && !inspectorOpen && editorInside;
   const [sidebarWidth, setSidebarWidth] = useState(236);
   const [inspectorWidth, setInspectorWidth] = useState(320);
 
@@ -387,7 +397,7 @@ export function Shell(props: ShellProps) {
   const Title = titled ? "p" : "h1";
 
   return (
-    <ShellSlots.Provider value={slots}>
+    <ShellSlots.Provider value={nodes}>
       <div class={sidebarOpen ? "sh-window" : "sh-window no-sidebar"} style={{ "--sh-sidebar": `${sidebarWidth}px`, "--sh-inspector": `${inspectorWidth}px` }}>
         {sidebarOpen ? (
           <>
@@ -517,7 +527,20 @@ export function Shell(props: ShellProps) {
             </button>
           </nav>
 
-          <div class="sh-banner">{banner}</div>
+          <div class="sh-banner">
+            {banner}
+            {/* 一次處理的檔名可能很長，狀態列放不下，寫在這裡 */}
+            {batch.result?.failed.length ? (
+              <p class={`sh-notice ${callout("danger")}`} role="alert">
+                {t("batch.failed", { names: list(batch.result.failed) })}
+              </p>
+            ) : null}
+            {batch.skipped.length ? (
+              <p class={`sh-notice ${callout("warn")}`} role="status">
+                {t("batch.skipped", { names: list(batch.skipped) })}
+              </p>
+            ) : null}
+          </div>
 
           <div class="sh-content-row">
             <main ref={content} id="sh-content" class={fileOpen ? "sh-content is-file" : atHome ? "sh-content is-start" : "sh-content"}>
@@ -536,17 +559,20 @@ export function Shell(props: ShellProps) {
               </>
             ) : null}
           </div>
+          {docked ? (
+            <section class="sh-dock" aria-label={t("shell.inspector")}>
+              <div class="sh-inspector-head">
+                <div class="sh-inspector-title" ref={mountTitle} />
+              </div>
+              <div class="sh-inspector-mount" ref={mountInspector} />
+            </section>
+          ) : null}
 
           <footer class="sh-status">
             <span>{files.length ? t("shell.status.files", { n: files.length }) : t("shell.status.empty")}</span>
             {busy ? <span role="status">{t("common.working")}</span> : null}
             {batch.progress ? <span role="status">{t("batch.progress", { done: batch.progress.done, total: batch.progress.total })}</span> : null}
-            {batch.result ? (
-              <span class={batch.result.failed.length ? "sh-status-error" : undefined} role="status" title={batch.result.failed.length ? t("batch.failed", { names: list(batch.result.failed) }) : undefined}>
-                {t("batch.done", { n: batch.result.done })}
-              </span>
-            ) : null}
-            {batch.skipped.length ? <span role="status">{t("batch.skipped", { names: list(batch.skipped) })}</span> : null}
+            {batch.result ? <span role="status">{t("batch.done", { n: batch.result.done })}</span> : null}
             {failed.length ? (
               <span class="sh-status-error" role="alert">
                 {t("shell.status.failed", { n: failed.length })}

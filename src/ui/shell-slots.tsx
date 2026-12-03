@@ -19,9 +19,10 @@ export function Slot({ name, children }: { name: SlotName; children: ComponentCh
 
 // 編輯畫面在外殼裡分成兩塊：stage 是中間要操作的畫布（圖、頁面、影格），before 與 side 一起放進
 // 檢閱器（說明、選項、動作列）。沒有外殼時照 before、stage、side 的順序排出來，跟原本的版面相同。
-// doc 是中間要讀的文字（逐字稿、檢查結果），排成一頁文件，不用看圖的灰底
-type SplitProps = { name: string; stage: ComponentChildren; side: ComponentChildren; before?: ComponentChildren; doc?: boolean };
-export function ShellSplit({ name, stage, side, before, doc }: SplitProps) {
+// doc 是中間要讀的文字（逐字稿、檢查結果），排成一頁文件，不用看圖的灰底。sideFirst 讓檢閱器先排 side：
+// 逐字稿轉完之後，下載與整理排在一長串語言與模型的選項前面
+type SplitProps = { name: string; stage: ComponentChildren; side: ComponentChildren; before?: ComponentChildren; doc?: boolean; sideFirst?: boolean };
+export function ShellSplit({ name, stage, side, before, doc, sideFirst }: SplitProps) {
   const inShell = !!useContext(ShellSlots);
   if (!inShell)
     return (
@@ -36,8 +37,8 @@ export function ShellSplit({ name, stage, side, before, doc }: SplitProps) {
       <div class="sh-stage">{stage}</div>
       <Slot name="inspector">
         <div class="sh-side">
-          {before}
-          {side}
+          {sideFirst ? side : before}
+          {sideFirst ? before : side}
         </div>
       </Slot>
     </div>

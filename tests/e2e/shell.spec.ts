@@ -1,6 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+import { wav } from "../helpers/audio.ts";
 import { exifSegment, insertIntoJpeg, sampleTiff } from "../helpers/fixtures.ts";
+import { recordVideo } from "../helpers/video.ts";
 import { downloadFrom, expect, test } from "./guard.ts";
 
 // 視窗式外殼（試做，src/ui/shell/）。網址帶 ?shell=app 打開，只在 60rem 以上的寬度出現，
@@ -84,14 +86,29 @@ test("打開照片：檔名在工具列，找到的資訊與工具在檢閱器�
   await expect(inspector.getByRole("button", { name: "套用", exact: true })).toBeVisible();
 });
 
-test("檢閱器關掉時，編輯畫面的套用按鈕退回中間", async ({ page }) => {
+test("檢閱器關掉時，編輯畫面排在中間的下方，輸入到一半的內容留著", async ({ page }) => {
   await openShell(page);
   await addPhotos(page, ["a.jpg"]);
   const inspector = page.getByRole("complementary", { name: "檢閱器" });
+  const toggle = page.getByRole("button", { name: "顯示或隱藏檢閱器" });
   await inspector.getByRole("button", { name: "打開遮蔽" }).click();
-  await page.getByRole("button", { name: "顯示或隱藏檢閱器" }).click();
+  await toggle.click();
   await expect(inspector).toHaveCount(0);
-  await expect(page.locator(".sh-content").getByRole("button", { name: "套用遮蔽" })).toBeVisible();
+  await expect(page.locator(".sh-dock").getByRole("button", { name: "套用遮蔽" })).toBeVisible();
+  await toggle.click();
+  await inspector.getByRole("button", { name: "取消" }).click();
+
+  // 沒有編輯畫面時，關掉檢閱器就是藏起來
+  await toggle.click();
+  await expect(page.locator(".sh-dock")).toHaveCount(0);
+  await toggle.click();
+
+  await inspector.getByRole("button", { name: "打開加密" }).click();
+  await inspector.getByLabel("加密用的密語").fill("correct horse battery");
+  await toggle.click();
+  await expect(page.locator(".sh-dock").getByLabel("加密用的密語")).toHaveValue("correct horse battery");
+  await toggle.click();
+  await expect(inspector.getByLabel("加密用的密語")).toHaveValue("correct horse battery");
 });
 
 test("在檔案分頁點另一個檔案開新分頁，關掉分頁回到前一個", async ({ page }) => {
@@ -121,6 +138,58 @@ test("檔案選單：一次清除全部的中繼資料、下載成一個壓縮�
   const zip = await downloadFrom(page, () => page.getByRole("menuitem", { name: "全部下載成一個壓縮檔" }).click());
   expect(zip.name).toBe("gears.zip");
   expect([...zip.data.subarray(0, 2)]).toEqual([0x50, 0x4b]);
+});
+
+// 辨識的 Worker 換成固定回覆兩段的假 Worker（同 transcribe-punct.spec.ts），其他照常建立
+async function fakeTranscribe(page: Page) {
+  await page.addInitScript(() => {
+    const Real = globalThis.Worker;
+    class Fake {
+      onmessage: ((e: { data: unknown }) => void) | null = null;
+      onerror: ((e: unknown) => void) | null = null;
+      postMessage(data: { type?: string }) {
+        setTimeout(() => {
+          if (data.type === "start") return this.onmessage?.({ data: { type: "ready" } });
+          this.onmessage?.({ data: { type: "segments", segments: [{ start: 0, end: 2, text: "今天天氣很好" }, { start: 2, end: 4, text: "我們去公園" }], pieces: 2 } });
+          this.onmessage?.({ data: { type: "done" } });
+        }, 20);
+      }
+      terminate() {}
+      addEventListener() {}
+      removeEventListener() {}
+    }
+    globalThis.Worker = function (url: string | URL, options?: WorkerOptions) {
+      return String(url).includes("transcribe.worker") ? new Fake() : new Real(url, options);
+    } as unknown as typeof Worker;
+  });
+}
+
+test("逐字稿：播放器在中間上方，逐字稿在中間，選項、開始與下載在檢閱器", async ({ page }) => {
+  await fakeTranscribe(page);
+  await openShell(page);
+  await page.goto("./transcribe/");
+  await page.getByTestId("file-input").setInputFiles({ name: "talk.wav", mimeType: "application/octet-stream", buffer: Buffer.from(wav(2)) });
+  const inspector = page.getByRole("complementary", { name: "檢閱器" });
+  await expect(page.locator(".sh-player audio")).toBeVisible();
+  await expect(page.locator(".sh-stage .sh-stage-empty")).toBeVisible();
+  await inspector.getByRole("button", { name: "開始轉逐字稿" }).click();
+  await expect(page.locator(".sh-stage [data-testid=transcript]")).toContainText("我們去公園");
+  await expect(page.locator(".sh-stage-empty")).toHaveCount(0);
+  await expect(inspector.getByRole("button", { name: "下載 TXT" })).toBeVisible();
+});
+
+test("影片的關鍵影格：影格在中間，加進暫存區的按鈕在檢閱器", async ({ page }) => {
+  test.setTimeout(90_000);
+  await openShell(page);
+  await page.goto("./video-frames/");
+  const video = await recordVideo(page);
+  test.skip(!video, "這個瀏覽器沒有 MediaRecorder，錄不了測試影片");
+  await page.getByTestId("file-input").setInputFiles({ name: `clip.${video!.mime === "video/mp4" ? "mp4" : "webm"}`, mimeType: video!.mime, buffer: video!.data });
+  await expect(page.getByTestId("frames-status")).toContainText(/挑出 \d+ 格/, { timeout: 60_000 });
+  await expect(page.locator(".sh-stage [data-testid=frames] li").first()).toBeVisible();
+  const inspector = page.getByRole("complementary", { name: "檢閱器" });
+  await inspector.getByRole("button", { name: /放進暫存區/ }).click();
+  await expect(page.getByRole("complementary", { name: "側邊欄" }).getByRole("button", { name: /^frame-.*\.jpg/ }).first()).toBeVisible();
 });
 
 test("外殼的開始畫面與檔案畫面沒有無障礙問題（淺色與深色）", async ({ page, browserName }) => {

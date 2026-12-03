@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import type { TrayFile } from "../core/tray.ts";
 import { writeZip } from "../core/zip.ts";
 import { list, t } from "../i18n/index.ts";
@@ -33,6 +33,12 @@ export function useBatch(files: TrayFile[], busy: boolean) {
   const [skipped, setSkipped] = useState<string[]>([]);
   const [zipping, setZipping] = useState(false);
   useWorking(!!progress || zipping);
+  // 清空暫存區之後，上一次的結果不再適用
+  useEffect(() => {
+    if (files.length) return;
+    setResult(null);
+    setSkipped([]);
+  }, [files.length]);
 
   const pending = files.filter((f) => tray.needs(strip, f.versions.at(-1)!)).length;
   const working = busy || zipping || progress !== null;

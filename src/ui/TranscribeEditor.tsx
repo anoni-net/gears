@@ -442,6 +442,7 @@ export function TranscribeEditor({ blob, format, onCancel }: FileEditorProps) {
     <ShellSplit
       name="transcribe"
       doc
+      sideFirst={segments.length > 0 && !busy}
       before={
         <>
       <p class="hint">{t("transcribe.note")}</p>

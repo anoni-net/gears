@@ -1410,12 +1410,40 @@ html.shell-mode body {
   background: var(--sh-inspector-bg);
 }
 
-/* 檢閱器關掉時，選項排在畫布下方 */
-.sh-split > .sh-side {
+/* 檢閱器關掉、裡面有編輯畫面時，排在中間的下方（Shell.tsx 的 docked） */
+.sh-dock {
   flex: none;
-  max-height: 45%;
-  overflow: auto;
-  padding: 8px 24px 0;
-  border-top: 1px solid var(--sh-line);
+  display: flex;
+  flex-direction: column;
+  max-height: 42%;
+  border-top: 1px solid var(--sh-line-strong);
   background: var(--sh-inspector-bg);
+}
+
+.sh-dock .sh-inspector-head {
+  min-height: 32px;
+}
+
+.sh-banner .sh-notice {
+  margin: 6px 12px;
+}
+
+/* 逐字稿：播放器在中間的上方 */
+.sh-content.is-file .sh-player {
+  flex: none;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--sh-line);
+  background: var(--sh-canvas);
+}
+
+.sh-content.is-file .sh-player .preview {
+  margin: 0;
+  padding: 0;
+}
+
+.sh-content.is-file .sh-player audio,
+.sh-content.is-file .sh-player video {
+  display: block;
+  width: 100%;
+  max-height: 30vh;
 }
