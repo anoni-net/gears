@@ -42,6 +42,17 @@ test("帶拍攝位置的照片：清除中繼資料找得到位置與手機型�
   await expect(page.getByText("沒有找到可能透露身分的中繼資料。")).toBeVisible();
 });
 
+test("手機「關於本機」的截圖：用遮蔽打開，遮蔽的工具頁也有範例的連結", async ({ page }) => {
+  await page.goto("./redact/");
+  await page.getByTestId("sample-link").click();
+  await expect(page.locator(".sample-tool").first()).toHaveAttribute("id", "samples-redact");
+  await page.locator('[data-sample="screenshot"]').click();
+  await expect(page).toHaveURL(/\/gears\/redact\/$/);
+  await expect(page.getByRole("button", { name: "套用遮蔽" })).toBeVisible();
+  await page.getByRole("button", { name: "回到桌面" }).click();
+  await expect(page.locator(".tray .item", { hasText: "about-phone.png" })).toBeVisible();
+});
+
 test("打開時會連線的 Word：文件開啟前檢查列出遠端範本與追蹤圖片", async ({ page }) => {
   await page.goto("./samples/");
   await page.locator('[data-sample="docx"]').click();

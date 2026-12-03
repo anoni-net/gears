@@ -10,6 +10,8 @@ import qrSamples from "../../src/tools/qr-read/samples.json" with { type: "json"
 import { MODEL_CATALOG } from "../../src/core/model-catalog.ts";
 import { USER_PAGES } from "../../src/ui/tool-meta.ts";
 import { pageIds } from "../../src/pages.ts";
+import { TASKS } from "../../src/ui/practice-tasks.ts";
+import { FILE_SAMPLES } from "../../src/ui/samples.ts";
 import { BUILT_ON, BUILT_SECTIONS, PEERS } from "../../src/ui/why-peers.ts";
 
 // 介面上有些字串的鍵是組出來的（finding.location、tool.qrcode.desc），漏了翻譯不會
@@ -46,6 +48,13 @@ test("每個代碼與工具都有正體中文的字串", () => {
     ...BUILT_SECTIONS.flatMap((section) => [`why.built.${section}.title`, `why.built.${section}.intro`]),
     ...PEERS.flatMap((p) => [`why.peer.${p.id}.who`, `why.peer.${p.id}.form`, `why.peer.${p.id}.body`]),
     ...TOOL_GROUPS.map((g) => `why.situation.${g.id}`),
+    // 練習（src/ui/PracticePage.tsx）：每一項的名稱、說明、步驟與改用的範例
+    ...TASKS.flatMap((task) => [
+      ...["title", "meta", "why", "note", "sample"].map((part) => `practice.${task.id}.${part}`),
+      ...Array.from({ length: task.steps }, (_, i) => `practice.${task.id}.step.${i + 1}`),
+    ]),
+    // 範例檔（src/ui/samples.ts）：範例頁上的名稱與說明
+    ...FILE_SAMPLES.flatMap((sample) => [`samples.${sample.id}.title`, `samples.${sample.id}.desc`]),
   ];
   expect(expected.filter((k) => !keys.has(k))).toEqual([]);
 });

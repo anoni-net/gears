@@ -4168,6 +4168,91 @@ button > .tool-tag,
   margin: var(--sp-4) 0 var(--sp-2);
 }
 
+/* 練習（src/ui/PracticePage.tsx）：每一項練習一個區塊，排法跟協助測試相同。
+   紙本的勾選卡（.practice-card）畫在 <body> 底下，螢幕上不顯示，列印時只印它 */
+.practice {
+  max-width: 44rem;
+}
+
+.practice-task {
+  margin-top: var(--sp-6);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+
+.practice-task h2 {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-lg);
+}
+
+.practice-task ol {
+  margin: var(--sp-2) 0;
+  padding-left: var(--sp-5);
+}
+
+.practice-task li + li {
+  margin-top: var(--sp-1);
+}
+
+.practice-task .buttons {
+  margin: var(--sp-4) 0 var(--sp-3);
+}
+
+.practice-card {
+  display: none;
+}
+
+@media print {
+  body:has(> .practice-card) > :not(.practice-card) {
+    display: none;
+  }
+
+  .practice-card {
+    display: block;
+    color: #000;
+    background: #fff;
+    font-size: var(--fs-md);
+  }
+
+  .practice-card-title {
+    margin: 0 0 var(--sp-2);
+    font-size: var(--fs-xl);
+    font-weight: 700;
+  }
+
+  .practice-card-task {
+    margin-top: var(--sp-5);
+    break-inside: avoid;
+  }
+
+  .practice-card-name {
+    display: flex;
+    gap: var(--sp-3);
+    align-items: center;
+    margin: 0;
+    font-size: var(--fs-lg);
+    font-weight: 700;
+  }
+
+  .practice-box {
+    flex: none;
+    width: 1.15rem;
+    height: 1.15rem;
+    border: 2px solid #000;
+    border-radius: var(--radius-sm);
+  }
+
+  .practice-card-meta {
+    margin: var(--sp-1) 0 0;
+    font-size: var(--fs-sm);
+  }
+
+  .practice-card ol {
+    margin: var(--sp-2) 0 0;
+    padding-left: var(--sp-5);
+  }
+}
+
 /* 設計原則（src/ui/AboutPage.tsx）：跟隱私說明一樣的寬度，h2 分大段、h3 是段落裡的小節，
    模型表在窄螢幕上可以左右捲動，即時檢查每一項是名稱、結果與一句說明 */
 .about {

@@ -3,6 +3,7 @@ import { ToolError } from "./core/tool.ts";
 import { createTray } from "./core/tray.ts";
 import { fileTools } from "./tools/index.ts";
 import { type FailReason, fileKind, setSampleGate, track, trackFail } from "./ui/analytics.ts";
+import { practicing, statsPaused } from "./ui/practice-state.ts";
 
 // 處理完的影像實際解碼一次，解不開就放棄這次的結果。加密檔由加密工具自己驗證
 // （用同一組密語解密一次），其他格式瀏覽器沒有辦法開啟，不在這裡檢查。HEIC 只有
@@ -30,5 +31,5 @@ export const tray = createTray(fileTools, verifyImage, {
   failed: (tool, error, large) => trackFail(tool, reason(error, large)),
 });
 
-// 暫存區有範例檔時不記使用統計（analytics.ts 的 SAMPLE_EVENTS）
-setSampleGate(() => tray.get().files.some((f) => f.sample));
+// 暫存區有範例檔，或讀者從練習頁開始練習之後，不記使用統計（analytics.ts 的 SAMPLE_EVENTS，src/ui/practice-state.ts）
+setSampleGate(() => statsPaused(tray.get().files, practicing()));
