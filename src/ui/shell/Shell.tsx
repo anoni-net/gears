@@ -1,15 +1,16 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { isPhoto } from "../../core/bytes.ts";
 import { CONTENT_FINDINGS } from "../../core/tool.ts";
 import type { TrayFile } from "../../core/tray.ts";
-import { LOCALES, getLocale, t, tDynamic } from "../../i18n/index.ts";
+import { LOCALES, getLocale, list, t, tDynamic } from "../../i18n/index.ts";
 import { navigate, onRouteClick, routeUrl, switchLocale } from "../../router.ts";
 import { COMMUNITY_URL, IS_ONION } from "../../site.ts";
 import { tray } from "../../state.ts";
 import { editorTools, fileTools } from "../../tools/index.ts";
 import { COMMIT, COMMIT_URL, VERSION } from "../../version.ts";
 import { browserDeclines, optedOut, setOptedOut } from "../analytics.ts";
+import { useBatch } from "../BatchActions.tsx";
 import { DeskIntro } from "../DeskIntro.tsx";
 import { fileIcon } from "../file-icon.ts";
 import { useObjectUrl } from "../hooks.ts";
@@ -36,6 +37,7 @@ export interface ShellProps {
   view: ComponentChildren;
   banner: ComponentChildren;
   offlineReady: boolean;
+  keep: boolean; // 檢查收到的檔案，不放一次清除的選項（BatchActions 的 keep）
   onPick(): void;
   onOpenTool(id: string): void;
 }
@@ -219,7 +221,8 @@ function Start({ onPick, onOpenTool }: { onPick(): void; onOpenTool(id: string):
 }
 
 export function Shell(props: ShellProps) {
-  const { route, files, selected, busy, failed, fileOpen, titled, view, banner, offlineReady, onPick, onOpenTool } = props;
+  const { route, files, selected, busy, failed, fileOpen, titled, view, banner, offlineReady, keep, onPick, onOpenTool } = props;
+  const batch = useBatch(files, busy);
   const [nodes] = useState<Record<Exclude<SlotName, "none">, HTMLElement>>(() => ({
     head: document.createElement("div"),
     inspectorTitle: document.createElement("div"),
@@ -227,13 +230,14 @@ export function Shell(props: ShellProps) {
   }));
   nodes.head.className = "sh-head";
   nodes.inspector.className = "sh-inspector-body";
-  nodes.inspector.dataset.empty = t("shell.inspector.later");
   const mountHead = useMount(nodes.head);
   const mountTitle = useMount(nodes.inspectorTitle);
   const mountInspector = useMount(nodes.inspector);
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
+  // 檢閱器關掉時不提供它的版位，編輯畫面的選項與套用的按鈕退回中間，不會跟著被藏起來
+  const slots = useMemo(() => (fileOpen && inspectorOpen ? nodes : { head: nodes.head }), [fileOpen, inspectorOpen, nodes]);
   const [sidebarWidth, setSidebarWidth] = useState(236);
   const [inspectorWidth, setInspectorWidth] = useState(320);
 
@@ -333,6 +337,12 @@ export function Shell(props: ShellProps) {
     { label: t("shell.open"), shortcut: navigator.platform.includes("Mac") ? "⌘O" : "Ctrl+O", onSelect: onPick },
     { label: t("shell.newTab"), onSelect: newTab },
     "separator",
+    // 一次處理整個暫存區，原本在暫存區的下方（BatchActions），進度與結果寫在狀態列
+    ...(keep
+      ? []
+      : [{ label: batch.pending ? t("batch.strip", { n: batch.pending }) : t("batch.nothing"), disabled: batch.working || !batch.pending, onSelect: () => void batch.stripAll() }]),
+    { label: batch.zipping ? t("batch.zipping") : t("batch.download"), disabled: batch.working || !files.length, onSelect: () => void batch.downloadAll() },
+    "separator",
     {
       label: t("app.clear"),
       danger: true,
@@ -377,7 +387,7 @@ export function Shell(props: ShellProps) {
   const Title = titled ? "p" : "h1";
 
   return (
-    <ShellSlots.Provider value={nodes}>
+    <ShellSlots.Provider value={slots}>
       <div class={sidebarOpen ? "sh-window" : "sh-window no-sidebar"} style={{ "--sh-sidebar": `${sidebarWidth}px`, "--sh-inspector": `${inspectorWidth}px` }}>
         {sidebarOpen ? (
           <>
@@ -530,6 +540,13 @@ export function Shell(props: ShellProps) {
           <footer class="sh-status">
             <span>{files.length ? t("shell.status.files", { n: files.length }) : t("shell.status.empty")}</span>
             {busy ? <span role="status">{t("common.working")}</span> : null}
+            {batch.progress ? <span role="status">{t("batch.progress", { done: batch.progress.done, total: batch.progress.total })}</span> : null}
+            {batch.result ? (
+              <span class={batch.result.failed.length ? "sh-status-error" : undefined} role="status" title={batch.result.failed.length ? t("batch.failed", { names: list(batch.result.failed) }) : undefined}>
+                {t("batch.done", { n: batch.result.done })}
+              </span>
+            ) : null}
+            {batch.skipped.length ? <span role="status">{t("batch.skipped", { names: list(batch.skipped) })}</span> : null}
             {failed.length ? (
               <span class="sh-status-error" role="alert">
                 {t("shell.status.failed", { n: failed.length })}

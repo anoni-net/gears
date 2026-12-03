@@ -431,6 +431,7 @@ export function App() {
           view={view}
           banner={banner}
           offlineReady={offline.ready}
+          keep={groupOf(route) === "check" || state.files.every((f) => f.intent === "check")}
           onPick={pick}
           onOpenTool={(id) => openTool(id)}
         />

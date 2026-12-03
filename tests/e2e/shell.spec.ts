@@ -1,0 +1,138 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { exifSegment, insertIntoJpeg, sampleTiff } from "../helpers/fixtures.ts";
+import { downloadFrom, expect, test } from "./guard.ts";
+
+// 視窗式外殼（試做，src/ui/shell/）。網址帶 ?shell=app 打開，只在 60rem 以上的寬度出現，
+// 窄螢幕照原本的版面。手機尺寸的 project 略過
+test.skip(({ isMobile }) => isMobile, "外殼只在寬螢幕出現");
+
+async function photo(page: Page): Promise<Buffer> {
+  const bytes = await page.evaluate(async () => {
+    const c = new OffscreenCanvas(640, 480);
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#8ec5e8";
+    g.fillRect(0, 0, 640, 480);
+    g.fillStyle = "#335";
+    g.fillRect(300, 80, 40, 320);
+    const blob = await c.convertToBlob({ type: "image/jpeg", quality: 0.9 });
+    return [...new Uint8Array(await blob.arrayBuffer())];
+  });
+  // 帶著拍攝位置與相機型號，清除中繼資料才有東西可以清
+  return Buffer.from(insertIntoJpeg(new Uint8Array(bytes), exifSegment(sampleTiff(1))));
+}
+
+async function openShell(page: Page) {
+  await page.goto("./?shell=app");
+  await expect(page.getByRole("complementary", { name: "側邊欄" })).toBeVisible();
+}
+
+async function addPhotos(page: Page, names: string[]) {
+  const data = await photo(page);
+  await page.getByTestId("file-input").setInputFiles(names.map((name) => ({ name, mimeType: "image/jpeg", buffer: data })));
+}
+
+async function audit(page: Page) {
+  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  return result.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")})`);
+}
+
+test("開始畫面：側邊欄列出三組工具，點工具換到工具頁，分頁的標題跟著換", async ({ page }) => {
+  await openShell(page);
+  const sidebar = page.getByRole("complementary", { name: "側邊欄" });
+  await expect(sidebar.getByRole("link", { name: "遮蔽" })).toBeVisible();
+  await expect(page.getByText("把檔案拖進這個視窗")).toBeVisible();
+  await sidebar.getByRole("link", { name: "密語與密碼產生器" }).click();
+  await expect(page).toHaveURL(/\/passphrase\/$/);
+  await expect(page.getByRole("navigation", { name: "分頁" }).locator(".sh-tab.active")).toContainText("密語與密碼產生器");
+});
+
+test("?shell=off 回到原本的版面，窄於 60rem 時也是原本的版面", async ({ page }) => {
+  await openShell(page);
+  await page.setViewportSize({ width: 800, height: 800 });
+  await expect(page.getByRole("complementary", { name: "側邊欄" })).toHaveCount(0);
+  await expect(page.locator("header.site-header")).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByRole("complementary", { name: "側邊欄" })).toBeVisible();
+  await page.goto("./?shell=off");
+  await expect(page.getByRole("complementary", { name: "側邊欄" })).toHaveCount(0);
+  await page.goto("./");
+  await expect(page.getByRole("complementary", { name: "側邊欄" })).toHaveCount(0);
+});
+
+test("打開照片：檔名在工具列，找到的資訊與工具在檢閱器；遮蔽的畫布在中間、套用在檢閱器", async ({ page }) => {
+  await openShell(page);
+  await addPhotos(page, ["a.jpg"]);
+  await expect(page.locator(".sh-toolbar h1")).toHaveText("a.jpg");
+  const inspector = page.getByRole("complementary", { name: "檢閱器" });
+  await expect(inspector.getByRole("heading", { name: "工具" })).toBeVisible();
+
+  await inspector.getByRole("button", { name: "打開遮蔽" }).click();
+  await expect(page.locator(".sh-content .redact-canvas")).toBeVisible();
+  await expect(inspector.getByRole("button", { name: "套用遮蔽" })).toBeVisible();
+  await inspector.getByRole("button", { name: "取消" }).click();
+
+  // 只有選項的編輯畫面放進檢閱器，中間的預覽留著
+  await inspector.getByRole("button", { name: "打開加密" }).click();
+  await expect(inspector.getByRole("heading", { name: "加密" })).toBeVisible();
+  await expect(page.locator(".sh-content .file-main .preview")).toBeVisible();
+  await inspector.getByRole("button", { name: "取消" }).click();
+
+  // 列印追蹤點：畫布在中間，套用在檢閱器
+  await inspector.getByRole("button", { name: "打開列印追蹤點" }).click();
+  await expect(page.locator(".sh-stage [data-testid=print-dots-canvas]")).toBeVisible();
+  await expect(inspector.getByRole("button", { name: "套用", exact: true })).toBeVisible();
+});
+
+test("檢閱器關掉時，編輯畫面的套用按鈕退回中間", async ({ page }) => {
+  await openShell(page);
+  await addPhotos(page, ["a.jpg"]);
+  const inspector = page.getByRole("complementary", { name: "檢閱器" });
+  await inspector.getByRole("button", { name: "打開遮蔽" }).click();
+  await page.getByRole("button", { name: "顯示或隱藏檢閱器" }).click();
+  await expect(inspector).toHaveCount(0);
+  await expect(page.locator(".sh-content").getByRole("button", { name: "套用遮蔽" })).toBeVisible();
+});
+
+test("在檔案分頁點另一個檔案開新分頁，關掉分頁回到前一個", async ({ page }) => {
+  await openShell(page);
+  await addPhotos(page, ["a.jpg", "b.jpg"]);
+  const tabs = page.getByRole("navigation", { name: "分頁" });
+  const sidebar = page.getByRole("complementary", { name: "側邊欄" });
+  await sidebar.getByRole("button", { name: /^a\.jpg/ }).click();
+  await expect(page.locator(".sh-toolbar h1")).toHaveText("a.jpg");
+  await sidebar.getByRole("button", { name: /^b\.jpg/ }).click();
+  await expect(page.locator(".sh-toolbar h1")).toHaveText("b.jpg");
+  await expect(tabs.locator(".sh-tab")).toHaveCount(2);
+  await tabs.getByRole("button", { name: "關閉分頁：b.jpg" }).click();
+  await expect(tabs.locator(".sh-tab")).toHaveCount(1);
+  await expect(page.locator(".sh-toolbar h1")).toHaveText("a.jpg");
+});
+
+test("檔案選單：一次清除全部的中繼資料、下載成一個壓縮檔，結果寫在狀態列", async ({ page }) => {
+  await openShell(page);
+  await addPhotos(page, ["a.jpg", "b.jpg"]);
+  const fileMenu = page.getByRole("button", { name: "檔案", exact: true });
+  await fileMenu.click();
+  await page.getByRole("menuitem", { name: "清除 2 個檔案的中繼資料" }).click();
+  await expect(page.locator(".sh-status")).toContainText("清除了 2 個檔案。");
+  await fileMenu.click();
+  await expect(page.getByRole("menuitem", { name: "沒有需要清除的檔案" })).toHaveAttribute("aria-disabled", "true");
+  const zip = await downloadFrom(page, () => page.getByRole("menuitem", { name: "全部下載成一個壓縮檔" }).click());
+  expect(zip.name).toBe("gears.zip");
+  expect([...zip.data.subarray(0, 2)]).toEqual([0x50, 0x4b]);
+});
+
+test("外殼的開始畫面與檔案畫面沒有無障礙問題（淺色與深色）", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "無障礙檢查只在 Chromium 執行");
+  await openShell(page);
+  expect(await audit(page)).toEqual([]);
+  await addPhotos(page, ["a.jpg", "b.jpg"]);
+  await expect(page.locator(".sh-toolbar h1")).toBeVisible();
+  expect(await audit(page)).toEqual([]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  expect(await audit(page)).toEqual([]);
+  await page.getByRole("complementary", { name: "檢閱器" }).getByRole("button", { name: "打開遮蔽" }).click();
+  await expect(page.locator(".sh-content .redact-canvas")).toBeVisible();
+  expect(await audit(page)).toEqual([]);
+});

@@ -26,15 +26,13 @@ function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-// keep：讀者在檢查收到的檔案（查證這類工具，或檔案都是從那一組加入的），中繼資料是查證的線索，
-// 不放一次清除的按鈕。原本在查證的畫面上，最顯眼的按鈕是清除，跟讀者要保留證據的需求相反
-export function BatchActions({ files, busy, keep }: { files: TrayFile[]; busy: boolean; keep: boolean }) {
+// 一次處理整個暫存區的狀態與動作。暫存區的下方（BatchActions）與視窗式外殼的「檔案」選單共用
+export function useBatch(files: TrayFile[], busy: boolean) {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [result, setResult] = useState<{ done: number; failed: string[] } | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [zipping, setZipping] = useState(false);
   useWorking(!!progress || zipping);
-  if (files.length < 2) return null;
 
   const pending = files.filter((f) => tray.needs(strip, f.versions.at(-1)!)).length;
   const working = busy || zipping || progress !== null;
@@ -68,6 +66,15 @@ export function BatchActions({ files, busy, keep }: { files: TrayFile[]; busy: b
       setZipping(false);
     }
   };
+
+  return { progress, result, skipped, zipping, pending, working, stripAll, downloadAll };
+}
+
+// keep：讀者在檢查收到的檔案（查證這類工具，或檔案都是從那一組加入的），中繼資料是查證的線索，
+// 不放一次清除的按鈕。原本在查證的畫面上，最顯眼的按鈕是清除，跟讀者要保留證據的需求相反
+export function BatchActions({ files, busy, keep }: { files: TrayFile[]; busy: boolean; keep: boolean }) {
+  const { progress, result, skipped, zipping, pending, working, stripAll, downloadAll } = useBatch(files, busy);
+  if (files.length < 2) return null;
 
   return (
     <div class="batch" data-testid="batch">

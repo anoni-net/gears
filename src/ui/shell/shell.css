@@ -21,14 +21,16 @@ html.shell-mode body {
   --sh-canvas: #f6f6f7;
   --sh-inspector-bg: #fbfbfc;
   --sh-text: #1d1d1f;
-  --sh-muted: #6e6e73;
-  --sh-faint: #8e8e93;
+  --sh-muted: #5f5f64;
+  --sh-faint: #66666b;
   --sh-line: rgba(0, 0, 0, 0.1);
   --sh-line-strong: rgba(0, 0, 0, 0.2);
   --sh-hover: rgba(0, 0, 0, 0.05);
   --sh-select: rgba(0, 0, 0, 0.08);
   --sh-accent: var(--brand-cyan-800);
   --sh-accent-text: #ffffff;
+  /* 文字與圖示用的主色，深色模式換亮一階，在深色底上也有 4.5:1 */
+  --sh-accent-ink: var(--brand-cyan-800);
   --sh-menu-bg: rgba(250, 250, 251, 0.96);
   --sh-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 8px 28px rgba(0, 0, 0, 0.18);
   --sh-button-bg: #ffffff;
@@ -56,7 +58,8 @@ html.shell-mode body {
     --sh-inspector-bg: #232325;
     --sh-text: #f2f2f4;
     --sh-muted: #a1a1a6;
-    --sh-faint: #8e8e93;
+    --sh-faint: #9a9a9f;
+    --sh-accent-ink: var(--brand-cyan-300);
     --sh-line: rgba(255, 255, 255, 0.1);
     --sh-line-strong: rgba(255, 255, 255, 0.22);
     --sh-hover: rgba(255, 255, 255, 0.06);
@@ -157,7 +160,7 @@ html.shell-mode body {
   padding: 0 6px;
   border: 1px solid currentColor;
   border-radius: 999px;
-  color: var(--sh-accent);
+  color: var(--sh-accent-ink);
 }
 
 .sh-sidebar-scroll {
@@ -250,7 +253,7 @@ html.shell-mode body {
 
 .sh-window .sh-row-icon {
   flex: none;
-  color: var(--sh-accent);
+  color: var(--sh-accent-ink);
 }
 
 .sh-sidebar:focus-within .sh-row-main[aria-current] .sh-row-icon,
@@ -1144,14 +1147,6 @@ html.shell-mode body {
   padding: 4px 14px 16px;
 }
 
-.sh-inspector-body:empty::before {
-  content: attr(data-empty);
-  display: block;
-  padding-top: 10px;
-  font-size: 12px;
-  color: var(--sh-muted);
-}
-
 .sh-inspector .panel h2,
 .sh-inspector .qr-found h2 {
   margin: 16px 0 6px;
@@ -1412,5 +1407,15 @@ html.shell-mode body {
 /* 放進檢閱器的編輯畫面：固定在底部的動作列用檢閱器的底色 */
 .sh-inspector .editor .buttons.action-bar,
 .sh-side .buttons.action-bar {
+  background: var(--sh-inspector-bg);
+}
+
+/* 檢閱器關掉時，選項排在畫布下方 */
+.sh-split > .sh-side {
+  flex: none;
+  max-height: 45%;
+  overflow: auto;
+  padding: 8px 24px 0;
+  border-top: 1px solid var(--sh-line);
   background: var(--sh-inspector-bg);
 }
