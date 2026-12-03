@@ -1,14 +1,14 @@
 {
  "": {
-  "sha": "169e2ef09352ed4a",
+  "sha": "f03d049aebfee6e6",
   "lastmod": "2026-12-03"
  },
  "zh-cn/": {
-  "sha": "708eb00d50bdf232",
+  "sha": "1ab6c0d6257d8cd6",
   "lastmod": "2026-12-03"
  },
  "en/": {
-  "sha": "a42827459a849bc8",
+  "sha": "e561f7ee8e1fe4a9",
   "lastmod": "2026-12-03"
  },
  "strip-metadata": {
@@ -336,16 +336,28 @@
   "lastmod": ""
  },
  "samples": {
-  "sha": "84c4efbe07d5db91",
-  "lastmod": ""
+  "sha": "333ed89b9c403b9c",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/samples": {
-  "sha": "148937bff5213181",
-  "lastmod": ""
+  "sha": "259d2cb33336c356",
+  "lastmod": "2026-12-03"
  },
  "en/samples": {
-  "sha": "469627260a8ac84e",
-  "lastmod": "2026-11-25"
+  "sha": "0008520c920db5f2",
+  "lastmod": "2026-12-03"
+ },
+ "practice": {
+  "sha": "d3d410cd43862e30",
+  "lastmod": "2026-12-03"
+ },
+ "zh-cn/practice": {
+  "sha": "5e3a39e6d4544912",
+  "lastmod": "2026-12-03"
+ },
+ "en/practice": {
+  "sha": "fa046f55be76c97e",
+  "lastmod": "2026-12-03"
  },
  "remote-server": {
   "sha": "9da44cea03e80a3a",
