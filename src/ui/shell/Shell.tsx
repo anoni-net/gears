@@ -15,7 +15,7 @@ import { callout } from "../callout.ts";
 import { DeskIntro } from "../DeskIntro.tsx";
 import { fileIcon } from "../file-icon.ts";
 import { useObjectUrl } from "../hooks.ts";
-import { Icon, IconCircle } from "../Icon.tsx";
+import { Icon } from "../Icon.tsx";
 import type { IconName } from "../icon-paths.ts";
 import { ShellSlots, type SlotName } from "../shell-slots.tsx";
 import { PAGE_META, TOOL_GROUPS, TOOL_META, USER_PAGES } from "../tool-meta.ts";
@@ -63,6 +63,24 @@ function routeTitle(route: string): string {
   if (route === "privacy") return t("app.footer.privacy");
   if (route === "licenses") return t("app.footer.licenses");
   return tDynamic(`meta.${route}.title`);
+}
+
+// 圖示色塊，照 macOS 系統設定側邊欄的做法：工具依桌面的分組塗上分類色（交出去之前綠、安全地傳送玫瑰紅、
+// 檢查收到的藍），頁面與開始用中性灰。色塊只代表「屬於哪一組」，檔案的狀態另外用列尾的圖示與數字表示，
+// 不靠顏色區分（AGENTS.md「Logo、圖示與配色」的外殼一節）
+function Tile({ route, size = "sm" }: { route: string; size?: "xs" | "sm" | "lg" }) {
+  const cat = TOOL_META[route]?.cat ?? "neutral";
+  return (
+    <span class={`sh-tile ${size} ${cat}`} aria-hidden="true">
+      <Icon name={routeIcon(route)} />
+    </span>
+  );
+}
+
+// 工具列標題下方的副標：工具寫它在哪一組
+function routeGroup(route: string): string | null {
+  const group = TOOL_GROUPS.find((g) => (g.tools as readonly string[]).includes(route));
+  return group ? tDynamic(`desk.group.${group.id}`) : null;
 }
 
 function routeIcon(route: string): IconName {
@@ -153,10 +171,15 @@ function FileRow({ file, current, onOpen }: { file: TrayFile; current: boolean; 
         )}
         <span class="sh-row-label">{file.name}</span>
         <span class="sh-visually-hidden">{status}</span>
-        {found && version.format !== "age" ? (
+        {/* 列尾的狀態：找到的資訊是警示橘的數字，處理過是勾，加密是鎖。形狀與數字本身就有意思，不只靠顏色 */}
+        {version.format === "age" ? (
+          <Icon name="lock-outline" class="sh-state locked" />
+        ) : found ? (
           <span class="sh-count" aria-hidden="true">
             {found}
           </span>
+        ) : version.tool ? (
+          <Icon name="check-circle-outline" class="sh-state done" />
         ) : null}
       </button>
       <button type="button" class="sh-row-remove" aria-label={`${t("tray.remove")}：${file.name}`} onClick={() => tray.remove(file.id)}>
@@ -203,7 +226,7 @@ function Start({ onPick, onOpenTool }: { onPick(): void; onOpenTool(id: string):
             {group.tools.map((id) => (
               <li key={id}>
                 <a href={routeUrl(id)} title={tDynamic(`tool.${id}.desc`)} onClick={(e) => onRouteClick(e, () => onOpenTool(id))}>
-                  <IconCircle name={TOOL_META[id]!.icon} cat={TOOL_META[id]!.cat} />
+                  <Tile route={id} size="lg" />
                   <span class="sh-grid-name">
                     {tDynamic(`tool.${id}`)}
                     {TOOL_META[id]!.tags?.map((tag) => (
@@ -459,7 +482,7 @@ export function Shell(props: ShellProps) {
                             aria-current={route === id && !fileOpen ? "page" : undefined}
                             onClick={(e) => onRouteClick(e, () => onOpenTool(id))}
                           >
-                            <Icon name={TOOL_META[id]!.icon} class="sh-row-icon" />
+                            <Tile route={id} />
                             <span class="sh-row-label">{tDynamic(`tool.${id}`)}</span>
                             {TOOL_META[id]!.tags?.includes("model") ? (
                               <span class="sh-tag" role="img" aria-label={tDynamic(`tag.model.${id}`)} title={tDynamic(`tag.model.${id}`)}>
@@ -502,7 +525,11 @@ export function Shell(props: ShellProps) {
               <div class="sh-head-mount" ref={mountHead} />
             ) : (
               <div class="sh-title">
-                <Title class="sh-title-text">{routeTitle(route)}</Title>
+                <Tile route={route} />
+                <div class="sh-title-stack">
+                  <Title class="sh-title-text">{routeTitle(route)}</Title>
+                  {routeGroup(route) ? <p class="sh-subtitle">{routeGroup(route)}</p> : null}
+                </div>
               </div>
             )}
             <div class="sh-toolbar-group end">
@@ -531,7 +558,7 @@ export function Shell(props: ShellProps) {
               {tabs.map((tab) => (
                 <li key={tab.key} class={tab.key === active ? "sh-tab active" : "sh-tab"}>
                   <button type="button" class="sh-tab-main" aria-current={tab.key === active ? "page" : undefined} onClick={() => show(tab)}>
-                    <Icon name={tabIcon(tab)} />
+                    {tab.file !== null && files.some((f) => f.id === tab.file) ? <Icon name={tabIcon(tab)} /> : <Tile route={tab.route} size="xs" />}
                     <span>{tabTitle(tab)}</span>
                   </button>
                   <button type="button" class="sh-tab-close" aria-label={t("shell.closeTab", { name: tabTitle(tab) })} onClick={() => closeTab(tab)}>
