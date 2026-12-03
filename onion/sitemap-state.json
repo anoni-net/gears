@@ -1,147 +1,147 @@
 {
  "": {
-  "sha": "ed24481f8921e1c2",
-  "lastmod": "2026-11-27"
+  "sha": "e261eaba0132df19",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/": {
-  "sha": "77738724716f3045",
-  "lastmod": "2026-11-27"
+  "sha": "13b44c1d6e62b7f1",
+  "lastmod": "2026-12-03"
  },
  "en/": {
-  "sha": "2d2d47eb8d482582",
-  "lastmod": "2026-11-27"
+  "sha": "0f7640563e873282",
+  "lastmod": "2026-12-03"
  },
  "strip-metadata": {
-  "sha": "25b570af8692c6ca",
-  "lastmod": "2026-11-27"
+  "sha": "949585932560670d",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/strip-metadata": {
-  "sha": "7e788ad3331da2bd",
-  "lastmod": "2026-11-27"
+  "sha": "652b4c0ab1d953ec",
+  "lastmod": "2026-12-03"
  },
  "en/strip-metadata": {
-  "sha": "471d67117cbc9eec",
-  "lastmod": "2026-11-27"
+  "sha": "621e48a5e7e7339e",
+  "lastmod": "2026-12-03"
  },
  "redact": {
-  "sha": "f4fb539a2788d0c2",
-  "lastmod": "2026-11-27"
+  "sha": "dd5dae3fe2ad3a4e",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/redact": {
-  "sha": "d644f38f046edce1",
-  "lastmod": "2026-11-27"
+  "sha": "9462b512243dba29",
+  "lastmod": "2026-12-03"
  },
  "en/redact": {
-  "sha": "77f9cc7809ab4412",
-  "lastmod": "2026-11-27"
+  "sha": "1b1a0fe9d05818ae",
+  "lastmod": "2026-12-03"
  },
  "heic-to-jpeg": {
-  "sha": "f14dd13bdf9ea4b8",
-  "lastmod": "2026-11-27"
+  "sha": "294dc1c0af4297eb",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/heic-to-jpeg": {
-  "sha": "9142c84b48c82e90",
-  "lastmod": "2026-11-27"
+  "sha": "02707892b6e29928",
+  "lastmod": "2026-12-03"
  },
  "en/heic-to-jpeg": {
-  "sha": "f4ea366d58731deb",
-  "lastmod": "2026-11-27"
+  "sha": "8defbc4a940a94b1",
+  "lastmod": "2026-12-03"
  },
  "pdf-pages": {
-  "sha": "2b4c3d40a27f3105",
-  "lastmod": "2026-11-27"
+  "sha": "2814b0ecefd28678",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/pdf-pages": {
-  "sha": "854a824b9d60fec0",
-  "lastmod": "2026-11-27"
+  "sha": "a35bcb2e3732f745",
+  "lastmod": "2026-12-03"
  },
  "en/pdf-pages": {
-  "sha": "08af903ff2ed9bc4",
-  "lastmod": "2026-11-27"
+  "sha": "ef68ab83d00fd4e8",
+  "lastmod": "2026-12-03"
  },
  "encrypt": {
-  "sha": "1e1ac0910f3b994c",
-  "lastmod": "2026-11-25"
+  "sha": "f7414099eb7acabb",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/encrypt": {
-  "sha": "b1cb0680c7d5d69a",
-  "lastmod": "2026-11-25"
+  "sha": "62b68a2a1f985369",
+  "lastmod": "2026-12-03"
  },
  "en/encrypt": {
-  "sha": "faa184fb6393a2cf",
-  "lastmod": "2026-11-25"
+  "sha": "9223456df637a146",
+  "lastmod": "2026-12-03"
  },
  "decrypt": {
-  "sha": "1b85ebf9400f3dda",
-  "lastmod": "2026-11-25"
+  "sha": "faf878e89adfca96",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/decrypt": {
-  "sha": "b721f8b554f45f16",
-  "lastmod": "2026-11-25"
+  "sha": "a638447ec412b761",
+  "lastmod": "2026-12-03"
  },
  "en/decrypt": {
-  "sha": "fa93dc7e53f7876f",
-  "lastmod": "2026-11-25"
+  "sha": "1c78c7458222bfc4",
+  "lastmod": "2026-12-03"
  },
  "transcribe": {
-  "sha": "daf841eb1ca7c44a",
-  "lastmod": "2026-11-27"
+  "sha": "89a7ddc5c1a8c167",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/transcribe": {
-  "sha": "76b01b8f18194d7d",
-  "lastmod": "2026-11-27"
+  "sha": "9ab0524bcacaf36b",
+  "lastmod": "2026-12-03"
  },
  "en/transcribe": {
-  "sha": "692c7fe35c46367c",
-  "lastmod": "2026-11-27"
+  "sha": "637b6f987a59da70",
+  "lastmod": "2026-12-03"
  },
  "blend": {
-  "sha": "5e2429d8349de66d",
-  "lastmod": "2026-11-25"
+  "sha": "b5d5157c007fcb7f",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/blend": {
-  "sha": "950918946c735182",
-  "lastmod": "2026-11-25"
+  "sha": "e78bc515fbb17f72",
+  "lastmod": "2026-12-03"
  },
  "en/blend": {
-  "sha": "e532ccd6ba45925f",
-  "lastmod": "2026-11-25"
+  "sha": "b062ad0eb9f6fe75",
+  "lastmod": "2026-12-03"
  },
  "print-dots": {
-  "sha": "2d04ea145aa77dfe",
-  "lastmod": "2026-11-25"
+  "sha": "5830a42ff7310457",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/print-dots": {
-  "sha": "62ccf94460c4e932",
-  "lastmod": "2026-11-25"
+  "sha": "cbe1f75f9f5fe602",
+  "lastmod": "2026-12-03"
  },
  "en/print-dots": {
-  "sha": "419bda2267bdf209",
-  "lastmod": "2026-11-25"
+  "sha": "f4d4d6e6bb6fc782",
+  "lastmod": "2026-12-03"
  },
  "video-frames": {
-  "sha": "6423931ce5859cb9",
-  "lastmod": "2026-11-27"
+  "sha": "aa5072c929d06dbf",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/video-frames": {
-  "sha": "7029c857b94ee459",
-  "lastmod": "2026-11-27"
+  "sha": "99b117f1e8bcbb30",
+  "lastmod": "2026-12-03"
  },
  "en/video-frames": {
-  "sha": "0c0b972f6bedf829",
-  "lastmod": "2026-11-27"
+  "sha": "3fb573cf213f8987",
+  "lastmod": "2026-12-03"
  },
  "doc-check": {
-  "sha": "88cfc854b5d899ee",
-  "lastmod": "2026-11-27"
+  "sha": "d45018f6d60dfb63",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/doc-check": {
-  "sha": "93bc126a13a67dc5",
-  "lastmod": "2026-11-27"
+  "sha": "0d949f588621d9cd",
+  "lastmod": "2026-12-03"
  },
  "en/doc-check": {
-  "sha": "f91fd2d64ee9a81d",
-  "lastmod": "2026-11-27"
+  "sha": "fb2550544df392c9",
+  "lastmod": "2026-12-03"
  },
  "qrcode": {
   "sha": "72fff7842c81d882",
@@ -156,16 +156,16 @@
   "lastmod": "2026-11-25"
  },
  "url-check": {
-  "sha": "9cfcc71605ec47f3",
-  "lastmod": "2026-11-27"
+  "sha": "47bbfc69160412f5",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/url-check": {
-  "sha": "bd125af8e713b99b",
-  "lastmod": "2026-11-27"
+  "sha": "2c82fc7cf5cd7e53",
+  "lastmod": "2026-12-03"
  },
  "en/url-check": {
-  "sha": "5fb0b5719629f90d",
-  "lastmod": "2026-11-27"
+  "sha": "e3f0ebbd8eafd322",
+  "lastmod": "2026-12-03"
  },
  "qr-read": {
   "sha": "9510f27df792962d",
@@ -216,40 +216,40 @@
   "lastmod": "2026-11-25"
  },
  "verify": {
-  "sha": "ac48db1177a864b8",
-  "lastmod": "2026-11-27"
+  "sha": "4f0b8dbc0dd55aa5",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/verify": {
-  "sha": "b77ae06674eaf444",
-  "lastmod": "2026-11-27"
+  "sha": "555369e4a54d634e",
+  "lastmod": "2026-12-03"
  },
  "en/verify": {
-  "sha": "77ea72f53e00e735",
-  "lastmod": "2026-11-27"
+  "sha": "edaa8625153b19eb",
+  "lastmod": "2026-12-03"
  },
  "email-check": {
-  "sha": "d8311dca83c2ab6b",
-  "lastmod": "2026-11-27"
+  "sha": "c81d3ef89793c4b4",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/email-check": {
-  "sha": "0eb00b59a3349161",
-  "lastmod": "2026-11-27"
+  "sha": "8226fa7844dd5ec7",
+  "lastmod": "2026-12-03"
  },
  "en/email-check": {
-  "sha": "10ae14b098e05a8e",
-  "lastmod": "2026-11-27"
+  "sha": "97ddfcec0104c3d8",
+  "lastmod": "2026-12-03"
  },
  "writing-style": {
-  "sha": "3cfc8dcdb9e21938",
-  "lastmod": "2026-11-21"
+  "sha": "7460a66bbec100c7",
+  "lastmod": "2026-12-03"
  },
  "zh-cn/writing-style": {
-  "sha": "21e6dd6f2f588a09",
-  "lastmod": "2026-11-25"
+  "sha": "7c6495622e190074",
+  "lastmod": "2026-12-03"
  },
  "en/writing-style": {
-  "sha": "37038e808ff0a209",
-  "lastmod": "2026-11-21"
+  "sha": "a92b9be74811aee6",
+  "lastmod": "2026-12-03"
  },
  "software-verify": {
   "sha": "020307c036911815",
