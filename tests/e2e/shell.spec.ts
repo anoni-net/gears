@@ -8,6 +8,8 @@ import { downloadFrom, expect, test } from "./guard.ts";
 // 視窗式外殼（試做，src/ui/shell/）。網址帶 ?shell=app 打開，只在 60rem 以上的寬度出現，
 // 窄螢幕照原本的版面。手機尺寸的 project 略過
 test.skip(({ isMobile }) => isMobile, "外殼只在寬螢幕出現");
+// 預設關掉動態效果，淡入途中的對比與還沒收完的分頁不會讓檢查誤判。動態另有一項測試
+test.use({ contextOptions: { reducedMotion: "reduce" } });
 
 async function photo(page: Page): Promise<Buffer> {
   const bytes = await page.evaluate(async () => {
@@ -46,7 +48,10 @@ test("開始畫面：側邊欄列出三組工具，點工具換到工具頁，�
   await expect(page.getByText("把檔案拖進這個視窗")).toBeVisible();
   await sidebar.getByRole("link", { name: "密語與密碼產生器" }).click();
   await expect(page).toHaveURL(/\/passphrase\/$/);
-  await expect(page.getByRole("navigation", { name: "分頁" }).locator(".sh-tab.active")).toContainText("密語與密碼產生器");
+  await expect(page.locator(".sh-toolbar .sh-title-text")).toHaveText("密語與密碼產生器");
+  // 只有一個分頁時不顯示分頁列，也不在無障礙樹裡
+  await expect(page.locator(".sh-tabs")).toBeHidden();
+  await expect(page.getByRole("navigation", { name: "分頁" })).toHaveCount(0);
 });
 
 test("分隔線不必拖曳：點一下在預設寬度與最寬之間切換，鍵盤用方向鍵調整", async ({ page }) => {
@@ -106,7 +111,7 @@ test("檢閱器關掉時，編輯畫面排在中間的下方，輸入到一半�
   const toggle = page.getByRole("button", { name: "顯示或隱藏檢閱器" });
   await inspector.getByRole("button", { name: "打開遮蔽" }).click();
   await toggle.click();
-  await expect(inspector).toHaveCount(0);
+  await expect(inspector).toBeHidden();
   await expect(page.locator(".sh-dock").getByRole("button", { name: "套用遮蔽" })).toBeVisible();
   await toggle.click();
   await inspector.getByRole("button", { name: "取消" }).click();
@@ -134,9 +139,34 @@ test("在檔案分頁點另一個檔案開新分頁，關掉分頁回到前一�
   await sidebar.getByRole("button", { name: /^b\.jpg/ }).click();
   await expect(page.locator(".sh-toolbar h1")).toHaveText("b.jpg");
   await expect(tabs.locator(".sh-tab")).toHaveCount(2);
+  await expect(tabs).toBeVisible();
   await tabs.getByRole("button", { name: "關閉分頁：b.jpg" }).click();
-  await expect(tabs.locator(".sh-tab")).toHaveCount(1);
+  await expect(page.locator(".sh-tabs .sh-tab")).toHaveCount(1);
   await expect(page.locator(".sh-toolbar h1")).toHaveText("a.jpg");
+  await expect(page.locator(".sh-tabs")).toBeHidden();
+});
+
+test.describe("開著動態效果", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+  test("關閉的分頁播完收起來的動畫之後真的拿掉，側邊欄收起來之後鍵盤到不了", async ({ page }) => {
+    await openShell(page);
+    await addPhotos(page, ["a.jpg", "b.jpg"]);
+    const sidebar = page.getByRole("complementary", { name: "側邊欄" });
+    await sidebar.getByRole("button", { name: /^a\.jpg/ }).click();
+    await sidebar.getByRole("button", { name: /^b\.jpg/ }).click();
+    const tabs = page.getByRole("navigation", { name: "分頁" });
+    await expect(tabs.locator(".sh-tab")).toHaveCount(2);
+    await tabs.getByRole("button", { name: "關閉分頁：a.jpg" }).click();
+    await expect(page.locator(".sh-tabs .sh-tab.closing")).toHaveCount(1);
+    await expect(page.locator(".sh-tabs .sh-tab")).toHaveCount(1);
+    await expect(page.locator(".sh-toolbar h1")).toHaveText("b.jpg");
+
+    await page.getByRole("button", { name: "顯示或隱藏側邊欄" }).click();
+    await expect(page.locator(".sh-sidebar")).toBeHidden();
+    await expect(page.locator(".sh-sidebar")).toHaveJSProperty("inert", true);
+    await page.getByRole("button", { name: "顯示或隱藏側邊欄" }).click();
+    await expect(sidebar.getByRole("link", { name: "遮蔽" })).toBeVisible();
+  });
 });
 
 test("檔案選單：一次清除全部的中繼資料、下載成一個壓縮檔，結果寫在狀態列", async ({ page }) => {

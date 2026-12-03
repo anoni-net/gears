@@ -46,6 +46,8 @@ html.shell-mode body {
   display: grid;
   grid-template-columns: var(--sh-sidebar) auto minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
+  /* 側邊欄收起與展開時欄寬滑動（Shell.tsx 的 MOTION_MS） */
+  transition: grid-template-columns 0.2s ease;
   font-family: var(--sh-font);
   font-size: 13px;
   line-height: 1.45;
@@ -77,7 +79,13 @@ html.shell-mode body {
 }
 
 .sh-window.no-sidebar {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: 0px 0px minmax(0, 1fr);
+}
+
+/* 拖曳分隔線時不要動畫，寬度跟著滑鼠走 */
+html.sh-resizing .sh-window,
+html.sh-resizing .sh-inspector {
+  transition: none;
 }
 
 .sh-window :focus-visible {
@@ -144,8 +152,21 @@ html.shell-mode body {
 .sh-sidebar {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
+  overflow: hidden;
   background: var(--sh-sidebar-bg);
+  transition: visibility 0s;
+}
+
+/* 內容維持原本的寬度，收起來時整塊被裁掉，不會擠成一團再消失 */
+.sh-sidebar > * {
+  width: var(--sh-sidebar);
+}
+
+.no-sidebar .sh-sidebar {
+  visibility: hidden;
+  transition: visibility 0s 0.2s;
 }
 
 .sh-brand {
@@ -216,6 +237,24 @@ html.shell-mode body {
   opacity: 1;
 }
 
+/* 區段收合：高度從內容高滑到 0，照 Finder 側邊欄的「顯示／隱藏」 */
+.sh-section-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.2s ease, visibility 0s;
+}
+
+.sh-section-body > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sh-section-body.closed {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 0.2s ease, visibility 0s 0.2s;
+}
+
 .sh-list {
   list-style: none;
   margin: 0;
@@ -241,6 +280,7 @@ html.shell-mode body {
   color: var(--sh-text);
   text-align: left;
   text-decoration: none;
+  transition: background-color 0.12s, color 0.12s;
 }
 
 .sh-window .sh-row-main:hover {
@@ -643,6 +683,15 @@ html.shell-mode body {
   background: var(--sh-menu-bg);
   box-shadow: var(--sh-shadow);
   backdrop-filter: blur(20px);
+  transform-origin: top right;
+  animation: sh-pop 0.14s ease-out;
+}
+
+@keyframes sh-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
 }
 
 .sh-window .sh-menu-list [role="menuitem"] {
@@ -715,9 +764,19 @@ html.shell-mode body {
   align-items: stretch;
   height: 28px;
   padding-left: 12px;
+  overflow: hidden;
   border-top: 1px solid var(--sh-line);
   border-bottom: 1px solid var(--sh-line);
   background: var(--sh-tabs-bg);
+  transition: height 0.2s ease, border-color 0.2s, visibility 0s;
+}
+
+/* 只有一個分頁：分頁列收起來（Shell.tsx），開第二個分頁時往下滑出 */
+.sh-tabs.single {
+  height: 0;
+  border-color: transparent;
+  visibility: hidden;
+  transition: height 0.2s ease, border-color 0.2s, visibility 0s 0.2s;
 }
 
 .sh-tabs ul {
@@ -733,7 +792,29 @@ html.shell-mode body {
   position: relative;
   flex: 1 1 0;
   min-width: 0;
+  overflow: hidden;
   border-right: 1px solid var(--sh-line);
+  animation: sh-tab-in 0.2s ease-out;
+}
+
+/* 新分頁從寬度 0 展開，關閉的分頁收回 0，旁邊的分頁跟著滑過去，照 Safari 與 Finder */
+@keyframes sh-tab-in {
+  from {
+    flex-grow: 0.0001;
+    opacity: 0;
+  }
+}
+
+.sh-tab.closing {
+  pointer-events: none;
+  animation: sh-tab-out 0.2s ease-in forwards;
+}
+
+@keyframes sh-tab-out {
+  to {
+    flex-grow: 0.0001;
+    opacity: 0;
+  }
 }
 
 .sh-tab.active {
@@ -1227,7 +1308,19 @@ html.shell-mode body {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
   background: var(--sh-inspector-bg);
+  transition: width 0.2s ease, visibility 0s;
+}
+
+.sh-inspector > * {
+  width: var(--sh-inspector);
+}
+
+.sh-inspector.closed {
+  width: 0;
+  visibility: hidden;
+  transition: width 0.2s ease, visibility 0s 0.2s;
 }
 
 .sh-inspector-head {
@@ -1572,4 +1665,117 @@ html.shell-mode body {
   display: block;
   width: 100%;
   max-height: 30vh;
+}
+
+/* macOS 的分段控制：選項少（四個以內）時接成一條，選中的那一段是白底加陰影。原生的圓鈕藏起來，
+   選取狀態與焦點照樣由 input 提供 */
+.sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) {
+  gap: 0;
+}
+
+.sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label {
+  position: relative;
+  min-height: 24px;
+  padding: 2px 12px;
+  border: 0;
+  border-radius: 0;
+  background: var(--sh-tabs-bg);
+  box-shadow: none;
+  font-weight: 400;
+  transition: background-color 0.15s;
+}
+
+.sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label:first-of-type {
+  border-radius: 7px 0 0 7px;
+}
+
+.sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label:last-of-type {
+  border-radius: 0 7px 7px 0;
+}
+
+.sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label:has(input:checked) {
+  border-radius: 6px;
+  background: var(--sh-button-bg);
+  box-shadow: var(--sh-button-shadow);
+  font-weight: 550;
+}
+
+.sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label:has(input:focus-visible) {
+  z-index: 1;
+  outline: 2px solid color-mix(in srgb, var(--sh-accent) 70%, transparent);
+}
+
+/* 選項多的（逐字稿的語言）維持一顆一顆，換成 macOS 的小按鈕外觀 */
+.sh-window fieldset.segmented:not(.stacked):has(> label:nth-of-type(5)) {
+  gap: 4px;
+}
+
+.sh-window fieldset.segmented:not(.stacked):has(> label:nth-of-type(5)) > label {
+  min-height: 24px;
+  padding: 1px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sh-button-bg);
+  box-shadow: var(--sh-button-shadow);
+}
+
+.sh-window fieldset.segmented:not(.stacked):has(> label:nth-of-type(5)) > label:has(input:checked) {
+  background: var(--sh-accent);
+  color: var(--sh-accent-text);
+  font-weight: 500;
+}
+
+.sh-window fieldset.segmented:not(.stacked):has(> label:nth-of-type(5)) > label input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sh-window fieldset.segmented:not(.stacked):has(> label:nth-of-type(5)) > label:has(input:focus-visible) {
+  outline: 2px solid color-mix(in srgb, var(--sh-accent) 70%, transparent);
+  outline-offset: 1px;
+}
+
+/* 選項卡片在檢閱器裡改成 macOS 的圓鈕清單：不要外框與底色，說明是灰色小字 */
+.sh-window .choices .check,
+.sh-window .transcribe > .check {
+  margin: 0;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.sh-window .choices .check:has(input:checked) {
+  background: none;
+  box-shadow: none;
+}
+
+.sh-window .choices .check small {
+  color: var(--sh-muted);
+}
+
+.sh-window input[type="radio"],
+.sh-window input[type="checkbox"] {
+  accent-color: var(--sh-accent);
+}
+
+/* 系統設定減少動態效果時，外殼的動畫與滑動都直接到終點 */
+@media (prefers-reduced-motion: reduce) {
+  .sh-window,
+  .sh-window *,
+  .sh-window *::before,
+  .sh-window *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
 }

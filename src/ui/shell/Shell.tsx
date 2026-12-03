@@ -51,6 +51,9 @@ interface Tab {
 
 const PAGES_EXTRA = ["privacy", "licenses"] as const;
 const SIDEBAR_WIDTH = 236;
+// 動態的長度（shell.css 的分頁、側邊欄與檢閱器同一個數字）。系統設定減少動態效果時直接換，不等動畫
+const MOTION_MS = 200;
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const INSPECTOR_WIDTH = 320;
 
 function routeTitle(route: string): string {
@@ -200,7 +203,10 @@ function SidebarSection({ id, label, children, action }: { id: string; label: st
         </button>
         {action}
       </div>
-      {open ? children : null}
+      {/* 收合時內容留著、高度收到 0（shell.css 的 sh-section-body），收起來的部分 inert，鍵盤與讀螢幕軟體都略過 */}
+      <div class={open ? "sh-section-body" : "sh-section-body closed"} inert={!open}>
+        <div>{children}</div>
+      </div>
     </section>
   );
 }
@@ -302,11 +308,14 @@ export function Shell(props: ShellProps) {
   const [tabs, setTabs] = useState<Tab[]>(() => [{ key: 1, route, file: selected }]);
   const [active, setActive] = useState(1);
   const nextKey = useRef(2);
+  // 關閉中的分頁還要播完收起來的動畫，先留在 tabs 裡，其他地方找分頁時都略過它們
+  const [closing, setClosing] = useState<number[]>([]);
+  const live = tabs.filter((tab) => !closing.includes(tab.key));
   useEffect(() => {
     const cur = tabs.find((tab) => tab.key === active);
     if (!cur || (cur.route === route && cur.file === selected)) return;
     if (selected !== null && cur.file !== null && cur.file !== selected) {
-      const existing = tabs.find((tab) => tab.file === selected);
+      const existing = live.find((tab) => tab.file === selected);
       if (existing) {
         setTabs(tabs.map((tab) => (tab.key === existing.key ? { ...tab, route } : tab)));
         setActive(existing.key);
@@ -339,18 +348,25 @@ export function Shell(props: ShellProps) {
     navigate("");
   };
   const closeTab = (tab: Tab) => {
-    if (tabs.length === 1) {
+    if (live.length === 1) {
       tray.select(null);
       navigate("");
       return;
     }
-    const index = tabs.indexOf(tab);
-    const rest = tabs.filter((x) => x !== tab);
-    setTabs(rest);
+    const index = live.indexOf(tab);
+    const rest = live.filter((x) => x !== tab);
     if (tab.key === active) show(rest[Math.min(index, rest.length - 1)]!);
+    // 收起來的動畫播完才拿掉。不靠 animationend：減少動態效果時動畫不播，事件也不會來
+    const remove = () => {
+      setTabs((current) => current.filter((x) => x.key !== tab.key));
+      setClosing((current) => current.filter((key) => key !== tab.key));
+    };
+    if (reducedMotion()) return remove();
+    setClosing((current) => [...current, tab.key]);
+    setTimeout(remove, MOTION_MS);
   };
   const openFile = (id: number, inNewTab: boolean) => {
-    const existing = tabs.find((tab) => tab.file === id);
+    const existing = live.find((tab) => tab.file === id);
     if (existing) return show(existing);
     if (inNewTab) {
       const key = nextKey.current++;
@@ -367,8 +383,11 @@ export function Shell(props: ShellProps) {
 
   // 換頁時中間捲回頂端。navigate() 只捲整個視窗，外殼裡捲動的是中間這一欄
   const content = useRef<HTMLElement>(null);
+  // 換頁時內容淡入，照 macOS 切換視窗內容的做法。Web Animations 不經過 style 屬性，CSP 不擋
   useEffect(() => {
-    if (content.current) content.current.scrollTop = 0;
+    if (!content.current) return;
+    content.current.scrollTop = 0;
+    if (!reducedMotion()) content.current.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
   }, [route, selected]);
 
   // ⌘O／Ctrl+O 開啟檔案。⌘W、⌘T 這類瀏覽器一定會先攔下，不使用
@@ -440,9 +459,9 @@ export function Shell(props: ShellProps) {
   return (
     <ShellSlots.Provider value={nodes}>
       <div class={sidebarOpen ? "sh-window" : "sh-window no-sidebar"} style={{ "--sh-sidebar": `${sidebarWidth}px`, "--sh-inspector": `${inspectorWidth}px` }}>
-        {sidebarOpen ? (
-          <>
-            <aside class="sh-sidebar" aria-label={t("shell.sidebar")}>
+        {/* 側邊欄一直留著，收起來時欄寬滑到 0（shell.css），收起來的時候 inert */}
+        <>
+            <aside class="sh-sidebar" aria-label={t("shell.sidebar")} inert={!sidebarOpen}>
               <div class="sh-brand">
                 <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="18" height="18" />
                 <span>{t("app.title")}</span>
@@ -497,9 +516,8 @@ export function Shell(props: ShellProps) {
                 ))}
               </div>
             </aside>
-            <Splitter value={sidebarWidth} min={180} max={360} initial={SIDEBAR_WIDTH} grow={1} label={t("shell.sidebar")} onChange={setSidebarWidth} />
-          </>
-        ) : null}
+            {sidebarOpen ? <Splitter value={sidebarWidth} min={180} max={360} initial={SIDEBAR_WIDTH} grow={1} label={t("shell.sidebar")} onChange={setSidebarWidth} /> : <div />}
+        </>
 
         <div class="sh-main">
           <header class="sh-toolbar">
@@ -553,10 +571,11 @@ export function Shell(props: ShellProps) {
             </div>
           </header>
 
-          <nav class="sh-tabs" aria-label={t("shell.tabs")}>
+          {/* 只有一個分頁時跟 Finder 一樣不顯示分頁列（高度收到 0、inert），開第二個分頁時滑出來 */}
+          <nav class={live.length > 1 ? "sh-tabs" : "sh-tabs single"} aria-label={t("shell.tabs")} inert={live.length <= 1}>
             <ul>
               {tabs.map((tab) => (
-                <li key={tab.key} class={tab.key === active ? "sh-tab active" : "sh-tab"}>
+                <li key={tab.key} class={`sh-tab${tab.key === active ? " active" : ""}${closing.includes(tab.key) ? " closing" : ""}`}>
                   <button type="button" class="sh-tab-main" aria-current={tab.key === active ? "page" : undefined} onClick={() => show(tab)}>
                     {tab.file !== null && files.some((f) => f.id === tab.file) ? <Icon name={tabIcon(tab)} /> : <Tile route={tab.route} size="xs" />}
                     <span>{tabTitle(tab)}</span>
@@ -591,15 +610,18 @@ export function Shell(props: ShellProps) {
             <main ref={content} id="sh-content" class={fileOpen ? "sh-content is-file" : atHome ? "sh-content is-start" : "sh-content"}>
               {atHome ? <Start onPick={onPick} onOpenTool={onOpenTool} /> : <div class="sh-content-inner">{view}</div>}
             </main>
-            {fileOpen && inspectorOpen ? (
+            {/* 檢閱器在檔案畫面一直留著，關掉時寬度滑到 0、inert。裡面有編輯畫面時，版位的節點改掛到下方（docked） */}
+            {fileOpen ? (
               <>
-                <Splitter value={inspectorWidth} min={260} max={480} initial={INSPECTOR_WIDTH} grow={-1} label={t("shell.inspector")} onChange={setInspectorWidth} />
-                <aside class="sh-inspector" aria-label={t("shell.inspector")}>
+                {inspectorOpen ? (
+                  <Splitter value={inspectorWidth} min={260} max={480} initial={INSPECTOR_WIDTH} grow={-1} label={t("shell.inspector")} onChange={setInspectorWidth} />
+                ) : null}
+                <aside class={inspectorOpen ? "sh-inspector" : "sh-inspector closed"} aria-label={t("shell.inspector")} inert={!inspectorOpen}>
                   <div class="sh-inspector-head">
                     <span class="sh-inspector-label">{t("shell.inspector")}</span>
-                    <div class="sh-inspector-title" ref={mountTitle} />
+                    <div class="sh-inspector-title" ref={docked ? undefined : mountTitle} />
                   </div>
-                  <div class="sh-inspector-mount" ref={mountInspector} />
+                  <div class="sh-inspector-mount" ref={docked ? undefined : mountInspector} />
                 </aside>
               </>
             ) : null}
