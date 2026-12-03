@@ -9,7 +9,8 @@ const sources = (dir: string): string[] =>
     e.isDirectory() ? (e.name === "i18n" ? [] : sources(join(dir, e.name))) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [],
   );
 const files = sources(root);
-const css = readFileSync(join(root, "styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+// 視窗式外殼（試做）的樣式在 src/ui/shell/shell.css，打開外殼時才載入
+const css = ["styles.css", "ui/shell/shell.css"].map((f) => readFileSync(join(root, f), "utf8")).join("\n").replace(/\/\*[\s\S]*?\*\//g, "");
 const cssClasses = new Set([...css.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]!));
 
 // 沒有樣式、留著給瀏覽器測試找元素用的 class。新增掛鉤時優先用 data-testid

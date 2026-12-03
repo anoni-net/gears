@@ -21,6 +21,7 @@ import type { PdfPages } from "./pdf-pages.ts";
 import { useWorking } from "./working.ts";
 import { ProgressBar } from "./ProgressBar.tsx";
 import { EditorHelp } from "./EditorHelp.tsx";
+import { Slot, useShellSlots } from "./shell-slots.tsx";
 
 // 編輯時畫面上的圖最多 1600 像素寬，框的座標一律存成原圖的像素
 const PREVIEW_MAX = 1600;
@@ -88,6 +89,7 @@ async function render(bitmap: ImageBitmap, boxes: Box[], format: Format, exif: U
 
 export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEditorProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const inShell = !!useShellSlots();
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
   // PDF 一頁一頁框選，每一頁的框分開存。圖片只有一頁
   const isPdf = format === "pdf";
@@ -530,8 +532,8 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
     }
   };
 
-  return (
-    <div class="redact">
+  const helpPart = (
+    <>
       <p class="hint">{t("redact.help")}</p>
       <EditorHelp>
         {downloadNote ? (
@@ -545,6 +547,9 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
           </p>
         ) : null}
       </EditorHelp>
+    </>);
+  const notices = (
+    <>
       {crashed ? (
         <p class="callout" data-testid="redact-model-crashed">
           {t("redact.model.crashed")}
@@ -555,6 +560,9 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
           {t(isPdf ? "common.pdfFailed" : "common.decodeFailed")}
         </p>
       ) : null}
+    </>);
+  const autoPart = (
+    <>
       {/* 會改變框的動作都在圖片上方，套用與取消固定在底部的完成列 */}
       <div class="redact-auto">
         <button type="button" disabled={!bitmap || running} onClick={() => runAuto("faces")}>
@@ -624,6 +632,9 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
           ))}
         </div>
       </div>
+    </>);
+  const pagesPart = (
+    <>
       {pdf ? (
         <div class="redact-pages">
           <button type="button" disabled={pageIndex === 0 || running || status === "working"} onClick={() => turnPage(-1)}>
@@ -635,6 +646,9 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
           </button>
         </div>
       ) : null}
+    </>);
+  const stagePart = (
+    <>
       <div class="redact-stage">
         <canvas
           ref={canvas}
@@ -665,6 +679,9 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
           />
         ) : null}
       </div>
+    </>);
+  const actionsPart = (
+    <>
       {/* 保留拍攝資訊是套用前的選項，放在固定於底部的完成列裡，按下套用之前一定看得到 */}
       <div class="redact-actions">
         {exif ? (
@@ -692,6 +709,9 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
           </button>
         </div>
       </div>
+    </>);
+  const tailPart = (
+    <>
       {status === "failed" ? (
         <p class="error" role="alert">
           {t("redact.failed")}
@@ -707,6 +727,34 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
       </p>
       {isPdf ? <p class="hint">{t("redact.pdfNote")}</p> : null}
       <p class="hint">{t("redact.note")}</p>
+    </>);
+
+  // 視窗式外殼（試做）：畫布與換頁留在中間，說明、自動尋找與套用送到右邊的檢閱器
+  if (inShell)
+    return (
+      <div class="redact in-shell">
+        {pagesPart}
+        {stagePart}
+        <Slot name="inspector">
+          <div class="redact-side">
+            {helpPart}
+            {notices}
+            {autoPart}
+            {tailPart}
+            {actionsPart}
+          </div>
+        </Slot>
+      </div>
+    );
+  return (
+    <div class="redact">
+      {helpPart}
+      {notices}
+      {autoPart}
+      {pagesPart}
+      {stagePart}
+      {actionsPart}
+      {tailPart}
     </div>
   );
 }
