@@ -26,6 +26,7 @@ import { FeedbackPage } from "./ui/FeedbackPage.tsx";
 import { NotFoundPage } from "./ui/NotFoundPage.tsx";
 import { PrivacyPage } from "./ui/PrivacyPage.tsx";
 import { RemoteServerPage } from "./ui/RemoteServerPage.tsx";
+import { PracticePage } from "./ui/PracticePage.tsx";
 import { SamplesPage } from "./ui/SamplesPage.tsx";
 import { StoragePage } from "./ui/StoragePage.tsx";
 import { AboutPage } from "./ui/AboutPage.tsx";
@@ -259,22 +260,23 @@ export function App() {
   };
 
   // 範例頁的檔案：產生之後標成範例放進暫存區，用對應的工具打開。查證讀整個暫存區，
-  // 信件檢查用預設值 tray:<檔案 id> 讀，處理檔案的工具在它的網址選好檔案就直接打開
-  const openSample = async (sample: FileSample) => {
+  // 信件檢查用預設值 tray:<檔案 id> 讀，處理檔案的工具在它的網址選好檔案就直接打開。
+  // tool 是要用哪個工具打開，練習頁的第三項用範例照片打開加密，沒有指定時用範例自己的工具
+  const openSample = async (sample: FileSample, tool: string = sample.tool) => {
     const file = await makeSampleFile(sample);
-    if (isCreateTool(sample.tool)) {
-      await tray.add([file], null, groupOf(sample.tool), true);
-      if (usesTray(sample.tool)) {
+    if (isCreateTool(tool)) {
+      await tray.add([file], null, groupOf(tool), true);
+      if (usesTray(tool)) {
         tray.select(null);
         setPreset(undefined);
-        navigate(sample.tool);
+        navigate(tool);
       } else {
-        openTool(sample.tool, `tray:${tray.get().selected}`);
+        openTool(tool, `tray:${tray.get().selected}`);
       }
     } else {
       setPreset(undefined);
-      navigate(sample.tool);
-      await tray.add([file], null, groupOf(sample.tool), true);
+      navigate(tool);
+      await tray.add([file], null, groupOf(tool), true);
     }
   };
   const showSamples = (tool: string) => openTool("samples", tool);
@@ -341,6 +343,8 @@ export function App() {
     view = <WhyPage />;
   } else if (route === "samples") {
     view = <SamplesPage focus={preset} onOpenFile={openSample} onOpenQr={(id) => openTool("qr-read", `sample:${id}`)} />;
+  } else if (route === "practice") {
+    view = <PracticePage onOpenSample={openSample} onOpenTool={(id) => openTool(id)} />;
   } else if (selected) {
     // 檔案畫面的 <h1> 是檔名（AGENTS.md「設計語言」的標題層級），頁首的網站名稱改用 <p>
     fileOpen = true;

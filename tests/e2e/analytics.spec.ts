@@ -113,6 +113,33 @@ test("QR code 只記格式，不送內容", async ({ page, baseURL }) => {
   expect(errors).toEqual([]);
 });
 
+test("從練習頁開始之後，讀者自己的照片也不記，重新載入之後仍然不記，頁面瀏覽照樣記", async ({ page, baseURL }) => {
+  const { sent, errors, home } = await open(page, baseURL!);
+  await page.goto(`${home}practice/`);
+  const jpeg = insertIntoJpeg(await canvasJpeg(page), exifSegment(sampleTiff(1)));
+  await page.getByTestId("practice-photo").getByRole("link", { name: "打開清除中繼資料" }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.locator(".intro").getByRole("button", { name: "選擇檔案" }).click();
+  await (await chooser).setFiles({ name: "desk.jpg", mimeType: "image/jpeg", buffer: Buffer.from(jpeg) });
+  await page.getByRole("button", { name: "清除", exact: true }).click();
+  await expect(page.getByText("沒有找到可能透露身分的中繼資料。")).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "下載" }).click();
+  await download;
+
+  // 換版本或讀者重新整理之後，練習的記號從 sessionStorage 讀回來
+  await page.goto(`${home}strip-metadata/`);
+  const again = page.waitForEvent("filechooser");
+  await page.locator(".intro").getByRole("button", { name: "選擇檔案" }).click();
+  await (await again).setFiles({ name: "desk.jpg", mimeType: "image/jpeg", buffer: Buffer.from(jpeg) });
+  await page.getByRole("button", { name: "清除", exact: true }).click();
+  await expect(page.getByText("沒有找到可能透露身分的中繼資料。")).toBeVisible();
+
+  await expect.poll(() => sent.filter((s) => !s.name).map((s) => s.url)).toEqual(["/gears/", "/gears/practice/", "/gears/strip-metadata/", "/gears/strip-metadata/"]);
+  expect(sent.filter((s) => s.name)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test("瀏覽器要求不追蹤時不送，頁尾只說明不記錄，不提 Umami", async ({ page, baseURL }) => {
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "doNotTrack", { get: () => "1" }));
   const { sent } = await open(page, baseURL!);
