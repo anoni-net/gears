@@ -35,7 +35,7 @@ async function addPhotos(page: Page, names: string[]) {
 }
 
 async function audit(page: Page) {
-  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   return result.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")})`);
 }
 
@@ -47,6 +47,19 @@ test("開始畫面：側邊欄列出三組工具，點工具換到工具頁，�
   await sidebar.getByRole("link", { name: "密語與密碼產生器" }).click();
   await expect(page).toHaveURL(/\/passphrase\/$/);
   await expect(page.getByRole("navigation", { name: "分頁" }).locator(".sh-tab.active")).toContainText("密語與密碼產生器");
+});
+
+test("分隔線不必拖曳：點一下在預設寬度與最寬之間切換，鍵盤用方向鍵調整", async ({ page }) => {
+  await openShell(page);
+  const splitter = page.getByRole("separator", { name: "側邊欄" });
+  await expect(splitter).toHaveAttribute("aria-valuenow", "236");
+  await splitter.click();
+  await expect(splitter).toHaveAttribute("aria-valuenow", "360");
+  await splitter.click();
+  await expect(splitter).toHaveAttribute("aria-valuenow", "236");
+  await splitter.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "252");
 });
 
 test("?shell=off 回到原本的版面，窄於 60rem 時也是原本的版面", async ({ page }) => {
@@ -192,7 +205,7 @@ test("影片的關鍵影格：影格在中間，加進暫存區的按鈕在檢�
   await expect(page.getByRole("complementary", { name: "側邊欄" }).getByRole("button", { name: /^frame-.*\.jpg/ }).first()).toBeVisible();
 });
 
-test("外殼的開始畫面與檔案畫面沒有無障礙問題（淺色與深色）", async ({ page, browserName }) => {
+test("外殼的開始畫面與檔案畫面沒有無障礙問題（WCAG 2.2 AA，淺色與深色）", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "無障礙檢查只在 Chromium 執行");
   await openShell(page);
   expect(await audit(page)).toEqual([]);

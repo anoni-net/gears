@@ -167,7 +167,7 @@ html.shell-mode body {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0 10px 16px;
+  padding: 0 12px 16px 10px;
 }
 
 .sh-section + .sh-section {
@@ -185,8 +185,8 @@ html.shell-mode body {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  min-height: 0;
-  padding: 2px 0;
+  min-height: 24px;
+  padding: 0;
   background: none;
   box-shadow: none;
   font-size: 11px;
@@ -288,12 +288,12 @@ html.shell-mode body {
 
 .sh-window .sh-row-remove {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: 2px;
+  right: 2px;
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   min-height: 0;
   padding: 0;
   border-radius: 4px;
@@ -331,7 +331,8 @@ html.shell-mode body {
   color: var(--sh-muted);
 }
 
-/* 分隔線：1px 的線，左右各多 4px 讓滑鼠抓得到 */
+/* 分隔線：1px 的線，左右各多 4px 讓滑鼠抓得到。兩邊可以按的東西都離線 12px 以上（WCAG 2.2 的 2.5.8 的間距例外：
+   側邊欄右邊的留白、分頁列左邊的留白、工具列與檢閱器的內距）。點一下不拖曳會在預設寬度與最寬之間切換（2.5.7） */
 .sh-splitter {
   position: relative;
   z-index: 2;
@@ -402,8 +403,8 @@ html.shell-mode body {
 }
 
 .sh-window .sh-icon-button.small {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
 }
 
 .sh-window .sh-icon-button.small .icon {
@@ -576,8 +577,14 @@ html.shell-mode body {
 .sh-window .sh-menu-trail {
   margin-left: auto;
   font-family: inherit;
+  color: var(--sh-muted);
+}
+
+.sh-menu-list [role="menuitem"]:hover kbd,
+.sh-menu-list [role="menuitem"]:focus kbd,
+.sh-window .sh-menu-list [role="menuitem"]:hover .sh-menu-trail,
+.sh-window .sh-menu-list [role="menuitem"]:focus .sh-menu-trail {
   color: inherit;
-  opacity: 0.6;
 }
 
 .sh-menu-sep {
@@ -592,6 +599,7 @@ html.shell-mode body {
   display: flex;
   align-items: stretch;
   height: 28px;
+  padding-left: 12px;
   border-top: 1px solid var(--sh-line);
   border-bottom: 1px solid var(--sh-line);
   background: var(--sh-tabs-bg);
@@ -656,12 +664,12 @@ html.shell-mode body {
 
 .sh-window .sh-tab-close {
   position: absolute;
-  top: 4px;
-  left: 6px;
+  top: 2px;
+  left: 4px;
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   min-height: 0;
   padding: 0;
   border-radius: 4px;
@@ -1233,7 +1241,7 @@ html.shell-mode body {
 
 .sh-inspector .shelf li.compact button,
 .sh-inspector .shelf button {
-  min-height: 22px;
+  min-height: 24px;
   padding: 1px 10px;
 }
 
@@ -1320,6 +1328,9 @@ html.shell-mode body {
 }
 
 .sh-status a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: inherit;
 }
 
@@ -1347,7 +1358,7 @@ html.shell-mode body {
 }
 
 .sh-window .sh-langs button {
-  min-height: 0;
+  min-height: 24px;
   padding: 0 4px;
   background: none;
   box-shadow: none;

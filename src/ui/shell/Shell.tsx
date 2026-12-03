@@ -50,6 +50,8 @@ interface Tab {
 }
 
 const PAGES_EXTRA = ["privacy", "licenses"] as const;
+const SIDEBAR_WIDTH = 236;
+const INSPECTOR_WIDTH = 320;
 
 function routeTitle(route: string): string {
   if (!route) return t("shell.start");
@@ -77,9 +79,10 @@ function useMount(node: HTMLElement) {
   };
 }
 
-// 可以拖曳的分隔線，鍵盤用左右方向鍵調整（WAI-ARIA 的 window splitter）
-function Splitter({ value, min, max, grow, label, onChange }: { value: number; min: number; max: number; grow: 1 | -1; label: string; onChange(v: number): void }) {
-  const start = useRef<{ x: number; v: number } | null>(null);
+// 可以拖曳的分隔線，鍵盤用左右方向鍵調整（WAI-ARIA 的 window splitter）。拖曳以外另有不必拖曳的做法
+// （WCAG 2.2 的 2.5.7）：點一下在預設寬度與最寬之間切換
+function Splitter({ value, min, max, initial, grow, label, onChange }: { value: number; min: number; max: number; initial: number; grow: 1 | -1; label: string; onChange(v: number): void }) {
+  const start = useRef<{ x: number; v: number; moved: boolean } | null>(null);
   const clamp = (v: number) => Math.round(Math.min(max, Math.max(min, v)));
   return (
     <div
@@ -93,15 +96,30 @@ function Splitter({ value, min, max, grow, label, onChange }: { value: number; m
       tabIndex={0}
       onPointerDown={(e) => {
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        start.current = { x: e.clientX, v: value };
+        start.current = { x: e.clientX, v: value, moved: false };
+        document.documentElement.classList.add("sh-resizing");
       }}
       onPointerMove={(e) => {
-        if (start.current) onChange(clamp(start.current.v + (e.clientX - start.current.x) * grow));
+        const s = start.current;
+        if (!s) return;
+        if (Math.abs(e.clientX - s.x) > 3) s.moved = true;
+        if (s.moved) onChange(clamp(s.v + (e.clientX - s.x) * grow));
       }}
-      onPointerUp={() => (start.current = null)}
-      onPointerCancel={() => (start.current = null)}
+      onPointerUp={() => {
+        if (start.current && !start.current.moved) onChange(value >= max ? initial : max);
+        start.current = null;
+        document.documentElement.classList.remove("sh-resizing");
+      }}
+      onPointerCancel={() => {
+        start.current = null;
+        document.documentElement.classList.remove("sh-resizing");
+      }}
       onKeyDown={(e) => {
         const step = e.key === "ArrowRight" ? 16 : e.key === "ArrowLeft" ? -16 : 0;
+        if (e.key === "Enter") {
+          e.preventDefault();
+          return onChange(value >= max ? initial : max);
+        }
         if (!step) return;
         e.preventDefault();
         onChange(clamp(value + step * grow));
@@ -248,8 +266,8 @@ export function Shell(props: ShellProps) {
     return () => observer.disconnect();
   }, [nodes]);
   const docked = fileOpen && !inspectorOpen && editorInside;
-  const [sidebarWidth, setSidebarWidth] = useState(236);
-  const [inspectorWidth, setInspectorWidth] = useState(320);
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_WIDTH);
+  const [inspectorWidth, setInspectorWidth] = useState(INSPECTOR_WIDTH);
 
   useEffect(() => {
     document.documentElement.classList.add("shell-mode");
@@ -456,7 +474,7 @@ export function Shell(props: ShellProps) {
                 ))}
               </div>
             </aside>
-            <Splitter value={sidebarWidth} min={180} max={360} grow={1} label={t("shell.sidebar")} onChange={setSidebarWidth} />
+            <Splitter value={sidebarWidth} min={180} max={360} initial={SIDEBAR_WIDTH} grow={1} label={t("shell.sidebar")} onChange={setSidebarWidth} />
           </>
         ) : null}
 
@@ -548,7 +566,7 @@ export function Shell(props: ShellProps) {
             </main>
             {fileOpen && inspectorOpen ? (
               <>
-                <Splitter value={inspectorWidth} min={260} max={480} grow={-1} label={t("shell.inspector")} onChange={setInspectorWidth} />
+                <Splitter value={inspectorWidth} min={260} max={480} initial={INSPECTOR_WIDTH} grow={-1} label={t("shell.inspector")} onChange={setInspectorWidth} />
                 <aside class="sh-inspector" aria-label={t("shell.inspector")}>
                   <div class="sh-inspector-head">
                     <span class="sh-inspector-label">{t("shell.inspector")}</span>
