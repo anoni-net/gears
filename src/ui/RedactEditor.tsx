@@ -127,7 +127,7 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
   const start = useRef<[number, number] | null>(null);
   // 畫布上的手指。兩根以上就改成捲動頁面，記下上一次的中點
   const touches = useRef(new Map<number, [number, number]>());
-  // 鍵盤操作：方向鍵移動游標，Enter 先標一個角、再標對角
+  // 鍵盤操作：方向鍵移動游標，Enter 先標一個角、再標對角。滑鼠與手指也可以不拖拉，點一下標一個角、再點對角（WCAG 2.5.7）
   const [cursor, setCursor] = useState<[number, number] | null>(null);
   const [corner, setCorner] = useState<[number, number] | null>(null);
   const panning = useRef<number | null>(null);
@@ -275,6 +275,17 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
       ctx.moveTo(cx, cy - 12);
       ctx.lineTo(cx, cy + 12);
       ctx.stroke();
+    } else if (corner) {
+      // 用滑鼠或手指標的第一個角
+      const [cx, cy] = [corner[0] * scale, corner[1] * scale];
+      ctx.strokeStyle = "#e53935";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx - 12, cy);
+      ctx.lineTo(cx + 12, cy);
+      ctx.moveTo(cx, cy - 12);
+      ctx.lineTo(cx, cy + 12);
+      ctx.stroke();
     }
   }, [bitmap, boxes, maybe, draft, scale, cursor, corner]);
 
@@ -297,6 +308,7 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
     } else if (e.key === "Escape" && corner) {
       e.preventDefault();
       setCorner(null);
+      setDraft(null);
     } else if ((e.key === "Delete" || e.key === "Backspace") && boxes.length) {
       e.preventDefault();
       setBoxes((list) => list.slice(0, -1));
@@ -321,6 +333,8 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
       return;
     }
     canvas.current!.setPointerCapture(e.pointerId);
+    // preventDefault 擋掉了點擊時的焦點，自己移過來，Escape 才取消得了標了一半的框
+    canvas.current!.focus({ preventScroll: true });
     start.current = toImage(e);
   };
   const move = (e: PointerEvent) => {
@@ -331,9 +345,11 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
       panning.current = now;
       return;
     }
-    if (!start.current || !bitmap) return;
+    if (!bitmap) return;
     const [x, y] = toImage(e);
-    setDraft(boxFromPoints(start.current[0], start.current[1], x, y, bitmap.width, bitmap.height));
+    if (start.current) setDraft(boxFromPoints(start.current[0], start.current[1], x, y, bitmap.width, bitmap.height));
+    // 點了第一個角之後，滑鼠移動時預覽框的範圍
+    else if (corner && !cursor) setDraft(boxFromPoints(corner[0], corner[1], x, y, bitmap.width, bitmap.height));
   };
   const release = (e: PointerEvent) => {
     touches.current.delete(e.pointerId);
@@ -354,6 +370,12 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
     setDraft(null);
     if (isUsable(box, 4 / scale)) {
       setBoxes((list) => [...list, box]);
+      setCorner(null);
+    } else if (corner) {
+      // 第二下：跟第一個角合成一個框
+      const made = boxFromPoints(corner[0], corner[1], x, y, bitmap.width, bitmap.height);
+      if (isUsable(made, 4 / scale)) setBoxes((list) => [...list, made]);
+      setCorner(null);
     } else {
       // 點一下已經框好的範圍就刪掉它，點到虛線的「可能是臉」就加成遮蔽框
       const inside = (b: Box) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
@@ -362,6 +384,7 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
       else {
         const pick = maybe.filter(inside).at(-1);
         if (pick) acceptMaybe([pick]);
+        else setCorner([x, y]);
       }
     }
   };
@@ -661,7 +684,10 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
           // 圖片還在解碼、換頁或套用中時不接受輸入（down、keyDown 開頭就返回），讀螢幕軟體與測試從這裡知道
           aria-busy={status !== "ready"}
           onKeyDown={keyDown}
-          onBlur={() => setCorner(null)}
+          onBlur={() => {
+            setCorner(null);
+            setDraft(null);
+          }}
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}
@@ -695,7 +721,7 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
         ) : null}
         <p aria-live="polite">
           {corner
-            ? t("redact.cornerSet")
+            ? t(cursor ? "redact.cornerSet" : "redact.cornerTapped")
             : pdf && pdf.count > 1
               ? t("redact.countPages", { n: total, page: boxes.length })
               : t("redact.count", { n: total })}

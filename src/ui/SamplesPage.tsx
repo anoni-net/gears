@@ -107,7 +107,7 @@ export function SampleLink({ tool, onOpen }: { tool: string; onOpen(tool: string
   if (!SAMPLE_TOOLS.includes(tool)) return null;
   return (
     <p class="hint">
-      <button type="button" class="link" onClick={() => onOpen(tool)} data-testid="sample-link">
+      <button type="button" class="link standalone" onClick={() => onOpen(tool)} data-testid="sample-link">
         {t("samples.link")}
       </button>
     </p>

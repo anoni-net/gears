@@ -1596,6 +1596,7 @@ button.pick-files .icon {
 .desk-user a {
   display: inline-flex;
   align-items: center;
+  min-height: 24px;
   gap: var(--sp-1);
 }
 
@@ -2763,6 +2764,15 @@ button.link {
   color: var(--link);
   text-decoration: underline;
   font-size: inherit;
+}
+
+/* 不在句子裡、單獨一行的連結按鈕，點擊範圍至少 24 像素高（WCAG 2.5.8） */
+button.link.standalone,
+footer button.link,
+footer .languages a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 
 .drop-overlay {

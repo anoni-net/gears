@@ -151,6 +151,30 @@ test("圖片解碼完之前畫布標成忙碌，準備好之後才接受輸入",
   await expect(page.getByText("已經框了 1 個範圍")).toBeVisible();
 });
 
+test("不必拖拉：點一下標一個角、再點對角加成一個框，Escape 取消標了一半的框", async ({ page }) => {
+  await page.goto("./redact/");
+  await page.getByTestId("file-input").setInputFiles({ name: "plain.png", mimeType: "image/png", buffer: await image(page, "image/png") });
+  await expect(page.getByTestId("redact-canvas")).toHaveAttribute("aria-busy", "false");
+  const tap = async (fx: number, fy: number) => {
+    const box = await canvasBox(page);
+    const [x, y] = [box.x + box.width * fx, box.y + box.height * fy];
+    if (test.info().project.use.hasTouch) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+  };
+  // 手機上的畫布比畫面高，點的位置都留在上半部
+  await tap(0.1, 0.05);
+  await expect(page.getByText("標好第一個角了，再點對角。")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("已經框了 0 個範圍")).toBeVisible();
+
+  await tap(0.1, 0.05);
+  await tap(0.5, 0.2);
+  await expect(page.getByText("已經框了 1 個範圍")).toBeVisible();
+  // 點一下框好的範圍照樣是刪掉
+  await tap(0.3, 0.12);
+  await expect(page.getByText("已經框了 0 個範圍")).toBeVisible();
+});
+
 test("用鍵盤框選：方向鍵移動、Enter 標兩個角，Delete 刪掉", async ({ page }) => {
   await page.goto("./redact/");
   await page.getByTestId("file-input").setInputFiles({ name: "plain.png", mimeType: "image/png", buffer: await image(page, "image/png") });
