@@ -109,3 +109,14 @@ test("EPUB：mimetype 仍在第一個，識別碼換成新的", async () => {
 test("有 DRM 的 EPUB 不處理", async () => {
   await expect(stripMetadata.run(await syntheticEpub({ drm: true }), "epub")).rejects.toThrow(ToolError);
 });
+
+test("HTML：清除之後 UTF-8 與 Big5 的中文一個位元組都不變（0x80 到 0x9F 的位元組不能經過 windows-1252）", async () => {
+  // 「一」是 E4 B8 80，「二」是 E4 BA 8C，瀏覽器的 TextDecoder("latin1") 其實是 windows-1252，會把 0x80 換成 €
+  const utf8 = enc.encode(`<!DOCTYPE html><html><head><meta name="generator" content="SECRET-APP"></head><body><p>第一段、第二段</p></body></html>`);
+  const big5 = Uint8Array.from([...enc.encode("<!-- SECRET-COMMENT --><p>"), 0xa4, 0x40, 0xa4, 0x47, ...enc.encode("</p>")]);
+  for (const [bytes, body] of [[utf8, enc.encode("<p>第一段、第二段</p>")], [big5, Uint8Array.from([0xa4, 0x40, 0xa4, 0x47])]] as const) {
+    const out = (await stripMetadata.run(bytes, "html")).data;
+    expect(Buffer.from(out).includes(Buffer.from(body))).toBe(true);
+    expect(Buffer.from(out).toString("latin1")).not.toContain("SECRET");
+  }
+});

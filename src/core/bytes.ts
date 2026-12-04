@@ -26,6 +26,17 @@ export function ascii(bytes: Uint8Array, start: number, length: number): string 
   return text;
 }
 
+// 一個位元組對一個字元（U+0000 到 U+00FF），轉回位元組時一個不差。
+// 不能用 TextDecoder("latin1")：依 WHATWG 的編碼標準，latin1 是 windows-1252 的別名，
+// 0x80 到 0x9F 會換成 €、‘ 這類字元，轉回去就錯了。UTF-8 的中文常有這段的位元組（「一」是 E4 B8 80）
+export function bytesToBinary(bytes: Uint8Array): string {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return text;
+}
+
+export const binaryToBytes = (text: string): Uint8Array => Uint8Array.from(text, (c) => c.charCodeAt(0) & 0xff);
+
 export function startsWith(bytes: Uint8Array, at: number, text: string): boolean {
   if (at + text.length > bytes.length) return false;
   for (let i = 0; i < text.length; i++) {

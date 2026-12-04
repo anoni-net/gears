@@ -1,3 +1,4 @@
+import { binaryToBytes, bytesToBinary } from "../../core/bytes.ts";
 import { remoteResources } from "../doc-check/index.ts";
 import { type TimeValue, emailTime } from "../verify/times.ts";
 
@@ -66,8 +67,9 @@ export interface Message {
   text: string;
 }
 
-const latin1 = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes);
-const toBytes = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0) & 0xff);
+// 一個位元組對一個字元，轉回位元組時一個不差（TextDecoder 的 latin1 其實是 windows-1252，見 bytes.ts）
+const latin1 = bytesToBinary;
+const toBytes = binaryToBytes;
 
 function decodeCharset(bytes: Uint8Array, charset = "utf-8"): string {
   try {
