@@ -223,7 +223,7 @@ function SheetTable({ grid, name }: { grid: SheetGrid; name: string }) {
 function SheetPreview({ version, format }: { version: Version; format: SheetFormat }) {
   const [book, setBook] = useState<Workbook | null | "failed">(null);
   const [index, setIndex] = useState(0);
-  const [grid, setGrid] = useState<SheetGrid | null | "large">(null);
+  const [grid, setGrid] = useState<SheetGrid | null | "large" | "failed">(null);
   useEffect(() => {
     let alive = true;
     setBook(null);
@@ -244,7 +244,7 @@ function SheetPreview({ version, format }: { version: Version; format: SheetForm
     book
       .read(index)
       .then((next) => alive && setGrid(next ?? "large"))
-      .catch(() => alive && setGrid("large"));
+      .catch(() => alive && setGrid("failed"));
     return () => {
       alive = false;
     };
@@ -255,7 +255,7 @@ function SheetPreview({ version, format }: { version: Version; format: SheetForm
   return (
     <>
       <p class="hint doc-note">
-        {book.sheets.length > 1 ? `${t("file.preview.sheetActive")} ` : ""}
+        {book.sheets.length > 1 && book.activeKnown ? `${t("file.preview.sheetActive")} ` : ""}
         {t("file.preview.sheetNote")}
       </p>
       {book.sheets.length > 1 ? (
@@ -273,8 +273,8 @@ function SheetPreview({ version, format }: { version: Version; format: SheetForm
       {sheet?.hidden ? <p class="hint doc-note">{t("file.preview.sheetHiddenNote")}</p> : null}
       {grid === null ? (
         <p class="hint doc-loading">{t("file.preview.loading")}</p>
-      ) : grid === "large" ? (
-        <p class="hint doc-note">{t("file.preview.sheetLarge")}</p>
+      ) : grid === "large" || grid === "failed" ? (
+        <p class="hint doc-note">{t(grid === "large" ? "file.preview.sheetLarge" : "file.preview.sheetFailed")}</p>
       ) : grid.rows.length ? (
         <>
           <SheetTable grid={grid} name={sheet?.name ?? ""} />

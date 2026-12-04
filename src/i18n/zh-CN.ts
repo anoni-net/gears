@@ -515,6 +515,7 @@ export const zhCN: Record<MessageKey, string> = {
   "file.preview.sheetMoreCols": "右边还有其他列，这里只显示到 {col} 列。",
   "file.preview.sheetEmpty": "这个工作表没有内容。",
   "file.preview.sheetLarge": "这个工作表太大，没有读进来预览。",
+  "file.preview.sheetFailed": "这个工作表读不出来，文件可能损坏。",
   "file.original": "原文件",
   "file.version.qrcode": "QR code 生成器创建",
   "tool.nearby": "面对面传送",

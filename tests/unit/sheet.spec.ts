@@ -4,6 +4,7 @@ import {
   SHEET_ROWS,
   columnIndex,
   columnName,
+  elapsed,
   excelDate,
   numberStyle,
   odsActiveName,
@@ -51,7 +52,11 @@ test("數字格式：日期、時間、百分比與一般數字", () => {
   expect(numberStyle(164, "yyyy\\-mm\\-dd").kind).toBe("date");
   expect(numberStyle(164, 'yyyy"年"m"月"d"日"').kind).toBe("date");
   expect(numberStyle(164, "h:mm AM/PM")).toEqual({ kind: "time", seconds: false });
-  expect(numberStyle(164, "[h]:mm:ss")).toEqual({ kind: "time", seconds: true });
+  // 累計的時數不是一天裡的時間
+  expect(numberStyle(46)).toEqual({ kind: "elapsed", seconds: true });
+  expect(numberStyle(164, "[h]:mm:ss")).toEqual({ kind: "elapsed", seconds: true });
+  expect(numberStyle(164, "[hh]:mm")).toEqual({ kind: "elapsed", seconds: false });
+  expect(numberStyle(164, "[mm]:ss").kind).toBe("number");
   expect(numberStyle(164, "mm:ss").kind).toBe("time");
   expect(numberStyle(164, "yyyy-mm-dd hh:mm").kind).toBe("datetime");
   expect(numberStyle(164, "0.00%").kind).toBe("percent");
@@ -69,6 +74,9 @@ test("Excel 的日期序號：1900 年制、不存在的 2 月 29 日之前、19
   expect(excelDate(61, date)).toBe("1900-03-01");
   expect(excelDate(0, date, true)).toBe("1904-01-01");
   expect(excelDate(46053.6041666667, numberStyle(164, "yyyy-mm-dd h:mm:ss"))).toBe("2026-01-31 14:30:00");
+  expect(elapsed(1.5625, false)).toBe("37:30");
+  expect(elapsed(1.5625 + 5 / 86_400, true)).toBe("37:30:05");
+  expect(elapsed(0.25, false)).toBe("6:00");
   expect(plainNumber(0.1 + 0.2)).toBe("0.3");
   expect(plainNumber(12)).toBe("12");
 });
@@ -81,6 +89,7 @@ test("xlsx：工作表照關聯對上內容，預設是存檔時開著的那一�
     { name: "備註", hidden: true },
   ]);
   expect(book.active).toBe(1);
+  expect(book.activeKnown).toBe(true);
   expect((await book.read(0))!.rows).toEqual([{ n: 1, cells: ["封面標題"] }]);
   expect((await book.read(2))!.rows).toEqual([{ n: 1, cells: ["不公開的備註"] }]);
   const detail = (await book.read(1))!;
@@ -106,6 +115,8 @@ test("xlsx：存檔時開著的是隱藏的工作表時，改成第一個沒有�
   const book = (await readWorkbook(await xlsx({ workbook, sheets: { detail } }), "xlsx"))!;
   expect(book.sheets[2]!.hidden).toBe(true);
   expect(book.active).toBe(0);
+  // 改顯示第一個工作表，畫面不能說它是存檔時開著的
+  expect(book.activeKnown).toBe(false);
   expect((await book.read(1))!.rows).toEqual([{ n: 1, cells: ["1904-01-01", "品名"] }]);
 });
 
@@ -136,6 +147,7 @@ test("ods：存檔時開著的工作表、隱藏的工作表，註解不算儲�
     { name: "備註", hidden: true },
   ]);
   expect(book.active).toBe(1);
+  expect(book.activeKnown).toBe(true);
   const grid = (await book.read(1))!;
   expect(grid.rows).toEqual([
     { n: 1, cells: ["品名", "合併", "", "日期"] },
@@ -154,7 +166,9 @@ test("ods：存檔時開著的工作表、隱藏的工作表，註解不算儲�
 test("ods：沒有 settings.xml 時預設第一個工作表，存檔時開著的名稱裡有跳脫的字元也認得", async () => {
   const two = `<table:table table:name="A&amp;B"><table:table-row>${cell("x")}</table:table-row></table:table>`;
   const first = `<table:table table:name="第一"><table:table-row>${cell("y")}</table:table-row></table:table>`;
-  expect((await readWorkbook(await ods(odsContent(first + two)), "ods"))!.active).toBe(0);
+  const unknown = (await readWorkbook(await ods(odsContent(first + two)), "ods"))!;
+  expect(unknown.active).toBe(0);
+  expect(unknown.activeKnown).toBe(false);
   expect((await readWorkbook(await ods(odsContent(first + two), SETTINGS("A&amp;B")), "ods"))!.active).toBe(1);
   expect(odsActiveName(SETTINGS("明細"))).toBe("明細");
 });
@@ -177,4 +191,26 @@ test("讀不出來的檔案回傳 null 或拋出錯誤，畫面改顯示檔案�
   expect(await readWorkbook(await ods("<office:document-content/>"), "ods").then((b) => b?.sheets.length ?? 0)).toBe(0);
   const noContent = await zip([{ name: "mimetype", data: enc.encode("application/vnd.oasis.opendocument.spreadsheet"), compress: false }]);
   expect(await readWorkbook(noContent, "ods")).toBeNull();
+});
+
+test("xlsx：累計時數的格式顯示總時數", async () => {
+  const styles = `<styleSheet ${X}><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="46"/></cellXfs></styleSheet>`;
+  const detail = `<worksheet ${X}><sheetData><row r="1"><c r="A1" s="1"><v>1.5625</v></c></row></sheetData></worksheet>`;
+  const book = (await readWorkbook(await xlsx({ styles, sheets: { detail } }), "xlsx"))!;
+  expect((await book.read(1))!.rows).toEqual([{ n: 1, cells: ["37:30:00"] }]);
+});
+
+test("ods：只有儲存格直屬的段落算內容，圖形、文字方塊與段落裡的圖片的文字不算", () => {
+  const shapeCell =
+    '<table:table-cell office:value-type="string"><draw:rect><text:p>SHAPE-TEXT</text:p></draw:rect><draw:line><text:p>LINE-TEXT</text:p></draw:line>' +
+    '<text:p>值<draw:frame><draw:text-box><text:p>BOX-TEXT</text:p></draw:text-box></draw:frame>的</text:p></table:table-cell>';
+  const { grid } = odsScan(odsContent(`<table:table table:name="圖"><table:table-row>${shapeCell}${cell("右")}</table:table-row></table:table>`), 0);
+  expect(grid!.rows).toEqual([{ n: 1, cells: ["值的", "右"] }]);
+});
+
+test("讀不懂的 XML 不默默停下，整張表改成讀不出來", async () => {
+  const detail = `<worksheet ${X}><sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="2" <c r="A2"><v>2</v></c></row></sheetData></worksheet>`;
+  const book = (await readWorkbook(await xlsx({ sheets: { detail } }), "xlsx"))!;
+  await expect(book.read(1)).rejects.toThrow();
+  expect(() => odsScan(odsContent(`<table:table table:name="壞"><table:table-row>${cell("a")}</table:table-row><table:table-row <x></table:table>`), 0)).toThrow();
 });

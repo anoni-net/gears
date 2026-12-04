@@ -514,6 +514,7 @@ export const en: Record<MessageKey, string> = {
   "file.preview.sheetMoreCols": "There are more columns to the right. Only columns up to {col} are shown.",
   "file.preview.sheetEmpty": "This sheet is empty.",
   "file.preview.sheetLarge": "This sheet is too large to preview.",
+  "file.preview.sheetFailed": "This sheet couldn't be read. The file may be damaged.",
   "file.original": "Original",
   "file.version.qrcode": "Made with the QR code generator",
   "tool.nearby": "Nearby transfer",

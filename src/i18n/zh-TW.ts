@@ -524,6 +524,7 @@ export const zhTW = {
   "file.preview.sheetMoreCols": "右邊還有其他欄，這裡只顯示到 {col} 欄。",
   "file.preview.sheetEmpty": "這個工作表沒有內容。",
   "file.preview.sheetLarge": "這個工作表太大，沒有讀進來預覽。",
+  "file.preview.sheetFailed": "這個工作表讀不出來，檔案可能損壞。",
   "file.original": "原檔",
   "file.version.qrcode": "QR code 產生器建立",
   "tool.nearby": "面對面傳送",
