@@ -70,7 +70,9 @@ export function nextSteps(file: TrayFile, available: (tool: string) => boolean):
     // 自動尋找會漏，套用之後的圖要再看一次
     if (last === "redact") add("redact-review");
     // 這一步之後還有中繼資料（PDF 頁面選取會把頁面的 XMP 帶過去）
-    const stripLeft = stripMetadata.accepts(current.format) && stripMetadata.resolves.some((code) => found.has(code));
+    // 遮蔽時讀者勾選保留拍攝資訊的，是自己要留下的，不提醒
+    const kept = current.report?.kept.some((r) => r.code === "exif-kept") ?? false;
+    const stripLeft = !kept && stripMetadata.accepts(current.format) && stripMetadata.resolves.some((code) => found.has(code));
     if (last !== "strip-metadata" && stripLeft && !current.large) add("strip");
     // 文件的內文、註解與修訂是讀者寫的內容，清除中繼資料保留下來
     if (CONTENT_FINDINGS.some((code) => found.has(code))) add("content");

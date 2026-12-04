@@ -6,6 +6,7 @@ import { list, t, tDynamic } from "../i18n/index.ts";
 import { tray } from "../state.ts";
 import { editorTools, fileTools } from "../tools/index.ts";
 import type { Box } from "../tools/redact/index.ts";
+import { callout } from "./callout.ts";
 import { FileEditorView } from "./registry.tsx";
 import { ScreenCheck } from "./ScreenCheck.tsx";
 import { Icon, IconCircle } from "./Icon.tsx";
@@ -364,12 +365,12 @@ function RecipientNote({ version }: { version: Version }) {
 }
 
 // 處理完一步之後，那一步沒有處理到、最要緊的事（src/ui/next-steps.ts）。放在右欄最上面，讀者剛按完按鈕、
-// 視線回到這裡時看得到。按鈕是一般樣式：檔案畫面唯一的實心按鈕是下載
+// 視線回到這裡時看得到。外框是說明的提示框（下一步的建議）。按鈕是一般樣式：檔案畫面唯一的實心按鈕是下載
 function NextSteps({ file, busy, available, onAct }: { file: TrayFile; busy: boolean; available(tool: string): boolean; onAct(action: NextAction): void }) {
   const steps = nextSteps(file, available);
   if (!steps.length) return null;
   return (
-    <section class="next-steps" aria-labelledby="next-title" data-testid="next-steps">
+    <section class={`${callout()} next-steps`} aria-labelledby="next-title" data-testid="next-steps">
       <h2 id="next-title">{t("next.title")}</h2>
       <ol>
         {steps.map((step) => (

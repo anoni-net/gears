@@ -41,6 +41,10 @@ test("遮蔽之後：提醒自動尋找會漏、整張圖再看一次，不再�
   expect(keys(file("png", [{ tool: "redact" }]))).toEqual(["redact-review", "encrypt:encrypt"]);
   // 遮蔽之後又清除中繼資料：已經遮蔽過，不再提醒畫面
   expect(keys(file("jpeg", [{ tool: "redact" }, { tool: "strip-metadata" }]))).toEqual(["encrypt:encrypt"]);
+  // 遮蔽時勾選保留拍攝資訊：中繼資料是讀者自己要留下的，不提醒清除
+  const kept: Report = { removed: [], kept: [{ code: "exif-kept" }] };
+  expect(keys(file("jpeg", [{ tool: "redact", findings: ["location", "datetime"], report: kept }]))).toEqual(["redact-review", "encrypt:encrypt"]);
+  expect(keys(file("jpeg", [{ tool: "redact", findings: ["location", "datetime"] }]))).toEqual(["redact-review", "strip:strip-metadata", "encrypt:encrypt"]);
 });
 
 test("文件清除中繼資料之後：內文的個資與註解還在，要回到原本的軟體處理", () => {
