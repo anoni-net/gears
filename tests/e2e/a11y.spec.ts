@@ -284,3 +284,16 @@ test("檢查畫面內容的找人名、地址與單位：下載中與失敗之�
   expect(await audit(page)).toEqual([]);
   guard.requests = guard.requests.filter((url) => !url.startsWith(dir));
 });
+
+test("age 金鑰產生器產生之後的畫面沒有無障礙問題（後量子與相容舊版）", async ({ page }) => {
+  await page.goto("./age-keygen/");
+  await page.getByRole("button", { name: "產生一組金鑰" }).click();
+  await expect(page.getByTestId("recipient")).toContainText("age1pq1");
+  expect(await audit(page)).toEqual([]);
+  await page.getByRole("radio", { name: /相容舊版/ }).check();
+  await page.getByRole("button", { name: "重新產生" }).click();
+  await expect(page.getByTestId("recipient")).not.toContainText("age1pq1");
+  await page.getByRole("button", { name: "顯示 QR code" }).click();
+  await expect(page.getByRole("img", { name: "公鑰的 QR code" })).toBeVisible();
+  expect(await audit(page)).toEqual([]);
+});

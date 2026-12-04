@@ -2,17 +2,21 @@ import { decrypt, encrypt } from "../../src/tools/age/index.ts";
 import { decodeQrPng } from "../helpers/qr-decode.ts";
 import { downloadFrom, expect, test } from "./guard.ts";
 
-test("產生金鑰組：私鑰預設遮住，下載的金鑰檔解得開用公鑰加密的檔案", async ({ page }) => {
+test("產生金鑰組：預設是後量子，私鑰預設遮住，下載的金鑰檔解得開用公鑰加密的檔案", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("link", { name: /age 金鑰產生器/ }).click();
   await expect(page).toHaveURL(/\/gears\/age-keygen\/$/);
+  await expect(page.getByRole("radio", { name: /後量子（建議）/ })).toBeChecked();
   await page.getByRole("button", { name: "產生一組金鑰" }).click();
 
   const recipient = (await page.getByTestId("recipient").textContent())!;
-  expect(recipient).toMatch(/^age1[02-9ac-hj-np-z]{58}$/);
-  await expect(page.getByTestId("identity")).toContainText("•");
+  expect(recipient).toMatch(/^age1pq1[02-9ac-hj-np-z]{1900,}$/);
+  await expect(page.getByTestId("identity")).toHaveText(/^AGE-SECRET-KEY-PQ-1•+$/);
   await page.getByRole("button", { name: "顯示私鑰" }).click();
-  await expect(page.getByTestId("identity")).toHaveText(/^AGE-SECRET-KEY-1[0-9A-Z]+$/);
+  await expect(page.getByTestId("identity")).toHaveText(/^AGE-SECRET-KEY-PQ-1[0-9A-Z]+$/);
+  // 公鑰太長，不提供 QR code，請讀者複製
+  await expect(page.getByRole("button", { name: "顯示 QR code" })).toHaveCount(0);
+  await expect(page.getByText("後量子公鑰太長，做成 QR code 手機也很難掃到")).toBeVisible();
 
   const file = await downloadFrom(page, () => page.getByRole("button", { name: "下載金鑰檔" }).click());
   expect(file.name).toBe("age-key.txt");
@@ -28,10 +32,19 @@ test("產生金鑰組：私鑰預設遮住，下載的金鑰檔解得開用公�
   await expect(page.getByTestId("recipient")).not.toHaveText(recipient, { timeout: 10_000 });
 });
 
-test("公鑰的 QR code 直接顯示，金鑰檔放進暫存區之後可以加密", async ({ page }) => {
+test("相容舊版的金鑰：公鑰是 age1 開頭，可以做成 QR code", async ({ page }) => {
   await page.goto("./age-keygen/");
+  await page.getByRole("radio", { name: /相容舊版/ }).check();
   await page.getByRole("button", { name: "產生一組金鑰" }).click();
   const recipient = (await page.getByTestId("recipient").textContent())!;
+  expect(recipient).toMatch(/^age1[02-9ac-hj-np-z]{58}$/);
+  await expect(page.getByTestId("identity")).toHaveText(/^AGE-SECRET-KEY-1•+$/);
+  await page.getByRole("button", { name: "顯示私鑰" }).click();
+  await expect(page.getByTestId("identity")).toHaveText(/^AGE-SECRET-KEY-1[0-9A-Z]+$/);
+  const file = await downloadFrom(page, () => page.getByRole("button", { name: "下載金鑰檔" }).click());
+  const secret = new TextEncoder().encode("舊版的 age 也解得開");
+  const out = await encrypt(secret, { recipients: [recipient], armored: false });
+  expect(await decrypt(out, Buffer.from(file.data).toString("utf8"))).toEqual(secret);
 
   // 留在金鑰產生器裡，不跳到 QR code 產生器
   await page.getByRole("button", { name: "顯示 QR code" }).click();
@@ -39,7 +52,11 @@ test("公鑰的 QR code 直接顯示，金鑰檔放進暫存區之後可以加�
   await expect(page.getByRole("img", { name: "公鑰的 QR code" })).toBeVisible();
   const png = await downloadFrom(page, () => page.getByRole("button", { name: "下載 PNG" }).click());
   expect(decodeQrPng(png.data)).toBe(recipient);
+});
 
+test("金鑰檔放進暫存區之後可以加密", async ({ page }) => {
+  await page.goto("./age-keygen/");
+  await page.getByRole("button", { name: "產生一組金鑰" }).click();
   await page.getByRole("button", { name: "放進暫存區，用密語加密再存" }).click();
   await expect(page.getByRole("heading", { name: "age-key.txt" })).toBeVisible();
   await expect(page.getByRole("button", { name: "打開加密" })).toBeVisible();

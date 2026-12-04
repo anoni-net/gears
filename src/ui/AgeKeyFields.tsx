@@ -18,7 +18,7 @@ export function useAgeKey() {
   const parsed = parseRecipients(recipients);
   const available = keysAvailable();
   const ready =
-    mode === "passphrase" ? passphrase.length >= MIN_PASSPHRASE : available && parsed.valid.length > 0 && parsed.invalid.length === 0;
+    mode === "passphrase" ? passphrase.length >= MIN_PASSPHRASE : available && parsed.valid.length > 0 && parsed.invalid.length === 0 && !parsed.mixed;
   const key: AgeKey | null = !ready ? null : mode === "passphrase" ? { passphrase } : { recipients: parsed.valid };
   const generate = () => setPassphrase(pickWords(parseWordlist(wordlistText), 6, cryptoRandom).join(" "));
 
@@ -56,6 +56,7 @@ export function useAgeKey() {
           </label>
           {!available ? <p class="callout danger">{t("age.needsHttps")}</p> : null}
           {parsed.invalid.length ? <p class="error">{t("age.invalidRecipients", { list: list(parsed.invalid) })}</p> : null}
+          {parsed.mixed ? <p class="error">{t("age.mixedRecipients")}</p> : null}
           <p class="hint">
             {t("age.recipientsNote")}{" "}
             <button type="button" class="link" onClick={() => navigate("age-keygen")}>
