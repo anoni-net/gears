@@ -1463,7 +1463,9 @@ html.sh-resizing .sh-inspector {
 
 /* 檢閱器的工具：照 macOS「打開檔案的應用程式」的清單，一整列就是按鈕，動作寫在列尾。
    建議的那一個（每個區域一顆）列尾是實心的小膠囊，其他的是灰字 */
+/* 欄寬固定在檢閱器的寬度。auto 的欄會被最長的那一列撐開，建議的理由一長，列尾的動作就被推出檢閱器 */
 .sh-inspector .shelf {
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
 }
 
@@ -1491,6 +1493,8 @@ html.sh-resizing .sh-inspector {
   font: inherit;
   font-weight: 400;
   text-align: start;
+  /* 全站的按鈕不換行，這一列的說明要能折行 */
+  white-space: normal;
   cursor: default;
   transition: background-color 0.12s;
 }

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { wav } from "../helpers/audio.ts";
-import { exifSegment, insertIntoJpeg, sampleTiff } from "../helpers/fixtures.ts";
+import { buildTiff, exifSegment, insertIntoJpeg, sampleTiff } from "../helpers/fixtures.ts";
 import { recordVideo } from "../helpers/video.ts";
 import { downloadFrom, expect, test } from "./guard.ts";
 
@@ -11,7 +11,7 @@ test.skip(({ isMobile }) => isMobile, "外殼只在寬螢幕出現");
 // 預設關掉動態效果，淡入途中的對比與還沒收完的分頁不會讓檢查誤判。動態另有一項測試
 test.use({ contextOptions: { reducedMotion: "reduce" } });
 
-async function photo(page: Page): Promise<Buffer> {
+async function photo(page: Page, tiff = sampleTiff(1)): Promise<Buffer> {
   const bytes = await page.evaluate(async () => {
     const c = new OffscreenCanvas(640, 480);
     const g = c.getContext("2d")!;
@@ -23,7 +23,7 @@ async function photo(page: Page): Promise<Buffer> {
     return [...new Uint8Array(await blob.arrayBuffer())];
   });
   // 帶著拍攝位置與相機型號，清除中繼資料才有東西可以清
-  return Buffer.from(insertIntoJpeg(new Uint8Array(bytes), exifSegment(sampleTiff(1))));
+  return Buffer.from(insertIntoJpeg(new Uint8Array(bytes), exifSegment(tiff)));
 }
 
 async function openShell(page: Page) {
@@ -123,6 +123,28 @@ test("打開照片：檔名在工具列，找到的資訊與工具在檢閱器�
   await inspector.getByRole("button", { name: "打開列印追蹤點" }).click();
   await expect(page.locator(".sh-stage [data-testid=print-dots-canvas]")).toBeVisible();
   await expect(inspector.getByRole("button", { name: "套用", exact: true })).toBeVisible();
+});
+
+test("檢閱器的工具列在檢閱器裡：建議的理由很長時折行，列尾的按鈕不會被推出去", async ({ page }) => {
+  await openShell(page);
+  // 沒有拍攝位置、有相機型號與作者，清除中繼資料的理由是最長的那一種
+  const tiff = buildTiff({
+    ifd0: [
+      { tag: 0x0110, type: 2, value: "SECRET-MODEL" },
+      { tag: 0x013b, type: 2, value: "Jane Doe" },
+    ],
+  });
+  await page.getByTestId("file-input").setInputFiles({ name: "a.jpg", mimeType: "image/jpeg", buffer: await photo(page, tiff) });
+  const inspector = page.getByRole("complementary", { name: "檢閱器" });
+  await expect(inspector.getByText("檔案裡有相機或手機型號、作者或擁有者的名字")).toBeVisible();
+  // 2026-12-04 回報：全站的按鈕不換行，工具清單的欄又被最長的那一列撐開，「清除」、「打開」超出檢閱器
+  const overflow = await page.evaluate(() => {
+    const box = document.querySelector(".sh-inspector")!.getBoundingClientRect();
+    const mount = document.querySelector(".sh-inspector-mount")!;
+    const rows = [...document.querySelectorAll(".sh-shelf-row")].map((row) => Math.round(row.getBoundingClientRect().right - box.right));
+    return { scroll: mount.scrollWidth - mount.clientWidth, past: rows.filter((d) => d > 0) };
+  });
+  expect(overflow).toEqual({ scroll: 0, past: [] });
 });
 
 test("檢閱器關掉時，編輯畫面排在中間的下方，輸入到一半的內容留著", async ({ page }) => {
