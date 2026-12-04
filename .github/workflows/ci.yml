@@ -103,6 +103,7 @@ jobs:
         run: scripts/ci-apt.sh ${{ matrix.browser }}
         env:
           APT_HIT: ${{ steps.apt-cache.outputs.cache-hit }}
+          APT_TIMEOUTS: 5 360 360
       # 同一個 key 存了就不能改，所以完全命中時不存，空的也不存。同一個瀏覽器的幾片同時存時只有一片
       # 存得進去，其他片留下一行警告
       - if: steps.apt-cache.outputs.cache-hit != 'true' && steps.apt.outputs.debs != '0'
