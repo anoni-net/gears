@@ -1,3 +1,4 @@
+import { binaryToBytes, bytesToBinary } from "../../core/bytes.ts";
 import { remoteResources } from "../doc-check/index.ts";
 import { type TimeValue, emailTime } from "../verify/times.ts";
 
@@ -62,10 +63,13 @@ export interface Message {
   // HTML 內文顯示時會載入的外部圖片與樣式。郵件軟體顯示圖片時就會去抓，常拿來確認收件人打開了信
   remote: string[];
   hasBody: boolean;
+  // 內文的純文字：有 text/plain 就用它，只有 HTML 時拿掉標籤。檔案畫面的預覽用，不算繪 HTML
+  text: string;
 }
 
-const latin1 = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes);
-const toBytes = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0) & 0xff);
+// 一個位元組對一個字元，轉回位元組時一個不差（TextDecoder 的 latin1 其實是 windows-1252，見 bytes.ts）
+const latin1 = bytesToBinary;
+const toBytes = binaryToBytes;
 
 function decodeCharset(bytes: Uint8Array, charset = "utf-8"): string {
   try {
@@ -253,6 +257,7 @@ const LINK = /https?:\/\/[^\s"'<>()[\]{}]+/gi;
 interface Collected {
   attachments: Attachment[];
   texts: string[];
+  plain: string[];
   html: string[];
 }
 
@@ -282,10 +287,32 @@ function walk(raw: string, collected: Collected, depth = 0) {
     const text = decodeCharset(data, type.params.charset);
     collected.texts.push(text);
     if (type.main === "text/html") collected.html.push(text);
+    else collected.plain.push(text);
   }
 }
 
 const unescapeHtml = (s: string) => s.replace(/&amp;/g, "&").replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(+d));
+
+// HTML 內文換成純文字：script 與 style 整段拿掉，換段的標籤換成換行，其他標籤拿掉。只當文字顯示，
+// 不交給瀏覽器算繪，信裡的圖片與追蹤用的資源不會被載入
+export function htmlToText(html: string): string {
+  return unescapeHtml(
+    html
+      .replace(/<(script|style|head|title)\b[\s\S]*?<\/\1\s*>/gi, "")
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/<br\b[^>]*>/gi, "\n")
+      .replace(/<\/(p|div|tr|li|h[1-6]|table|blockquote)\s*>/gi, "\n")
+      .replace(/<[^>]*>/g, "")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'"),
+  )
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 
 export function parseEmail(input: Uint8Array | string): Message {
   const bytes = typeof input === "string" ? new TextEncoder().encode(input) : input;
@@ -297,7 +324,7 @@ export function parseEmail(input: Uint8Array | string): Message {
   const get = (name: string) => headers.find((h) => h.name.toLowerCase() === name)?.value;
   const all = (name: string) => headers.filter((h) => h.name.toLowerCase() === name).map((h) => h.value);
 
-  const collected: Collected = { attachments: [], texts: [], html: [] };
+  const collected: Collected = { attachments: [], texts: [], plain: [], html: [] };
   const hasBody = !!split && raw.slice(split.index + split[0].length).trim().length > 0;
   if (hasBody) {
     try {
@@ -338,6 +365,7 @@ export function parseEmail(input: Uint8Array | string): Message {
     links: [...links],
     remote,
     hasBody,
+    text: (collected.plain.length ? collected.plain.join("\n\n") : htmlToText(collected.html.join("\n"))).trim(),
   };
 }
 

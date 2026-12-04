@@ -27,6 +27,8 @@ html.shell-mode body {
   --sh-line-strong: rgba(0, 0, 0, 0.2);
   --sh-hover: rgba(0, 0, 0, 0.05);
   --sh-select: rgba(0, 0, 0, 0.08);
+  /* 側邊欄的數字徽章：警示橘配上淡橘底只有 4.28:1，淺色模式的字深一階（滑鼠移上去時也有 4.9:1） */
+  --sh-count: #8f3d00;
   --sh-accent: var(--brand-cyan-800);
   --sh-accent-text: #ffffff;
   /* 文字與圖示用的主色，深色模式換亮一階，在深色底上也有 4.5:1 */
@@ -71,6 +73,7 @@ html.shell-mode body {
     --sh-line-strong: rgba(255, 255, 255, 0.22);
     --sh-hover: rgba(255, 255, 255, 0.06);
     --sh-select: rgba(255, 255, 255, 0.1);
+    --sh-count: var(--warn);
     --sh-menu-bg: rgba(44, 44, 46, 0.97);
     --sh-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 8px 28px rgba(0, 0, 0, 0.5);
     --sh-button-bg: #3a3a3c;
@@ -416,7 +419,7 @@ html.sh-resizing .sh-inspector {
   line-height: 16px;
   text-align: center;
   font-variant-numeric: tabular-nums;
-  color: var(--warn);
+  color: var(--sh-count);
   background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
 
@@ -1093,6 +1096,8 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-content.is-file .file-main {
+  /* 原本的版面裡，沒有預覽的文件排成 40rem 寬的一欄（styles.css）。外殼的中間整片都是檔案 */
+  max-width: none;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -1115,6 +1120,161 @@ html.sh-resizing .sh-inspector {
   max-width: 100%;
   max-height: 100%;
   box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 18px rgba(0, 0, 0, 0.14);
+}
+
+/* 照片與影音以外的檔案（FilePreview.tsx）：PDF 的頁面、文件的文字、信件、壓縮檔的清單或檔案卡，
+   排在中間像一張紙，可以捲動 */
+.sh-content.is-file .file-main > .doc-preview {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 28px 28px;
+}
+
+.sh-content.is-file .doc-preview:focus-visible {
+  outline: 2px solid var(--sh-accent);
+  outline-offset: -2px;
+}
+
+.doc-preview .doc-note,
+.doc-preview .doc-loading {
+  margin: 0;
+  text-align: center;
+}
+
+.doc-preview .doc-page {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0;
+}
+
+.doc-preview .doc-page canvas {
+  width: 100%;
+  height: auto;
+  background: #fff;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 18px rgba(0, 0, 0, 0.14);
+}
+
+.doc-preview .doc-page figcaption {
+  font-size: 11px;
+  color: var(--sh-faint);
+  text-align: center;
+}
+
+.doc-preview .doc-text,
+.doc-preview .doc-paper,
+.doc-preview .doc-entries {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 720px;
+  margin: 0;
+  padding: 28px 36px;
+  background: var(--sh-bg);
+  color: var(--sh-text);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 18px rgba(0, 0, 0, 0.14);
+}
+
+.doc-preview .doc-text {
+  font-size: 13px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.doc-preview .doc-text.source {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.doc-preview .doc-paper .doc-text {
+  max-width: none;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.doc-preview .doc-mail-head {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--sh-line);
+  font-size: 12.5px;
+}
+
+.doc-preview .doc-mail-head div {
+  display: flex;
+  gap: 10px;
+}
+
+.doc-preview .doc-mail-head dt {
+  flex: none;
+  min-width: 4em;
+  color: var(--sh-muted);
+}
+
+.doc-preview .doc-mail-head dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.doc-preview .doc-entries {
+  padding: 8px 20px;
+  list-style: none;
+}
+
+.doc-preview .doc-entries li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--sh-line);
+  font-size: 12.5px;
+}
+
+.doc-preview .doc-entries li:last-child {
+  border-bottom: 0;
+}
+
+.doc-preview .doc-entries span {
+  overflow-wrap: anywhere;
+}
+
+.doc-preview .doc-entries small {
+  flex: none;
+  color: var(--sh-muted);
+}
+
+.doc-preview .doc-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: auto;
+  max-width: 28rem;
+  text-align: center;
+}
+
+.doc-preview .doc-card .icon {
+  width: 72px;
+  height: 72px;
+  color: var(--sh-faint);
+}
+
+.doc-preview .doc-card p {
+  margin: 0;
+}
+
+.doc-preview .doc-card-name {
+  font-weight: 600;
 }
 
 .sh-content.is-file .file-main > .steps {
@@ -1463,7 +1623,9 @@ html.sh-resizing .sh-inspector {
 
 /* 檢閱器的工具：照 macOS「打開檔案的應用程式」的清單，一整列就是按鈕，動作寫在列尾。
    建議的那一個（每個區域一顆）列尾是實心的小膠囊，其他的是灰字 */
+/* 欄寬固定在檢閱器的寬度。auto 的欄會被最長的那一列撐開，建議的理由一長，列尾的動作就被推出檢閱器 */
 .sh-inspector .shelf {
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
 }
 
@@ -1491,6 +1653,8 @@ html.sh-resizing .sh-inspector {
   font: inherit;
   font-weight: 400;
   text-align: start;
+  /* 全站的按鈕不換行，這一列的說明要能折行 */
+  white-space: normal;
   cursor: default;
   transition: background-color 0.12s;
 }

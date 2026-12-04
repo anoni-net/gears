@@ -14,6 +14,10 @@ import { assertCanvasReadable } from "./canvas-access.ts";
 // pdf.js 的 CMap（中日韓字型要用）、標準字型與 WebAssembly 解碼器由 scripts/copy-vendor.mjs
 // 複製到 public/vendor/pdfjs/，只從自己的網域載入。
 
+// 每份文件的 Worker 用不同的網址：WebKit 第二次用同一個網址建立 Worker 時會被 Cross-Origin-Embedder-Policy
+// 擋下（逐字稿遇過同樣的問題）。外殼的中間在預覽 PDF，再打開遮蔽或文件開啟前檢查，就是同一個檔案開第二份。
+// service worker 比對快取時忽略查詢字串，離線照樣拿得到
+let documents = 0;
 GlobalWorkerOptions.workerSrc = workerUrl;
 
 const VENDOR = `${import.meta.env.BASE_URL}vendor/pdfjs/`;
@@ -39,6 +43,7 @@ export interface PdfPages {
 }
 
 export async function openPdf(data: Uint8Array): Promise<PdfPages> {
+  GlobalWorkerOptions.workerSrc = `${workerUrl}?n=${++documents}`;
   const task = getDocument({
     // pdf.js 會把資料轉交給 worker，原本的陣列會被清空，交一份複本
     data: data.slice(),

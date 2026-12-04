@@ -1,3 +1,4 @@
+import { binaryToBytes, bytesToBinary } from "../../core/bytes.ts";
 import { type Finding, type RunResult } from "../../core/tool.ts";
 import { Tally } from "./package.ts";
 import { other } from "./preview.ts";
@@ -6,7 +7,7 @@ import { other } from "./preview.ts";
 // 編輯器與網站產生器留下 meta 標籤（作者、產生的軟體、描述、社群分享的網址與圖片）。
 //
 // 註解與不影響顯示的 meta 拿掉，script、style、textarea、title 裡的內容不動。
-// 用 latin1 一個位元組對一個字元讀進來再寫回去，Big5 這類編碼的網頁不會被改壞。
+// 一個位元組對一個字元讀進來再寫回去（`bytesToBinary`），Big5 這類編碼的網頁不會被改壞。
 
 // 影響顯示或安全的 meta 保留
 const KEEP_NAMES = new Set(["viewport", "theme-color", "color-scheme", "supported-color-schemes", "referrer", "robots", "format-detection"]);
@@ -15,8 +16,8 @@ const KEEP_HTTP_EQUIV = new Set(["content-type", "content-security-policy", "x-u
 const TOKEN = /<!--[\s\S]*?(?:-->|$)|<(script|style|textarea|title)\b[^>]*>[\s\S]*?<\/\1\s*>|<meta\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
 const ATTR = /\b(name|property|http-equiv|charset|itemprop|content)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/gi;
 
-const latin1 = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes);
-const toBytes = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
+const latin1 = bytesToBinary;
+const toBytes = binaryToBytes;
 // 註解與 meta 的內容多半是 UTF-8，顯示時試著解開
 const readable = (text: string) => new TextDecoder().decode(toBytes(text)).trim().slice(0, 120);
 

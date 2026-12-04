@@ -63,3 +63,21 @@ test("只貼標頭、沒有驗證紀錄、沒有標頭的情況", () => {
   expect(noAuth.verdict).toBe("unrecorded");
   expect(assess(parseEmail("only some body text")).notes.map((n) => n.code)).toEqual(["body-only"]);
 });
+
+test("內文的純文字：有 text/plain 用它，只有 HTML 時拿掉標籤，script、style 與註解不出現", () => {
+  expect(parseEmail(LEGIT_EML).text).toContain("https://news.example.org/events/10");
+  const html = [
+    "From: a@example.org",
+    "To: b@example.net",
+    "Subject: html only",
+    "Content-Type: text/html; charset=utf-8",
+    "",
+    "<html><head><title>TITLE-HIDDEN</title><style>p{color:red}</style></head><body>",
+    "<script>alert('SCRIPT-HIDDEN')</script><!-- COMMENT-HIDDEN -->",
+    "<p>第一段&nbsp;A&amp;B</p><div>第二段<br>換行 &lt;tag&gt;</div><img src=\"https://track.example.com/p.gif\">",
+    "</body></html>",
+  ].join("\r\n");
+  const text = parseEmail(html).text;
+  expect(text).toBe("第一段 A&B\n第二段\n換行 <tag>");
+  for (const hidden of ["TITLE-HIDDEN", "SCRIPT-HIDDEN", "COMMENT-HIDDEN", "color:red", "track.example.com"]) expect(text).not.toContain(hidden);
+});

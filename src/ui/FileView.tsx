@@ -97,6 +97,28 @@ function MediaPreview({ blob, format }: { blob: Blob; format: Version["format"] 
   );
 }
 
+// 視窗式外殼的中間，照片與影音以外的檔案也顯示內容（FilePreview.tsx）。用到時才載入，原本的版面不受影響
+type PreviewComponent = typeof import("./FilePreview.tsx").FilePreview;
+let loadedPreview: PreviewComponent | null = null;
+function LazyFilePreview({ version }: { version: Version }) {
+  const [Preview, setPreview] = useState<PreviewComponent | null>(() => loadedPreview);
+  useEffect(() => {
+    if (Preview) return;
+    let alive = true;
+    import("./FilePreview.tsx")
+      .then((m) => {
+        loadedPreview = m.FilePreview;
+        if (alive) setPreview(() => m.FilePreview);
+      })
+      // 載入失敗（例如離線又還沒存過）時中間只留處理紀錄，跟原本一樣
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return Preview ? <Preview version={version} /> : null;
+}
+
 function FindingList({ findings }: { findings: Version["findings"] }) {
   return (
     <ul class="findings">
@@ -605,6 +627,7 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
         <div class="file-main">
           {isImage ? <Preview url={preview} blob={current.blob} format={current.format} key={preview} /> : null}
           {media ? <MediaPreview blob={current.blob} format={current.format} /> : null}
+          {inShell && !isImage && !media ? <LazyFilePreview version={current} /> : null}
           <Steps file={file} busy={busy || !!editing} />
         </div>
       ) : null}
