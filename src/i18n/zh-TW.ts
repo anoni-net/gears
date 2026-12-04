@@ -513,6 +513,7 @@ export const zhTW = {
   "file.preview.unknown": "無法辨識的格式",
   "file.preview.none": "這種檔案沒有預覽，檔案裡找到的資訊與工具在右邊的檢閱器。",
   "file.preview.large": "檔案太大，沒有讀進記憶體，所以沒有預覽。",
+  "file.preview.pdfFailed": "這份 PDF 畫不出預覽，可能設了開啟密碼或檔案損壞。找到的資訊與工具在右邊的檢閱器。",
   "file.original": "原檔",
   "file.version.qrcode": "QR code 產生器建立",
   "tool.nearby": "面對面傳送",

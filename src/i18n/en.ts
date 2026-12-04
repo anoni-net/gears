@@ -503,6 +503,7 @@ export const en: Record<MessageKey, string> = {
   "file.preview.unknown": "Unrecognized format",
   "file.preview.none": "No preview for this kind of file. What was found and the tools are in the inspector on the right.",
   "file.preview.large": "This file is too large to read into memory, so there's no preview.",
+  "file.preview.pdfFailed": "This PDF can't be previewed. It may have an open password or be damaged. What was found and the tools are in the inspector on the right.",
   "file.original": "Original",
   "file.version.qrcode": "Made with the QR code generator",
   "tool.nearby": "Nearby transfer",

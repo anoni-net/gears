@@ -94,14 +94,14 @@ async function load(version: Version): Promise<Doc> {
   return { kind: "card" };
 }
 
-function Card({ version }: { version: Version }) {
+function Card({ version, pdfFailed }: { version: Version; pdfFailed?: boolean }) {
   return (
     <div class="doc-card">
       <Icon name={fileIcon(version.format, false)} />
       <p class="doc-card-name">
         {version.format === "unknown" ? t("file.preview.unknown") : version.format.toUpperCase()} · {formatSize(version.blob.size)}
       </p>
-      <p class="hint">{t(version.large ? "file.preview.large" : "file.preview.none")}</p>
+      <p class="hint">{t(version.large ? "file.preview.large" : pdfFailed ? "file.preview.pdfFailed" : "file.preview.none")}</p>
     </div>
   );
 }
@@ -167,7 +167,7 @@ function PdfPreview({ version }: { version: Version }) {
       opened?.close();
     };
   }, [version.blob]);
-  if (failed) return <Card version={version} />;
+  if (failed) return <Card version={version} pdfFailed />;
   if (!pdf) return <p class="hint doc-loading">{t("file.preview.loading")}</p>;
   const shown = Math.min(pdf.count, MAX_PAGES);
   return (

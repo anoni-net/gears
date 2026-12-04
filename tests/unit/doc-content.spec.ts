@@ -129,3 +129,11 @@ test("內文的個資：Excel、PowerPoint 與 ODF", async () => {
   const phone = await writeZip(out);
   expect((await stripMetadata.inspect(phone, "xlsx")).find((f) => f.code === "body-pii")?.value).toBe("02-2963-0188");
 });
+
+test("檔案畫面的預覽只讀現在的內文：deleted: false 時刪除的追蹤修訂不算", async () => {
+  const { ooxmlText } = await import("../../src/tools/strip-metadata/body-pii.ts");
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const doc = `<w:document ${W}><w:body><w:p><w:r><w:t>保留的字</w:t></w:r><w:del><w:r><w:delText>刪掉的字</w:delText></w:r></w:del></w:p></w:body></w:document>`;
+  expect(ooxmlText(doc)).toBe("\n保留的字刪掉的字");
+  expect(ooxmlText(doc, { deleted: false })).toBe("\n保留的字");
+});

@@ -105,10 +105,13 @@ function LazyFilePreview({ version }: { version: Version }) {
   useEffect(() => {
     if (Preview) return;
     let alive = true;
-    void import("./FilePreview.tsx").then((m) => {
-      loadedPreview = m.FilePreview;
-      if (alive) setPreview(() => m.FilePreview);
-    });
+    import("./FilePreview.tsx")
+      .then((m) => {
+        loadedPreview = m.FilePreview;
+        if (alive) setPreview(() => m.FilePreview);
+      })
+      // 載入失敗（例如離線又還沒存過）時中間只留處理紀錄，跟原本一樣
+      .catch(() => undefined);
     return () => {
       alive = false;
     };

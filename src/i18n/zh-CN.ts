@@ -504,6 +504,7 @@ export const zhCN: Record<MessageKey, string> = {
   "file.preview.unknown": "无法识别的格式",
   "file.preview.none": "这种文件没有预览，文件里找到的信息与工具在右边的检查器。",
   "file.preview.large": "文件太大，没有读进内存，所以没有预览。",
+  "file.preview.pdfFailed": "这份 PDF 画不出预览，可能设了打开密码或文件损坏。找到的信息与工具在右边的检查器。",
   "file.original": "原文件",
   "file.version.qrcode": "QR code 生成器创建",
   "tool.nearby": "面对面传送",
