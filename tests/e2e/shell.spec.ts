@@ -6,6 +6,7 @@ import { recordVideo } from "../helpers/video.ts";
 import { syntheticZip } from "../helpers/archives.ts";
 import { VISIBLE, syntheticDocx } from "../helpers/documents.ts";
 import { LEGIT_EML, PDF_BYTES } from "../helpers/emails.ts";
+import { syntheticOds, xlsx } from "../helpers/sheets.ts";
 import { trackedPdf } from "../helpers/tracked-docs.ts";
 import { downloadFrom, expect, test } from "./guard.ts";
 
@@ -188,6 +189,55 @@ test("中間的預覽：畫不出來的 PDF 換成檔案卡，主控台沒有錯
   await openShell(page);
   await page.getByTestId("file-input").setInputFiles({ name: "broken.pdf", mimeType: "application/pdf", buffer: Buffer.from(PDF_BYTES) });
   await expect(page.getByTestId("file-preview").locator(".doc-card")).toContainText("這份 PDF 畫不出預覽");
+});
+
+test("中間的預覽：試算表先顯示存檔時開著的工作表，可以換工作表，隱藏的標出來", async ({ page }) => {
+  await openShell(page);
+  await page.getByTestId("file-input").setInputFiles([
+    { name: "a.xlsx", mimeType: "application/octet-stream", buffer: Buffer.from(await xlsx()) },
+    { name: "b.ods", mimeType: "application/octet-stream", buffer: Buffer.from(await syntheticOds()) },
+  ]);
+  const sidebar = page.getByRole("complementary", { name: "側邊欄" });
+  const preview = page.getByTestId("file-preview");
+  const open = async (name: string) => {
+    await sidebar.locator(".sh-row-main").filter({ has: page.locator(".sh-row-label", { hasText: name }) }).click();
+    await expect(page.locator(".sh-toolbar h1")).toHaveText(name);
+  };
+  const audits = async () => {
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      expect(await audit(page)).toEqual([]);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+  };
+  const sheet = (name: string) => preview.getByRole("region", { name: `工作表「${name}」` });
+
+  await open("a.xlsx");
+  await expect(preview.getByRole("radio", { name: "明細" })).toBeChecked();
+  await expect(preview.getByRole("radio", { name: "備註（隱藏）" })).toBeVisible();
+  const detail = sheet("明細");
+  await expect(detail.getByRole("columnheader", { name: "D" })).toBeVisible();
+  await expect(detail.getByRole("rowheader", { name: "9" })).toBeVisible();
+  for (const text of ["品名", "東京", "第一 段", "2026-12-04", "12.5%", "=SUM(A1:A2)"]) await expect(detail.getByRole("cell", { name: text, exact: true })).toBeVisible();
+  await expect(detail).not.toContainText("トウキョウ");
+  // 寬的表格用鍵盤也捲得到
+  await detail.focus();
+  await expect(detail).toBeFocused();
+  await audits();
+
+  await preview.locator("label", { hasText: "封面" }).click();
+  await expect(sheet("封面").getByRole("cell", { name: "封面標題" })).toBeVisible();
+  await preview.locator("label", { hasText: "備註" }).click();
+  await expect(preview.getByRole("radio", { name: "備註（隱藏）" })).toBeChecked();
+  await expect(preview).toContainText("這個工作表設為隱藏");
+  await expect(sheet("備註").getByRole("cell", { name: "不公開的備註" })).toBeVisible();
+  await audits();
+
+  await open("b.ods");
+  await expect(preview.getByRole("radio", { name: "明細" })).toBeChecked();
+  await expect(sheet("明細").getByRole("cell", { name: "鉛筆" })).toBeVisible();
+  await expect(preview).not.toContainText("SECRET");
+  await audits();
 });
 
 test("中間的預覽：Word 只顯示現在的內文，信件只顯示文字，壓縮檔列出檔名，認不得的格式是檔案卡", async ({ page }) => {

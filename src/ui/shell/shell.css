@@ -1253,6 +1253,67 @@ html.sh-resizing .sh-inspector {
   color: var(--sh-muted);
 }
 
+/* 試算表：像試算表軟體的格線，欄名與列號用淡底，寬的表格在這一塊裡左右捲動 */
+.doc-preview .doc-sheet {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  overflow: auto;
+  max-height: 70vh;
+  background: var(--sh-bg);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 18px rgba(0, 0, 0, 0.14);
+}
+
+.doc-preview .doc-sheet table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
+  color: var(--sh-text);
+}
+
+.doc-preview .doc-sheet th,
+.doc-preview .doc-sheet td {
+  min-width: 3em;
+  max-width: 16em;
+  padding: 3px 6px;
+  border-right: 1px solid var(--sh-line);
+  border-bottom: 1px solid var(--sh-line);
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.doc-preview .doc-sheet thead th,
+.doc-preview .doc-sheet tbody th,
+.doc-preview .doc-sheet .doc-sheet-corner {
+  position: sticky;
+  background: var(--sh-sidebar-bg);
+  color: var(--sh-muted);
+  font-weight: 500;
+  text-align: center;
+}
+
+.doc-preview .doc-sheet thead th,
+.doc-preview .doc-sheet .doc-sheet-corner {
+  top: 0;
+  z-index: 1;
+}
+
+.doc-preview .doc-sheet tbody th,
+.doc-preview .doc-sheet .doc-sheet-corner {
+  left: 0;
+  min-width: 2.5em;
+}
+
+.doc-preview .doc-sheet .doc-sheet-corner {
+  z-index: 2;
+}
+
+.doc-preview .doc-sheet-tabs {
+  margin: 0;
+}
+
 .doc-preview .doc-card {
   display: flex;
   flex-direction: column;

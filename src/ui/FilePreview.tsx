@@ -6,14 +6,17 @@ import { list, t } from "../i18n/index.ts";
 import { Icon } from "./Icon.tsx";
 import { fileIcon } from "./file-icon.ts";
 import type { PdfPages } from "./pdf-pages.ts";
+import { SHEET_COLS, SHEET_ROWS, type SheetGrid, type Workbook, columnName, readWorkbook } from "../core/sheet.ts";
 import { looksLikeText } from "./shelf-signals.ts";
 import { formatSize } from "./verify-report.ts";
 
 // 視窗式外殼（試做）的中間：照片與影音以外的檔案也看得到內容，像 macOS 的快速查看。
 // 只在瀏覽器裡讀，不連線、不執行檔案裡的程式：PDF 用 pdf.js 畫成圖（跟遮蔽同一份，沒有開啟 PDF 的
-// JavaScript），Word、PowerPoint 與 LibreOffice 只讀出文字，信件只顯示標頭與純文字（HTML 不算繪，
-// 信裡的圖片不會被載入），網頁與純文字照原始碼顯示，壓縮檔列出裡面的檔名。其他格式、太大或讀不出來的
-// 檔案顯示檔案卡（圖示、格式、大小），中間不會留白。預覽是自動執行的，失敗時只換成說明，不報錯
+// JavaScript），Word、PowerPoint 與 LibreOffice 只讀出文字，試算表畫出存檔時開著的工作表的左上角
+// （src/core/sheet.ts），信件只顯示標頭與純文字（HTML 不算繪，信裡的圖片不會被載入），網頁與純文字
+// 照原始碼顯示，壓縮檔列出裡面的檔名。其他格式、太大或讀不出來的檔案顯示檔案卡（圖示、格式、大小），
+// 中間不會留白。預覽是自動執行的，失敗時只換成說明，不報錯。
+// 預覽是讓讀者認出這是不是要用的那份檔案，看起來合理、其實錯了的預覽比沒有預覽更糟，拿不準時少顯示
 
 const MAX_PAGES = 50; // PDF 最多預覽幾頁，捲進畫面才畫
 const PAGE_SIDE = 1600; // 頁面畫成圖的長邊，中間約 700 像素寬，高解析度螢幕上也清楚
@@ -27,6 +30,9 @@ type Doc =
   | { kind: "card" };
 
 const OFFICE_TEXT: readonly Format[] = ["docx", "docm", "pptx", "pptm", "odt", "odp"];
+const SHEETS = ["xlsx", "xlsm", "ods"] as const;
+type SheetFormat = (typeof SHEETS)[number];
+const isSheet = (format: Format): format is SheetFormat => (SHEETS as readonly Format[]).includes(format);
 
 // 投影片照編號排，slide10 排在 slide9 後面
 const slideNumber = (name: string) => Number(/slide(\d+)\.xml$/.exec(name)?.[1] ?? 0);
@@ -183,6 +189,105 @@ function PdfPreview({ version }: { version: Version }) {
   );
 }
 
+function SheetTable({ grid, name }: { grid: SheetGrid; name: string }) {
+  const cols = Array.from({ length: grid.cols }, (_, i) => i);
+  return (
+    // 寬的表格在這一塊裡左右捲動，鍵盤也要捲得動（WCAG 2.1.1）
+    <div class="doc-sheet" tabIndex={0} role="region" aria-label={t("file.preview.sheetTable", { name })}>
+      <table>
+        <thead>
+          <tr>
+            <td class="doc-sheet-corner" />
+            {cols.map((c) => (
+              <th key={c} scope="col">
+                {columnName(c)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {grid.rows.map((row) => (
+            <tr key={row.n}>
+              <th scope="row">{row.n}</th>
+              {cols.map((c) => (
+                <td key={c}>{row.cells[c] ?? ""}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function SheetPreview({ version, format }: { version: Version; format: SheetFormat }) {
+  const [book, setBook] = useState<Workbook | null | "failed">(null);
+  const [index, setIndex] = useState(0);
+  const [grid, setGrid] = useState<SheetGrid | null | "large" | "failed">(null);
+  useEffect(() => {
+    let alive = true;
+    setBook(null);
+    void (async () => {
+      const next = await readWorkbook(new Uint8Array(await version.blob.arrayBuffer()), format);
+      if (!alive) return;
+      setBook(next && next.sheets.length ? next : "failed");
+      if (next) setIndex(next.active);
+    })().catch(() => alive && setBook("failed"));
+    return () => {
+      alive = false;
+    };
+  }, [version.blob]);
+  useEffect(() => {
+    if (!book || book === "failed") return;
+    let alive = true;
+    setGrid(null);
+    book
+      .read(index)
+      .then((next) => alive && setGrid(next ?? "large"))
+      .catch(() => alive && setGrid("failed"));
+    return () => {
+      alive = false;
+    };
+  }, [book, index]);
+  if (book === "failed") return <Card version={version} />;
+  if (!book) return <p class="hint doc-loading">{t("file.preview.loading")}</p>;
+  const sheet = book.sheets[index];
+  return (
+    <>
+      <p class="hint doc-note">
+        {book.sheets.length > 1 && book.activeKnown ? `${t("file.preview.sheetActive")} ` : ""}
+        {t("file.preview.sheetNote")}
+      </p>
+      {book.sheets.length > 1 ? (
+        <fieldset class="segmented doc-sheet-tabs">
+          <legend>{t("file.preview.sheets")}</legend>
+          {book.sheets.map((s, i) => (
+            <label key={i}>
+              <input type="radio" name="doc-sheet" checked={i === index} onChange={() => setIndex(i)} />
+              {s.name}
+              {s.hidden ? t("file.preview.sheetHidden") : ""}
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+      {sheet?.hidden ? <p class="hint doc-note">{t("file.preview.sheetHiddenNote")}</p> : null}
+      {grid === null ? (
+        <p class="hint doc-loading">{t("file.preview.loading")}</p>
+      ) : grid === "large" || grid === "failed" ? (
+        <p class="hint doc-note">{t(grid === "large" ? "file.preview.sheetLarge" : "file.preview.sheetFailed")}</p>
+      ) : grid.rows.length ? (
+        <>
+          <SheetTable grid={grid} name={sheet?.name ?? ""} />
+          {grid.moreRows ? <p class="hint doc-note">{t("file.preview.sheetMoreRows", { n: SHEET_ROWS })}</p> : null}
+          {grid.moreCols ? <p class="hint doc-note">{t("file.preview.sheetMoreCols", { col: columnName(SHEET_COLS - 1) })}</p> : null}
+        </>
+      ) : (
+        <p class="hint doc-note">{t("file.preview.sheetEmpty")}</p>
+      )}
+    </>
+  );
+}
+
 function clip(text: string) {
   return text.length > MAX_CHARS ? text.slice(0, MAX_CHARS) : text;
 }
@@ -257,8 +362,9 @@ function DocView({ doc, version }: { doc: Doc; version: Version }) {
 export function FilePreview({ version }: { version: Version }) {
   const [doc, setDoc] = useState<Doc | null>(null);
   const isPdf = version.format === "pdf" && !version.large;
+  const sheet = isSheet(version.format) && !version.large ? version.format : null;
   useEffect(() => {
-    if (isPdf) return;
+    if (isPdf || sheet) return;
     let alive = true;
     setDoc(null);
     load(version)
@@ -267,11 +373,11 @@ export function FilePreview({ version }: { version: Version }) {
     return () => {
       alive = false;
     };
-  }, [version.blob, isPdf]);
+  }, [version.blob, isPdf, sheet]);
   return (
     // 可以捲動的區塊要能用鍵盤捲（WCAG 2.1.1），所以可以聚焦、有名稱
     <section class="doc-preview" tabIndex={0} aria-label={t("file.preview.label")} data-testid="file-preview">
-      {isPdf ? <PdfPreview version={version} /> : doc ? <DocView doc={doc} version={version} /> : <p class="hint doc-loading">{t("file.preview.loading")}</p>}
+      {isPdf ? <PdfPreview version={version} /> : sheet ? <SheetPreview version={version} format={sheet} /> : doc ? <DocView doc={doc} version={version} /> : <p class="hint doc-loading">{t("file.preview.loading")}</p>}
     </section>
   );
 }
