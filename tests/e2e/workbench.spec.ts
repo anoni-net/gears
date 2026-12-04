@@ -461,7 +461,10 @@ test("首頁按清空變成紅底確認時，按鈕不會貼到頁首的底線",
 });
 
 test("首頁沒有檔案時，頁首沒有空白的操作列", async ({ page }) => {
-  await expect(page.locator(".site-header__actions")).toBeHidden();
+  // 寬螢幕的頁首只有試用視窗版面的入口（外殼還在試做），跟標題排在同一列
+  const actions = page.locator(".site-header__actions");
+  if ((page.viewportSize()?.width ?? 0) >= 960) await expect(actions.getByRole("button")).toHaveText(["試用視窗版面"]);
+  else await expect(actions).toBeHidden();
   const header = (await page.locator(".site-header").boundingBox())!;
   const title = (await page.locator(".site-header__title").boundingBox())!;
   expect(header.height - title.height).toBeLessThan(8);

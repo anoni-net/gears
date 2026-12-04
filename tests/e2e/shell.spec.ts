@@ -72,12 +72,33 @@ test("?shell=off 回到原本的版面，窄於 60rem 時也是原本的版面",
   await page.setViewportSize({ width: 800, height: 800 });
   await expect(page.getByRole("complementary", { name: "側邊欄" })).toHaveCount(0);
   await expect(page.locator("header.site-header")).toBeVisible();
+  // 窄螢幕用不了外殼，頁首不放入口
+  await expect(page.getByRole("button", { name: "試用視窗版面" })).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByRole("complementary", { name: "側邊欄" })).toBeVisible();
   await page.goto("./?shell=off");
   await expect(page.getByRole("complementary", { name: "側邊欄" })).toHaveCount(0);
   await page.goto("./");
   await expect(page.getByRole("complementary", { name: "側邊欄" })).toHaveCount(0);
+});
+
+test("原本的版面從頁首的入口換到視窗版面，再從說明選單換回來，都不重新載入，暫存區的檔案留著", async ({ page }) => {
+  await page.goto("./");
+  await addPhotos(page, ["a.jpg"]);
+  await page.evaluate(() => ((window as unknown as { marker: number }).marker = 1));
+  await page.getByRole("button", { name: "試用視窗版面" }).click();
+  expect(await page.evaluate(() => sessionStorage.getItem("gears-shell"))).toBe("1");
+  const sidebar = page.getByRole("complementary", { name: "側邊欄" });
+  await expect(sidebar.getByRole("button", { name: /^a\.jpg/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "說明", exact: true }).click();
+  await page.getByRole("menuitem", { name: "回到原本的版面" }).click();
+  await expect(sidebar).toHaveCount(0);
+  await expect(page.locator("header.site-header")).toBeVisible();
+  await expect(page.getByText("a.jpg").first()).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1);
+  // 選擇記在分頁裡，重新整理之後仍是原本的版面
+  expect(await page.evaluate(() => sessionStorage.getItem("gears-shell"))).toBeNull();
 });
 
 test("打開照片：檔名在工具列，找到的資訊與工具在檢閱器；遮蔽的畫布在中間、套用在檢閱器", async ({ page }) => {

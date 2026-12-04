@@ -17,7 +17,7 @@ import { fileIcon } from "../file-icon.ts";
 import { useObjectUrl } from "../hooks.ts";
 import { Icon } from "../Icon.tsx";
 import type { IconName } from "../icon-paths.ts";
-import { ShellSlots, type SlotName } from "../shell-slots.tsx";
+import { ShellSlots, type SlotName, setShellEnabled } from "../shell-slots.tsx";
 import { PAGE_META, TOOL_GROUPS, TOOL_META, USER_PAGES } from "../tool-meta.ts";
 import { TAGS, TAG_ORDER } from "../tool-tags.ts";
 import { Menu, type MenuItem } from "./Menu.tsx";
@@ -211,15 +211,17 @@ function SidebarSection({ id, label, children, action }: { id: string; label: st
   );
 }
 
-// 開始畫面：還沒打開檔案時，中間是拖放區與三組工具的圖示，像 Finder 的圖示顯示方式
+// 開始畫面：還沒打開檔案時，中間最上面是開啟檔案的一列，下面是三組工具的圖示，像 Finder 的圖示顯示方式
 function Start({ onPick, onOpenTool }: { onPick(): void; onOpenTool(id: string): void }) {
   const used = TAG_ORDER.filter((tag) => Object.values(TOOL_META).some((meta) => meta.tags?.includes(tag)));
   return (
     <div class="sh-start">
       <div class="sh-drop">
         <Icon name="folder-open-outline" />
-        <p class="sh-drop-title">{t("shell.drop.title")}</p>
-        <p class="sh-drop-note">{t("shell.drop.note")}</p>
+        <div class="sh-drop-text">
+          <p class="sh-drop-title">{t("shell.drop.title")}</p>
+          <p class="sh-drop-note">{t("shell.drop.note")}</p>
+        </div>
         <button type="button" class="primary" onClick={onPick}>
           {t("shell.open")}
         </button>
@@ -449,7 +451,7 @@ export function Shell(props: ShellProps) {
             },
           },
         ]),
-    { label: t("shell.leave"), onSelect: () => location.assign(`${routeUrl(route)}?shell=off`) },
+    { label: t("shell.leave"), onSelect: () => setShellEnabled(false) },
   ];
 
   const atHome = !route && !fileOpen;

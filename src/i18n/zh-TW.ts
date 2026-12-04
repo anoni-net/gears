@@ -12,6 +12,7 @@ export const zhTW = {
   "app.clear": "清空暫存區",
   "app.clearConfirm": "再按一次清空",
   "app.home": "回到桌面",
+  "app.tryShell": "試用視窗版面",
   "app.loading": "載入中…",
   "app.footer.source": "原始碼",
   "app.footer.feedback": "建議與回饋",
