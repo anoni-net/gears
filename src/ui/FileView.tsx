@@ -23,7 +23,7 @@ import { CopyButton } from "./CopyButton.tsx";
 import { routeUrl } from "../router.ts";
 import { track } from "./analytics.ts";
 import { type Reason, type ShelfEntry, buildShelf } from "./shelf.ts";
-import { type NextAction, nextSteps } from "./next-steps.ts";
+import { type NextAction, type NextStep, nextSteps } from "./next-steps.ts";
 import { useSignals } from "./shelf-signals.ts";
 import { Slot, useShellSlots } from "./shell-slots.tsx";
 
@@ -173,7 +173,8 @@ function ContentChoices({ version, busy, onApply }: { version: Version; busy: bo
 }
 
 // 文件的註解、追蹤修訂與附加檔案是內容，清除之後仍然在，跟中繼資料分開列
-function Findings({ version, busy, onApply }: { version: Version; busy?: boolean; onApply?: (options: RunOptions) => void }) {
+// scope：沒有找到中繼資料時，說明只檢查了中繼資料。處理過之後「接下來」已經寫了畫面上的內容與下一步，不重複
+function Findings({ version, busy, onApply, scope = true }: { version: Version; busy?: boolean; onApply?: (options: RunOptions) => void; scope?: boolean }) {
   const metadata = version.findings.filter((f) => !CONTENT_FINDINGS.includes(f.code));
   const content = version.findings.filter((f) => CONTENT_FINDINGS.includes(f.code));
   return (
@@ -183,7 +184,7 @@ function Findings({ version, busy, onApply }: { version: Version; busy?: boolean
       ) : (
         <>
           <p>{t("findings.none")}</p>
-          <p class="hint">{t("findings.scope")}</p>
+          {scope ? <p class="hint">{t("findings.scope")}</p> : null}
         </>
       )}
       {content.length ? (
@@ -366,8 +367,7 @@ function RecipientNote({ version }: { version: Version }) {
 
 // 處理完一步之後，那一步沒有處理到、最要緊的事（src/ui/next-steps.ts）。放在右欄最上面，讀者剛按完按鈕、
 // 視線回到這裡時看得到。外框是說明的提示框（下一步的建議）。按鈕是一般樣式：檔案畫面唯一的實心按鈕是下載
-function NextSteps({ file, busy, available, onAct }: { file: TrayFile; busy: boolean; available(tool: string): boolean; onAct(action: NextAction): void }) {
-  const steps = nextSteps(file, available);
+function NextSteps({ steps, busy, onAct }: { steps: NextStep[]; busy: boolean; onAct(action: NextAction): void }) {
   if (!steps.length) return null;
   return (
     <section class={`${callout()} next-steps`} aria-labelledby="next-title" data-testid="next-steps">
@@ -573,6 +573,7 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
   const usable = (tool: { accepts(f: Version["format"]): boolean; acceptsLarge?(f: Version["format"]): boolean }) =>
     current.large ? !!tool.acceptsLarge?.(current.format) : tool.accepts(current.format);
   const canInspect = fileTools.some(usable);
+  const next = nextSteps(file, (id) => editorTools.some((tool) => tool.id === id && usable(tool)));
   const preview = useObjectUrl(isImage ? current.blob : undefined);
   const [error, setError] = useState<string>();
   // 從編輯類工具的網址進來（例如遮蔽的任務），選好檔案就直接打開編輯畫面
@@ -710,9 +711,8 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
         <Slot name="inspector">
         <div class="panel">
           <NextSteps
-            file={file}
+            steps={next}
             busy={busy}
-            available={(id) => editorTools.some((tool) => tool.id === id && usable(tool))}
             onAct={(action) =>
               action.kind === "file" ? void run(action.tool) : action.kind === "editor" ? setEditing(action.tool) : onOpenTool(action.tool)
             }
@@ -725,6 +725,7 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
               <Findings
                 version={current}
                 busy={busy}
+                scope={!next.length}
                 onApply={current.large ? undefined : (options) => void run("strip-metadata", options)}
               />
             </>

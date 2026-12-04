@@ -498,8 +498,9 @@ test("下載在檔名那一列，處理前後右欄與預覽的位置不變", as
   expect(Math.abs((await y(".file-main")) - before.main)).toBeLessThan(40);
   // 寬螢幕的右欄也不動。手機排成一欄，處理紀錄多了報告，排在後面的內容本來就會往下
   if ((page.viewportSize()?.width ?? 1280) >= 1024) expect(Math.abs((await y(".panel")) - before.panel)).toBeLessThan(40);
-  // 沒有找到中繼資料不用綠色，說明只檢查了中繼資料
-  await expect(page.getByText("只檢查了中繼資料。")).toBeVisible();
+  // 沒有找到中繼資料不用綠色。畫面上的內容由「接下來」說明，下方只檢查了中繼資料的那段不重複
+  await expect(page.getByTestId("next-steps")).toContainText("剛才的處理沒有改變畫面上的內容");
+  await expect(page.getByText("只檢查了中繼資料。")).toHaveCount(0);
   await expect(page.locator(".tray .item .status")).toHaveClass(/muted/);
 });
 
