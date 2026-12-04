@@ -1297,6 +1297,32 @@ h4 {
   margin-top: var(--sp-5);
 }
 
+/* 處理完一步之後的「接下來」：外框是說明的提示框（.callout），這裡只排清單與按鈕。放在右欄最上面，上方不留空 */
+.callout.next-steps {
+  margin: 0 0 var(--sp-4);
+}
+
+.next-steps h2 {
+  margin: 0 0 var(--sp-2);
+}
+
+.next-steps ol {
+  margin: 0;
+  padding-left: var(--sp-5);
+}
+
+.next-steps li + li {
+  margin-top: var(--sp-3);
+}
+
+.next-steps p {
+  margin: 0;
+}
+
+.next-steps .buttons {
+  margin-top: var(--sp-2);
+}
+
 .recipient-note {
   margin-top: var(--sp-4);
 }
