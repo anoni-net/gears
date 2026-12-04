@@ -392,8 +392,27 @@ function noInspectMessage(version: Version, signature: boolean) {
 // 工具列的一項。建議的工具是卡片，附上理由與完整說明；其他工具收成一行，第二行用桌面上那句讀者會遇到的情況
 // （desk.when）。圖示不用分類色：分類色在桌面上幫讀者找工具，在這裡讀者在意的是下一步，綠色與玫瑰紅又會跟
 // 已處理、清空暫存區的顏色混在一起。整個檔案畫面只有一顆實心按鈕（primary），還沒處理時是第一個建議的工具
+function ShelfRowBody({ id, applied, reason }: { id: string; applied: boolean; reason: Reason | undefined }) {
+  return (
+    <>
+      <span class={`sh-tile ${TOOL_META[id]!.cat}`} aria-hidden="true">
+        <Icon name={TOOL_META[id]!.icon} />
+      </span>
+      <span class="sh-shelf-text">
+        <span class="sh-shelf-name">
+          {tDynamic(`tool.${id}`)}
+          {applied ? <span class="badge done">{t("tools.done")}</span> : null}
+          {reason ? <span class="badge suggest">{t("tools.recommended")}</span> : null}
+        </span>
+        <small>{reason ? reasonText(reason) : tDynamic(`desk.when.${id}`)}</small>
+      </span>
+    </>
+  );
+}
+
 function ShelfItem({ entry, busy, primary, onAct }: { entry: ShelfEntry; busy: boolean; primary: boolean; onAct(): void }) {
   const { id, kind, actionable, applied, reason } = entry;
+  const inShell = !!useShellSlots();
   // 按鈕只寫動詞（AGENTS.md「設計語言」的動作）：直接處理的寫動作本身（清除），會打開編輯畫面或另一個工具的一律寫「打開」，
   // 同一列已經有工具名稱。讀螢幕軟體唸的名稱帶上工具名稱，一整列的「打開」才分得出來
   const label = kind === "file" ? tDynamic(`tool.${id}.action`) : applied && kind === "editor" ? tDynamic(`tool.${id}.again`) : t("tools.open");
@@ -405,6 +424,27 @@ function ShelfItem({ entry, busy, primary, onAct }: { entry: ShelfEntry; busy: b
       {busy && kind === "file" ? t("tools.busy") : label}
     </button>
   );
+  // 視窗式外殼的檢閱器：照 macOS 的「打開檔案的應用程式」清單，一整列就是按鈕，左邊是分組色的圖示色塊，
+  // 動作寫在列尾。讀螢幕軟體唸的名稱跟原本的按鈕相同
+  if (inShell)
+    return (
+      <li class="sh-shelf-item">
+        {actionable ? (
+          <button type="button" class={primary ? "sh-shelf-row is-primary" : "sh-shelf-row"} disabled={busy} onClick={onAct} aria-label={named ?? label} title={tDynamic(`tool.${id}.desc`)}>
+            <ShelfRowBody id={id} applied={applied} reason={reason} />
+            <span class="sh-shelf-act">
+              {busy && kind === "file" ? t("tools.busy") : label}
+              {kind === "file" ? null : <Icon name="chevron-right" />}
+            </span>
+          </button>
+        ) : (
+          <div class="sh-shelf-row static" title={tDynamic(`tool.${id}.desc`)}>
+            <ShelfRowBody id={id} applied={applied} reason={reason} />
+            {applied ? null : <span class="sh-shelf-act muted">{t("tools.nothing")}</span>}
+          </div>
+        )}
+      </li>
+    );
   if (!reason)
     return (
       <li class="compact" title={tDynamic(`tool.${id}.desc`)}>

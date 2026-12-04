@@ -13,6 +13,7 @@ export const zhCN: Record<MessageKey, string> = {
   "app.clear": "清空暂存区",
   "app.clearConfirm": "再按一次清空",
   "app.home": "回到桌面",
+  "app.tryShell": "试用窗口版面",
   "app.loading": "加载中…",
   "app.footer.source": "源代码",
   "app.footer.feedback": "建议与反馈",

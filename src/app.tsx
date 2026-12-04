@@ -33,7 +33,7 @@ import { AboutPage } from "./ui/AboutPage.tsx";
 import { WhyPage } from "./ui/WhyPage.tsx";
 import { TestingPage } from "./ui/TestingPage.tsx";
 import { type FileSample, makeSampleFile } from "./ui/samples.ts";
-import { SHELL_WIDE, shellEnabled } from "./ui/shell-slots.tsx";
+import { SHELL_WIDE, setShellEnabled, useShellEnabled } from "./ui/shell-slots.tsx";
 import type { ShellProps } from "./ui/shell/Shell.tsx";
 
 const isCreateTool = (id: string) => createTools.some((tool) => tool.id === id);
@@ -215,7 +215,8 @@ export function App() {
   useKeepTray(state.files.length > 0);
   const route = useRoute();
   const wide = useMedia(WIDE);
-  const Shell = useShell(shellEnabled && useMedia(SHELL_WIDE));
+  const shellWide = useMedia(SHELL_WIDE);
+  const Shell = useShell(useShellEnabled() && shellWide);
   // 建議與回饋記下讀者從哪個工具過來（src/feedback.ts），在建議與回饋裡換語系時不變
   const from = useRef("");
   if (route !== "feedback") from.current = route;
@@ -463,6 +464,13 @@ export function App() {
             </a>
           </SiteTitle>
           <div class="site-header__actions">
+            {/* 視窗式外殼還在試做，寬螢幕上留一個入口，切換時不重新載入，暫存區的檔案留著 */}
+            {shellWide ? (
+              <button type="button" onClick={() => setShellEnabled(true)}>
+                <Icon name="dock-left" />
+                {t("app.tryShell")}
+              </button>
+            ) : null}
             {!atHome ? (
               <button type="button" onClick={home}>
                 <Icon name="home-outline" />

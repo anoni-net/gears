@@ -12,6 +12,7 @@ export const en: Record<MessageKey, string> = {
   "app.clear": "Clear the tray",
   "app.clearConfirm": "Press again to clear",
   "app.home": "Back to desktop",
+  "app.tryShell": "Try the window layout",
   "app.loading": "Loading…",
   "app.footer.source": "Source code",
   "app.footer.feedback": "Suggestions & feedback",
