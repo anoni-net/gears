@@ -36,7 +36,8 @@ jobs:
     name: test (${{ matrix.name }} ${{ matrix.shard }}/${{ matrix.total }})
     runs-on: ubuntu-latest
     # 每片的測試估計 2 到 5 分鐘，但 GitHub 機器的 apt 有時很慢，安裝 ffmpeg 與瀏覽器的相依套件
-    # 就花掉 10 分鐘以上（2026-11-19 連續好幾次），上限留寬
+    # 就花掉 10 分鐘以上（2026-11-19 連續好幾次），上限留寬。系統套件的下載最多三次、每次（更新清單加下載）6 分鐘
+    # （scripts/ci-apt.sh），加上測試仍在 30 分鐘內
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -81,10 +82,36 @@ jobs:
             public/vendor/sherpa
           key: whisper-base-speaker-sherpa-ppocr-vad-${{ hashFiles('src/tools/transcribe/models.json', 'src/tools/transcribe/speaker-model.json', 'src/tools/transcribe/sherpa-runtime.json', 'src/tools/redact/ppocr-models.json', 'src/tools/transcribe/vad-model.json') }}
       - run: node scripts/fetch-whisper.mjs base speaker sherpa ppocr vad --no-webgpu
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
-      # 影片的關鍵影格的測試影片（H.264 MP4、VP8 WebM）由 tests/global-setup.ts 用 ffmpeg 產生，
-      # GitHub 的 ubuntu 機器沒有預裝
-      - run: sudo apt-get install -y --no-install-recommends ffmpeg
+      # 瀏覽器的系統套件與 ffmpeg（tests/global-setup.ts 用它產生影片的關鍵影格的測試影片，GitHub 的
+      # ubuntu 機器沒有預裝）。Ubuntu 的鏡像站慢的時候，WebKit 的約 150 MB 要 21 分鐘，所以 .deb 存進
+      # 快取，完全命中時不連鏡像站，連線時只替下載計時、中止重試（scripts/ci-apt.sh）。key 帶著 runner
+      # 映像的版本與 Playwright 的版本，任一個換了就重新下載一次，前綴命中的舊 .deb 照樣用得上。
+      # 快取的內容有問題時把最後的 v1 加一。main 存的快取每個 PR 都讀得到
+      - id: apt-key
+        run: |
+          pw=$(node -p "require('@playwright/test/package.json').version")
+          prefix="apt-${{ matrix.browser }}-${{ runner.arch }}-${ImageOS:-unknown}-"
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+          echo "key=$prefix${ImageVersion:-unknown}-pw$pw-v1" >> "$GITHUB_OUTPUT"
+      - id: apt-cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ~/apt-archives
+          key: ${{ steps.apt-key.outputs.key }}
+          restore-keys: ${{ steps.apt-key.outputs.prefix }}
+      - id: apt
+        run: scripts/ci-apt.sh ${{ matrix.browser }}
+        env:
+          APT_HIT: ${{ steps.apt-cache.outputs.cache-hit }}
+      # 同一個 key 存了就不能改，所以完全命中時不存，空的也不存。同一個瀏覽器的幾片同時存時只有一片
+      # 存得進去，其他片留下一行警告
+      - if: steps.apt-cache.outputs.cache-hit != 'true' && steps.apt.outputs.debs != '0'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ~/apt-archives
+          key: ${{ steps.apt-key.outputs.key }}
+      # 瀏覽器本身從 Playwright 的 CDN 下載，幾秒就好。系統套件在上面裝好了，不必 --with-deps
+      - run: npx playwright install ${{ matrix.browser }}
       - if: env.FIRST == 'true'
         run: npx playwright test --project=unit
       - run: npx playwright test --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.total }}
