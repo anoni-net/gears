@@ -3,6 +3,10 @@ import type { Page } from "@playwright/test";
 import { wav } from "../helpers/audio.ts";
 import { buildTiff, exifSegment, insertIntoJpeg, sampleTiff } from "../helpers/fixtures.ts";
 import { recordVideo } from "../helpers/video.ts";
+import { syntheticZip } from "../helpers/archives.ts";
+import { VISIBLE, syntheticDocx } from "../helpers/documents.ts";
+import { LEGIT_EML } from "../helpers/emails.ts";
+import { trackedPdf } from "../helpers/tracked-docs.ts";
 import { downloadFrom, expect, test } from "./guard.ts";
 
 // 視窗式外殼（試做，src/ui/shell/）。網址帶 ?shell=app 打開，只在 60rem 以上的寬度出現，
@@ -145,6 +149,71 @@ test("檢閱器的工具列在檢閱器裡：建議的理由很長時折行，�
     return { scroll: mount.scrollWidth - mount.clientWidth, past: rows.filter((d) => d > 0) };
   });
   expect(overflow).toEqual({ scroll: 0, past: [] });
+});
+
+test("中間的預覽：PDF 畫出頁面，打開遮蔽套用之後、轉成安全的 PDF 之後，新版本照樣畫得出來", async ({ page }) => {
+  await openShell(page);
+  await page.getByTestId("file-input").setInputFiles({ name: "notice.pdf", mimeType: "application/pdf", buffer: Buffer.from(await trackedPdf()) });
+  const preview = page.getByTestId("file-preview");
+  await expect(preview.getByText("共 1 頁。")).toBeVisible();
+  await expect(preview.locator(".doc-page.drawn")).toHaveCount(1, { timeout: 15000 });
+
+  // 預覽與遮蔽各開一份 pdf.js 的文件：遮蔽打開時預覽要先放掉，WebKit 才不會擋下第二個 Worker
+  const inspector = page.getByRole("complementary", { name: "檢閱器" });
+  await inspector.getByRole("button", { name: "打開遮蔽" }).click();
+  const canvas = page.getByTestId("redact-canvas");
+  await expect(canvas).toHaveAttribute("aria-busy", "false", { timeout: 15000 });
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.1);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.2);
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.3);
+  await page.mouse.up();
+  await inspector.getByRole("button", { name: "套用遮蔽" }).click();
+  await expect(page.locator(".steps").getByRole("button", { name: /遮蔽/ })).toBeVisible({ timeout: 20000 });
+  await expect(preview.locator(".doc-page.drawn")).toHaveCount(1, { timeout: 15000 });
+
+  await inspector.getByRole("button", { name: "打開文件開啟前檢查" }).click();
+  await page.getByRole("button", { name: "返回" }).click();
+  await expect(preview.locator(".doc-page.drawn")).toHaveCount(1, { timeout: 15000 });
+});
+
+test("中間的預覽：Word 只顯示現在的內文，信件只顯示文字，壓縮檔列出檔名，認不得的格式是檔案卡", async ({ page }) => {
+  await openShell(page);
+  await page.getByTestId("file-input").setInputFiles([
+    { name: "a.docx", mimeType: "application/octet-stream", buffer: Buffer.from(await syntheticDocx()) },
+    { name: "b.eml", mimeType: "message/rfc822", buffer: Buffer.from(LEGIT_EML) },
+    { name: "c.zip", mimeType: "application/zip", buffer: Buffer.from(syntheticZip()) },
+    { name: "d.csv", mimeType: "text/csv", buffer: Buffer.from("姓名,電話\n王小明,0912-345-678\n") },
+    { name: "e.bin", mimeType: "application/octet-stream", buffer: Buffer.from([0, 1, 2, 3, 0, 0, 9]) },
+  ]);
+  const sidebar = page.getByRole("complementary", { name: "側邊欄" });
+  const preview = page.getByTestId("file-preview");
+  const open = async (name: string) => {
+    await sidebar.locator(".sh-row-main").filter({ has: page.locator(".sh-row-label", { hasText: name }) }).click();
+    await expect(page.locator(".sh-toolbar h1")).toHaveText(name);
+  };
+
+  await open("a.docx");
+  await expect(preview).toContainText(VISIBLE);
+  // 刪除的追蹤修訂還在檔案裡，但不是現在的內文
+  await expect(preview).not.toContainText("removed");
+
+  await open("b.eml");
+  await expect(preview).toContainText("十月活動通知");
+  await expect(preview).toContainText("https://news.example.org/events/10");
+  await expect(preview).toContainText("報告.pdf");
+
+  await open("c.zip");
+  await expect(preview).toContainText("notes.txt");
+  await expect(preview).toContainText("photos/photo.jpg");
+
+  await open("d.csv");
+  await expect(preview.locator(".doc-text")).toHaveText("姓名,電話\n王小明,0912-345-678\n");
+
+  await open("e.bin");
+  await expect(preview.locator(".doc-card")).toContainText("無法辨識的格式");
+  expect(await audit(page)).toEqual([]);
 });
 
 test("檢閱器關掉時，編輯畫面排在中間的下方，輸入到一半的內容留著", async ({ page }) => {

@@ -16,15 +16,16 @@ const OOXML_BREAK = new Set(["p", "si", "c", "tc", "br", "cr"]);
 const isOoxml = (ns: string | null) => !!ns && (ns.includes("openxmlformats.org") || ns.includes("purl.oclc.org/ooxml"));
 
 // 一個 OOXML 部件（word/document.xml、ppt/slides/slide1.xml、xl/sharedStrings.xml……）的文字。
-// 同一段被拆成好幾個 run 時直接接起來（「0912-」、「345-678」）
-export function ooxmlText(source: string): string {
+// 同一段被拆成好幾個 run 時直接接起來（「0912-」、「345-678」）。找個資時連刪除的追蹤修訂一起讀，
+// 檔案畫面的預覽（deleted: false）只讀現在的內文，刪掉的字不會被當成內文顯示
+export function ooxmlText(source: string, { deleted = true }: { deleted?: boolean } = {}): string {
   const out: string[] = [];
   walkXml(source, (el, text) => {
     if (!isOoxml(el.ns)) return;
     if (text === null) {
       if (OOXML_BREAK.has(el.local)) out.push("\n");
       else if (el.local === "tab") out.push(" ");
-    } else if (OOXML_TEXT.has(el.local)) out.push(text);
+    } else if (OOXML_TEXT.has(el.local) && (deleted || el.local !== "delText")) out.push(text);
   });
   return out.join("");
 }
