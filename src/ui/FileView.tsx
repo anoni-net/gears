@@ -22,6 +22,7 @@ import { CopyButton } from "./CopyButton.tsx";
 import { routeUrl } from "../router.ts";
 import { track } from "./analytics.ts";
 import { type Reason, type ShelfEntry, buildShelf } from "./shelf.ts";
+import { type NextAction, nextSteps } from "./next-steps.ts";
 import { useSignals } from "./shelf-signals.ts";
 import { Slot, useShellSlots } from "./shell-slots.tsx";
 
@@ -362,6 +363,34 @@ function RecipientNote({ version }: { version: Version }) {
   );
 }
 
+// 處理完一步之後，那一步沒有處理到、最要緊的事（src/ui/next-steps.ts）。放在右欄最上面，讀者剛按完按鈕、
+// 視線回到這裡時看得到。按鈕是一般樣式：檔案畫面唯一的實心按鈕是下載
+function NextSteps({ file, busy, available, onAct }: { file: TrayFile; busy: boolean; available(tool: string): boolean; onAct(action: NextAction): void }) {
+  const steps = nextSteps(file, available);
+  if (!steps.length) return null;
+  return (
+    <section class="next-steps" aria-labelledby="next-title" data-testid="next-steps">
+      <h2 id="next-title">{t("next.title")}</h2>
+      <ol>
+        {steps.map((step) => (
+          <li key={step.key} data-step={step.key}>
+            <p>{tDynamic(`next.${step.key}`)}</p>
+            {step.actions.length ? (
+              <div class="buttons">
+                {step.actions.map((action) => (
+                  <button key={action.tool} type="button" disabled={busy} onClick={() => onAct(action)}>
+                    {tDynamic(step.actions.length > 1 ? `next.button.${step.key}.${action.tool}` : `next.button.${step.key}`)}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 // 下載與分享，放在檔名那一列的右邊。原本是一個有「交出去」標題的區塊，處理之後才出現，放在右欄頂端
 // 或檔名旁邊的窄欄裡，把整列撐高，檔名下面空出一大塊（2026-10-22 的使用回饋）
 function Output({ version, name }: { version: Version; name: string }) {
@@ -679,6 +708,14 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
       ) : (
         <Slot name="inspector">
         <div class="panel">
+          <NextSteps
+            file={file}
+            busy={busy}
+            available={(id) => editorTools.some((tool) => tool.id === id && usable(tool))}
+            onAct={(action) =>
+              action.kind === "file" ? void run(action.tool) : action.kind === "editor" ? setEditing(action.tool) : onOpenTool(action.tool)
+            }
+          />
           {/* 加密之後給對方的說明，比較長，放在右欄最上面，不擠在檔名那一列 */}
           {current.tool === "encrypt" ? <RecipientNote version={current} /> : null}
           {canInspect ? (

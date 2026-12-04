@@ -1297,6 +1297,35 @@ h4 {
   margin-top: var(--sp-5);
 }
 
+/* 處理完一步之後的「接下來」：品牌青的左線跟「說明」的提示框同一種，每一步一段文字，有工具時接著按鈕 */
+.next-steps {
+  margin: 0 0 var(--sp-4);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 4px solid var(--brand-cyan-500);
+  border-radius: var(--radius);
+}
+
+.next-steps h2 {
+  margin: 0 0 var(--sp-2);
+}
+
+.next-steps ol {
+  margin: 0;
+  padding-left: var(--sp-5);
+}
+
+.next-steps li + li {
+  margin-top: var(--sp-3);
+}
+
+.next-steps p {
+  margin: 0;
+}
+
+.next-steps .buttons {
+  margin-top: var(--sp-2);
+}
+
 .recipient-note {
   margin-top: var(--sp-4);
 }
