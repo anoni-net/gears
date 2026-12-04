@@ -1,4 +1,4 @@
-import { generateIdentity, identityToRecipient } from "age-encryption";
+import { generateHybridIdentity, generateIdentity, identityToRecipient } from "age-encryption";
 import { decrypt, encrypt, isArmored } from "../../src/tools/age/index.ts";
 import { downloadFrom, expect, test } from "./guard.ts";
 
@@ -62,6 +62,35 @@ test("加密給公鑰，輸出成文字格式", async ({ page }) => {
   expect(isArmored(out.data)).toBe(true);
   await expect(page.getByTestId("recipient-note")).toContainText("AGE-SECRET-KEY-");
   expect(new TextDecoder().decode(await decrypt(out.data, identity))).toBe("hello");
+});
+
+test("後量子的公鑰不能跟傳統的混用，只留後量子的可以加密，用後量子的私鑰解密", async ({ page }) => {
+  const identity = await generateHybridIdentity();
+  const pq = await identityToRecipient(identity);
+  const classic = await identityToRecipient(await generateIdentity());
+  await page.goto("./");
+  await page.getByTestId("file-input").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await page.getByRole("button", { name: "打開加密" }).click();
+  await page.getByLabel("對方的公鑰").check();
+  const field = page.getByLabel("對方的 age 公鑰，一行一把");
+  await field.fill(`${pq}\n${classic}`);
+  await expect(page.getByText("後量子公鑰（age1pq1 開頭）不能跟傳統公鑰")).toBeVisible();
+  await expect(page.getByRole("button", { name: "加密", exact: true })).toBeDisabled();
+
+  await field.fill(pq);
+  await expect(page.getByText("後量子公鑰（age1pq1 開頭）不能跟傳統公鑰")).toHaveCount(0);
+  await page.getByRole("button", { name: "加密", exact: true }).click();
+  await expect(page.getByText("用對方的公鑰加密（age 格式）")).toBeVisible();
+  const out = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  expect(new TextDecoder().decode(await decrypt(out.data, identity))).toBe("hello");
+
+  // 工作台的解密畫面也認得 AGE-SECRET-KEY-PQ-1 開頭的私鑰
+  await page.getByRole("button", { name: "打開解密" }).click();
+  await page.getByLabel("密語或私鑰").fill(identity);
+  await page.locator(".age").getByRole("button", { name: "解密" }).click();
+  await expect(page.getByText("解密成功")).toBeVisible();
+  const back = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  expect(Buffer.from(back.data).toString("utf8")).toBe("hello");
 });
 
 test("密語太短不能加密，密語錯了解不開", async ({ page }) => {

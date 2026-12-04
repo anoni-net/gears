@@ -2754,6 +2754,12 @@ textarea.cipher {
   font-size: var(--fs-sm);
 }
 
+/* 後量子的公鑰約 1,960 個字元，限制高度，超過的部分在框裡捲動 */
+.secret.key.long {
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
 /* 看起來像連結的按鈕，用在站內導覽：一般的連結會重新載入頁面，暫存區會被清空 */
 button.link {
   display: inline;
