@@ -48,3 +48,15 @@ export function useMedia(query: string): boolean {
   }, [query]);
   return matches;
 }
+
+// 會放掉檔案、沒有辦法復原的按鈕（清空暫存區、移除暫存區的一個檔案）：第一次按下只是確認，
+// 4 秒內再按一次才執行，時間到或焦點離開時取消
+export function useArmed(ms = 4000): [boolean, (on: boolean) => void] {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const id = setTimeout(() => setArmed(false), ms);
+    return () => clearTimeout(id);
+  }, [armed, ms]);
+  return [armed, setArmed];
+}

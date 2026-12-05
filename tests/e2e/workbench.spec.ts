@@ -281,8 +281,18 @@ test("一次加入多個檔案，可以在暫存區切換", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "a.jpg" })).toBeVisible();
   await page.getByRole("button", { name: /^b\.png/ }).click();
   await expect(page.getByRole("heading", { name: "b.png" })).toBeVisible();
-  // 移除其中一個，另一個留著
-  await page.getByRole("button", { name: "從暫存區移除：b.png" }).click();
+  // 移除其中一個，另一個留著。第一次按下只是確認，沒有辦法復原，4 秒內再按一次才移除
+  const remove = page.locator(".tray .item", { hasText: "b.png" }).locator(".remove");
+  await remove.click();
+  await expect(remove).toHaveAccessibleName("再按一次移除：b.png");
+  await expect(page.locator(".tray .item")).toHaveCount(2);
+  await remove.click();
+  await expect(page.locator(".tray .item")).toHaveCount(1);
+  // 按一次之後沒有再按，時間到就回到原本的按鈕
+  const other = page.locator(".tray .item", { hasText: "a.jpg" }).locator(".remove");
+  await other.click();
+  await expect(other).toHaveAccessibleName("再按一次移除：a.jpg");
+  await expect(other).toHaveAccessibleName("從暫存區移除：a.jpg", { timeout: 6000 });
   await expect(page.locator(".tray .item")).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "a.jpg" })).toBeVisible();
 });

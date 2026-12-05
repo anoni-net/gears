@@ -19,6 +19,7 @@ import { Icon } from "../Icon.tsx";
 import type { IconName } from "../icon-paths.ts";
 import { ShellSlots, type SlotName, setShellEnabled } from "../shell-slots.tsx";
 import { PAGE_META, TOOL_GROUPS, TOOL_META, USER_PAGES } from "../tool-meta.ts";
+import { TrayRemove } from "../TrayRemove.tsx";
 import { TAGS, TAG_ORDER } from "../tool-tags.ts";
 import { Menu, type MenuItem } from "./Menu.tsx";
 import "./shell.css";
@@ -185,9 +186,9 @@ function FileRow({ file, current, onOpen }: { file: TrayFile; current: boolean; 
           <Icon name="check-circle-outline" class="sh-state done" />
         ) : null}
       </button>
-      <button type="button" class="sh-row-remove" aria-label={`${t("tray.remove")}：${file.name}`} onClick={() => tray.remove(file.id)}>
+      <TrayRemove file={file} class="sh-row-remove">
         <Icon name="close" />
-      </button>
+      </TrayRemove>
     </li>
   );
 }
