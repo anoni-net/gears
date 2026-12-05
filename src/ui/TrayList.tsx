@@ -2,13 +2,13 @@ import { isPhoto } from "../core/bytes.ts";
 import { CONTENT_FINDINGS } from "../core/tool.ts";
 import type { TrayFile } from "../core/tray.ts";
 import { list, t } from "../i18n/index.ts";
-import { tray } from "../state.ts";
 import { fileTools } from "../tools/index.ts";
 import { useState } from "preact/hooks";
 import { BatchActions } from "./BatchActions.tsx";
 import { Icon } from "./Icon.tsx";
 import { fileIcon } from "./file-icon.ts";
 import { useObjectUrl } from "./hooks.ts";
+import { TrayRemove } from "./TrayRemove.tsx";
 
 interface ItemProps {
   file: TrayFile;
@@ -52,9 +52,9 @@ function Item({ file, selected, onSelect }: ItemProps) {
           </span>
         </span>
       </button>
-      <button type="button" class="remove" aria-label={`${t("tray.remove")}：${file.name}`} onClick={() => tray.remove(file.id)}>
+      <TrayRemove file={file} class="remove">
         ×
-      </button>
+      </TrayRemove>
     </li>
   );
 }

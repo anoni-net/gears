@@ -450,6 +450,19 @@ html.sh-resizing .sh-inspector {
   opacity: 1;
 }
 
+/* 第一次按下變成紅底的「再按一次移除」，蓋在檔名的右半邊，移開滑鼠也留著（src/ui/TrayRemove.tsx） */
+.sh-window .sh-row-remove.armed {
+  width: auto;
+  height: calc(100% - 4px);
+  padding: 0 var(--sp-2);
+  background: var(--danger-text);
+  color: var(--bg);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: 1;
+}
+
 .sh-window .sh-tag {
   flex: none;
   display: inline-flex;

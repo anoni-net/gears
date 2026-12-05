@@ -921,6 +921,26 @@ h4 {
   padding: 0 var(--sp-3);
 }
 
+/* 移除暫存區的一個檔案：第一次按下變成紅底的確認，跟清空暫存區一樣（src/ui/TrayRemove.tsx） */
+.item .remove.armed {
+  flex: none;
+  border-color: var(--danger-text);
+  background: var(--danger-text);
+  color: var(--bg);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+/* 只給讀螢幕軟體的文字 */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* 檔案畫面（src/ui/FileView.tsx）。檔名與下載同一列，接著是預覽與處理紀錄，最後是找到的資訊與工具。
    手機排成一欄，順序一樣：處理紀錄的位置固定，第一次處理之後第一步出現在原本就看得到的地方，
    處理前後版面也不會跳動（2026-10-22 起。原本還沒處理時先排找到的資訊、預覽排到工具列之後，

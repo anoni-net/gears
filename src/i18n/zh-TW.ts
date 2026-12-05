@@ -240,6 +240,7 @@ export const zhTW = {
   "batch.skipped": "太大的檔案沒有放進壓縮檔，請個別下載：{names}。",
   "batch.note": "壓縮檔裡放的是每個檔案的最新版本，檔名不沿用原檔名。",
   "tray.remove": "從暫存區移除",
+  "tray.removeConfirm": "再按一次移除",
   "tray.unsupported": "不能預覽",
   "tray.encrypted": "已加密",
 

@@ -236,6 +236,7 @@ export const zhCN: Record<MessageKey, string> = {
   "batch.skipped": "太大的文件没有放进压缩包，请个别下载：{names}。",
   "batch.note": "压缩包里放的是每个文件的最新版本，文件名不沿用原文件名。",
   "tray.remove": "从暂存区移除",
+  "tray.removeConfirm": "再按一次移除",
   "tray.unsupported": "不能预览",
   "tray.encrypted": "已加密",
   "tool.strip-metadata": "清除元数据",

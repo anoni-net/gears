@@ -59,6 +59,23 @@ test("開始畫面：側邊欄列出三組工具，點工具換到工具頁，�
   await expect(page.getByRole("navigation", { name: "分頁" })).toHaveCount(0);
 });
 
+test("側邊欄移除一個檔案：第一次按下只是確認，再按一次才移除", async ({ page }) => {
+  await openShell(page);
+  await addPhotos(page, ["a.jpg", "b.jpg"]);
+  const sidebar = page.getByRole("complementary", { name: "側邊欄" });
+  const rows = sidebar.getByRole("button", { name: /^從暫存區移除：/ });
+  await expect(rows).toHaveCount(2);
+  const remove = sidebar.getByRole("button", { name: "從暫存區移除：b.jpg" });
+  await remove.click();
+  await expect(remove).toBeHidden();
+  const confirm = sidebar.getByRole("button", { name: "再按一次移除：b.jpg" });
+  await expect(confirm).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "從暫存區移除：a.jpg" })).toBeVisible();
+  await confirm.click();
+  await expect(rows).toHaveCount(1);
+  await expect(sidebar.getByRole("button", { name: "從暫存區移除：a.jpg" })).toBeVisible();
+});
+
 test("分隔線不必拖曳：點一下在預設寬度與最寬之間切換，鍵盤用方向鍵調整", async ({ page }) => {
   await openShell(page);
   const splitter = page.getByRole("separator", { name: "側邊欄" });

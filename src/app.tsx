@@ -15,7 +15,7 @@ import { LocaleHint } from "./ui/LocaleHint.tsx";
 import { TrayList } from "./ui/TrayList.tsx";
 import { isReloading, useOffline } from "./ui/offline.ts";
 import { useAnyWorking } from "./ui/working.ts";
-import { WIDE, useMedia, useTray } from "./ui/hooks.ts";
+import { WIDE, useArmed, useMedia, useTray } from "./ui/hooks.ts";
 import { CONTENT_ID, PageAside } from "./ui/PageAside.tsx";
 import { CreateToolView } from "./ui/registry.tsx";
 import { Icon } from "./ui/Icon.tsx";
@@ -103,12 +103,7 @@ function useDropAnywhere(onFiles: (files: File[]) => void) {
 // 第一次按下只是確認，按鈕變成紅底的「再按一次清空」，4 秒內再按一次才清空。
 // 確認的文字跟原本差不多長，手機上不會把語系擠到下一列
 function ClearButton() {
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const id = setTimeout(() => setArmed(false), 4000);
-    return () => clearTimeout(id);
-  }, [armed]);
+  const [armed, setArmed] = useArmed();
   return (
     <button
       type="button"

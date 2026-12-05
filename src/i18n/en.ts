@@ -235,6 +235,7 @@ export const en: Record<MessageKey, string> = {
   "batch.skipped": "Files that were too large were left out of the archive. Please download them one by one: {names}.",
   "batch.note": "The archive holds the latest version of each file, and file names don't reuse the original names.",
   "tray.remove": "Remove from tray",
+  "tray.removeConfirm": "Press again to remove",
   "tray.unsupported": "No preview",
   "tray.encrypted": "Encrypted",
   "tool.strip-metadata": "Remove metadata",
