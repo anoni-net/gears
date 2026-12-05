@@ -2,9 +2,12 @@
    只在 ?shell=app 時載入，樣式都掛在 html.shell-mode 或 .sh- 開頭的 class 底下，不影響原本的版面。
    系統強調色用品牌的 cyan-800 */
 
+/* 字級與長度（2026-12-05 起）：外框照 13px 的 macOS 介面設計，長度一律寫成 rem，數字是設計稿的 px 除以 13。
+   根字級原本寫死 13px，工具內容的 rem 跟著縮成原本的 81%，也不跟瀏覽器的預設字型走，螢幕大一點字就太小。
+   改成百分比之後，瀏覽器預設 16px 時根字級是 14px，整個視窗依同一個比例放大，寬螢幕另外分段放大（見下方）。
+   欄寬（Shell.tsx 的 --sh-sidebar、--sh-inspector）用同一個換算。1px 以下的線、模糊與膠囊的 999px 維持 px */
 html.shell-mode {
-  /* 原本的級距都用 rem，整頁縮成 13px 為基準，工具內容的密度跟著變成桌面軟體的大小 */
-  font-size: 13px;
+  font-size: 87.5%;
   overflow: hidden;
 }
 
@@ -14,6 +17,13 @@ html.shell-mode body {
 }
 
 .sh-window {
+  /* 字級的級距：設計稿的 10、11、12、13、14、15px，除以 13 換成 rem。10.5 到 11.5 共用 11.5 那一級、12 與 12.5 共用 12.5 那一級，換算後都不比原本小 */
+  --sh-fs-2xs: 0.77rem;
+  --sh-fs-xs: 0.885rem;
+  --sh-fs-sm: 0.962rem;
+  --sh-fs: 1rem;
+  --sh-fs-lg: 1.077rem;
+  --sh-fs-xl: 1.154rem;
   --sh-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", "Segoe UI", system-ui, sans-serif;
   --sh-bg: #ffffff;
   --sh-sidebar-bg: #f2f2f4;
@@ -39,7 +49,7 @@ html.shell-mode body {
   --sh-tile-observe: #026a9d;
   --sh-tile-neutral: #6e6e73;
   --sh-menu-bg: rgba(250, 250, 251, 0.96);
-  --sh-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 8px 28px rgba(0, 0, 0, 0.18);
+  --sh-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 0.6154rem 2.1538rem rgba(0, 0, 0, 0.18);
   --sh-button-bg: #ffffff;
   --sh-button-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 0.5px 1.5px rgba(0, 0, 0, 0.12);
 
@@ -51,7 +61,7 @@ html.shell-mode body {
   /* 側邊欄收起與展開時欄寬滑動（Shell.tsx 的 MOTION_MS） */
   transition: grid-template-columns 0.2s ease;
   font-family: var(--sh-font);
-  font-size: 13px;
+  font-size: var(--sh-fs);
   line-height: 1.45;
   color: var(--sh-text);
   background: var(--sh-bg);
@@ -75,7 +85,7 @@ html.shell-mode body {
     --sh-select: rgba(255, 255, 255, 0.1);
     --sh-count: var(--warn);
     --sh-menu-bg: rgba(44, 44, 46, 0.97);
-    --sh-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 8px 28px rgba(0, 0, 0, 0.5);
+    --sh-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 0.6154rem 2.1538rem rgba(0, 0, 0, 0.5);
     --sh-button-bg: #3a3a3c;
     --sh-button-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 0.5px 1.5px rgba(0, 0, 0, 0.4);
   }
@@ -92,13 +102,13 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-window :focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--sh-accent) 70%, transparent);
-  outline-offset: -2px;
+  outline: 0.1538rem solid color-mix(in srgb, var(--sh-accent) 70%, transparent);
+  outline-offset: -0.1538rem;
 }
 
 .sh-window .icon {
-  width: 16px;
-  height: 16px;
+  width: 1.2308rem;
+  height: 1.2308rem;
 }
 
 .sh-visually-hidden {
@@ -114,11 +124,11 @@ html.sh-resizing .sh-inspector {
 .sh-window button,
 .sh-window .button {
   font: inherit;
-  font-size: 13px;
-  min-height: 24px;
-  padding: 2px 11px;
+  font-size: var(--sh-fs);
+  min-height: 1.8462rem;
+  padding: 0.1538rem 0.8462rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: 0.4615rem;
   background: var(--sh-button-bg);
   color: var(--sh-text);
   box-shadow: var(--sh-button-shadow);
@@ -146,8 +156,8 @@ html.sh-resizing .sh-inspector {
 .sh-window input:not([type="checkbox"]):not([type="radio"]),
 .sh-window textarea {
   font: inherit;
-  font-size: 13px;
-  border-radius: 6px;
+  font-size: var(--sh-fs);
+  border-radius: 0.4615rem;
 }
 
 /* 側邊欄 */
@@ -176,17 +186,17 @@ html.sh-resizing .sh-inspector {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 52px;
-  padding: 0 16px;
+  gap: 0.6154rem;
+  height: 4rem;
+  padding: 0 1.2308rem;
   font-weight: 600;
 }
 
 .sh-badge {
-  font-size: 10px;
+  font-size: var(--sh-fs-2xs);
   font-weight: 600;
   line-height: 1.4;
-  padding: 0 6px;
+  padding: 0 0.4615rem;
   border: 1px solid currentColor;
   border-radius: 999px;
   color: var(--sh-accent-ink);
@@ -196,36 +206,36 @@ html.sh-resizing .sh-inspector {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0 12px 16px 10px;
+  padding: 0 0.9231rem 1.2308rem 0.7692rem;
 }
 
 .sh-section + .sh-section {
-  margin-top: 12px;
+  margin-top: 0.9231rem;
 }
 
 .sh-section-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 4px 2px 8px;
+  padding: 0 0.3077rem 0.1538rem 0.6154rem;
 }
 
 .sh-window .sh-section-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  min-height: 24px;
+  gap: 0.1538rem;
+  min-height: 1.8462rem;
   padding: 0;
   background: none;
   box-shadow: none;
-  font-size: 11px;
+  font-size: var(--sh-fs-xs);
   font-weight: 600;
   color: var(--sh-faint);
 }
 
 .sh-window .sh-chevron {
-  width: 12px;
-  height: 12px;
+  width: 0.9231rem;
+  height: 0.9231rem;
   opacity: 0;
   transition: transform 0.15s;
 }
@@ -272,12 +282,12 @@ html.sh-resizing .sh-inspector {
   display: flex;
   justify-content: flex-start;
   align-items: center;
-  gap: 8px;
+  gap: 0.6154rem;
   width: 100%;
-  height: 28px;
+  height: 2.1538rem;
   min-height: 0;
-  padding: 0 8px;
-  border-radius: 6px;
+  padding: 0 0.6154rem;
+  border-radius: 0.4615rem;
   background: none;
   box-shadow: none;
   color: var(--sh-text);
@@ -309,9 +319,9 @@ html.sh-resizing .sh-inspector {
   flex: none;
   display: inline-grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
+  width: 1.5385rem;
+  height: 1.5385rem;
+  border-radius: 0.3846rem;
   color: #fff;
   background: linear-gradient(to bottom, color-mix(in srgb, var(--tile) 82%, #fff), var(--tile));
   box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
@@ -334,31 +344,31 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-window .sh-tile .icon {
-  width: 14px;
-  height: 14px;
+  width: 1.0769rem;
+  height: 1.0769rem;
 }
 
 .sh-tile.xs {
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
+  width: 1.2308rem;
+  height: 1.2308rem;
+  border-radius: 0.3077rem;
 }
 
 .sh-window .sh-tile.xs .icon {
-  width: 11px;
-  height: 11px;
+  width: 0.8462rem;
+  height: 0.8462rem;
 }
 
 .sh-tile.lg {
-  width: 46px;
-  height: 46px;
-  border-radius: 11px;
-  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.12);
+  width: 3.5385rem;
+  height: 3.5385rem;
+  border-radius: 0.8462rem;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 1px 0.2308rem rgba(0, 0, 0, 0.12);
 }
 
 .sh-window .sh-tile.lg .icon {
-  width: 26px;
-  height: 26px;
+  width: 2rem;
+  height: 2rem;
 }
 
 /* 選取的列塗成主色時，藍色的色塊跟底色幾乎一樣，加一圈白邊 */
@@ -369,8 +379,8 @@ html.sh-resizing .sh-inspector {
 /* 檔案的狀態：處理過是勾、加密是鎖，在列尾 */
 .sh-window .sh-state {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 1.0769rem;
+  height: 1.0769rem;
 }
 
 .sh-state.done {
@@ -394,10 +404,10 @@ html.sh-resizing .sh-inspector {
 
 .sh-thumb {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 1.3846rem;
+  height: 1.3846rem;
   object-fit: cover;
-  border-radius: 3px;
+  border-radius: 0.2308rem;
 }
 
 .sh-row-label {
@@ -411,12 +421,12 @@ html.sh-resizing .sh-inspector {
 /* 找到幾項會透露身分的資訊：警示橘的小膠囊，跟 Finder 的未讀數字同一種形狀 */
 .sh-count {
   flex: none;
-  min-width: 18px;
-  padding: 0 5px;
+  min-width: 1.3846rem;
+  padding: 0 0.3846rem;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--sh-fs-xs);
   font-weight: 650;
-  line-height: 16px;
+  line-height: 1.2308rem;
   text-align: center;
   font-variant-numeric: tabular-nums;
   color: var(--sh-count);
@@ -425,15 +435,15 @@ html.sh-resizing .sh-inspector {
 
 .sh-window .sh-row-remove {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  top: 0.1538rem;
+  right: 0.1538rem;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 1.8462rem;
+  height: 1.8462rem;
   min-height: 0;
   padding: 0;
-  border-radius: 4px;
+  border-radius: 0.3077rem;
   background: var(--sh-sidebar-bg);
   box-shadow: none;
   color: var(--sh-muted);
@@ -441,8 +451,8 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-window .sh-row-remove .icon {
-  width: 12px;
-  height: 12px;
+  width: 0.9231rem;
+  height: 0.9231rem;
 }
 
 .sh-row:hover .sh-row-remove,
@@ -453,11 +463,11 @@ html.sh-resizing .sh-inspector {
 /* 第一次按下變成紅底的「再按一次移除」，蓋在檔名的右半邊，移開滑鼠也留著（src/ui/TrayRemove.tsx） */
 .sh-window .sh-row-remove.armed {
   width: auto;
-  height: calc(100% - 4px);
+  height: calc(100% - 0.3077rem);
   padding: 0 var(--sp-2);
   background: var(--danger-text);
   color: var(--bg);
-  font-size: var(--fs-xs);
+  font-size: var(--sh-fs-xs);
   font-weight: 700;
   white-space: nowrap;
   opacity: 1;
@@ -470,14 +480,14 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-window .sh-tag .icon {
-  width: 13px;
-  height: 13px;
+  width: 1rem;
+  height: 1rem;
 }
 
 .sh-empty {
   margin: 0;
-  padding: 2px 8px;
-  font-size: 12px;
+  padding: 0.1538rem 0.6154rem;
+  font-size: var(--sh-fs-sm);
   color: var(--sh-muted);
 }
 
@@ -495,7 +505,7 @@ html.sh-resizing .sh-inspector {
 .sh-splitter::after {
   content: "";
   position: absolute;
-  inset: 0 -4px;
+  inset: 0 -0.3077rem;
 }
 
 .sh-splitter:focus-visible {
@@ -518,9 +528,9 @@ html.sh-resizing .sh-inspector {
 .sh-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 52px;
-  padding: 0 12px;
+  gap: 0.7692rem;
+  height: 4rem;
+  padding: 0 0.9231rem;
   background: var(--sh-bg);
 }
 
@@ -528,18 +538,18 @@ html.sh-resizing .sh-inspector {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0.1538rem;
 }
 
 .sh-toolbar-group.end {
-  gap: 4px;
+  gap: 0.3077rem;
 }
 
 .sh-window .sh-icon-button {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 28px;
+  width: 2.3077rem;
+  height: 2.1538rem;
   min-height: 0;
   padding: 0;
   background: none;
@@ -548,18 +558,18 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-window .sh-icon-button .icon {
-  width: 18px;
-  height: 18px;
+  width: 1.3846rem;
+  height: 1.3846rem;
 }
 
 .sh-window .sh-icon-button.small {
-  width: 24px;
-  height: 24px;
+  width: 1.8462rem;
+  height: 1.8462rem;
 }
 
 .sh-window .sh-icon-button.small .icon {
-  width: 15px;
-  height: 15px;
+  width: 1.1538rem;
+  height: 1.1538rem;
 }
 
 .sh-window .sh-icon-button:hover,
@@ -581,7 +591,7 @@ html.sh-resizing .sh-inspector {
 .sh-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.6154rem;
 }
 
 /* 標題與副標上下排，照 macOS 工具列的視窗標題 */
@@ -593,7 +603,7 @@ html.sh-resizing .sh-inspector {
 
 .sh-title-text {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--sh-fs-lg);
   font-weight: 650;
   line-height: 1.25;
   overflow: hidden;
@@ -603,7 +613,7 @@ html.sh-resizing .sh-inspector {
 
 .sh-subtitle {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--sh-fs-xs);
   line-height: 1.3;
   color: var(--sh-muted);
 }
@@ -613,7 +623,7 @@ html.sh-resizing .sh-inspector {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 12px;
+  gap: 0.9231rem;
 }
 
 .sh-head .file-head > div {
@@ -626,7 +636,7 @@ html.sh-resizing .sh-inspector {
 .sh-head .file-head h1 {
   margin: 0;
   line-height: 1.25;
-  font-size: 14px;
+  font-size: var(--sh-fs-lg);
   font-weight: 650;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -635,7 +645,7 @@ html.sh-resizing .sh-inspector {
 
 .sh-head .file-head .hint {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--sh-fs-xs);
   white-space: nowrap;
   color: var(--sh-muted);
 }
@@ -646,7 +656,7 @@ html.sh-resizing .sh-inspector {
 
 .sh-head .output .buttons {
   display: flex;
-  gap: 6px;
+  gap: 0.4615rem;
   margin: 0;
 }
 
@@ -668,10 +678,10 @@ html.sh-resizing .sh-inspector {
 .sh-window .sh-menu-button {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 28px;
+  gap: 0.3077rem;
+  height: 2.1538rem;
   min-height: 0;
-  padding: 0 6px 0 8px;
+  padding: 0 0.4615rem 0 0.6154rem;
   background: none;
   box-shadow: none;
   color: var(--sh-text);
@@ -682,20 +692,20 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-window .sh-menu-caret {
-  width: 14px;
-  height: 14px;
+  width: 1.0769rem;
+  height: 1.0769rem;
 }
 
 .sh-menu-list {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 0.3077rem);
   right: 0;
   z-index: 50;
   min-width: 15rem;
   margin: 0;
-  padding: 5px;
+  padding: 0.3846rem;
   list-style: none;
-  border-radius: 9px;
+  border-radius: 0.6923rem;
   background: var(--sh-menu-bg);
   box-shadow: var(--sh-shadow);
   backdrop-filter: blur(20px);
@@ -706,18 +716,18 @@ html.sh-resizing .sh-inspector {
 @keyframes sh-pop {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.97);
+    transform: translateY(-0.3077rem) scale(0.97);
   }
 }
 
 .sh-window .sh-menu-list [role="menuitem"] {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.6154rem;
   width: 100%;
-  min-height: 24px;
-  padding: 2px 8px;
-  border-radius: 5px;
+  min-height: 1.8462rem;
+  padding: 0.1538rem 0.6154rem;
+  border-radius: 0.3846rem;
   background: none;
   box-shadow: none;
   color: var(--sh-text);
@@ -750,7 +760,7 @@ html.sh-resizing .sh-inspector {
 
 .sh-menu-noicon {
   flex: none;
-  width: 16px;
+  width: 1.2308rem;
 }
 
 .sh-menu-list kbd,
@@ -769,7 +779,7 @@ html.sh-resizing .sh-inspector {
 
 .sh-menu-sep {
   height: 1px;
-  margin: 5px 8px;
+  margin: 0.3846rem 0.6154rem;
   background: var(--sh-line);
 }
 
@@ -778,8 +788,8 @@ html.sh-resizing .sh-inspector {
 .sh-tabs {
   display: flex;
   align-items: stretch;
-  height: 28px;
-  padding-left: 12px;
+  height: 2.1538rem;
+  padding-left: 0.9231rem;
   overflow: hidden;
   border-top: 1px solid var(--sh-line);
   border-bottom: 1px solid var(--sh-line);
@@ -841,15 +851,15 @@ html.sh-resizing .sh-inspector {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 0.4615rem;
   width: 100%;
   height: 100%;
   min-height: 0;
-  padding: 0 28px;
+  padding: 0 2.1538rem;
   border-radius: 0;
   background: none;
   box-shadow: none;
-  font-size: 12px;
+  font-size: var(--sh-fs-sm);
   color: var(--sh-muted);
 }
 
@@ -864,8 +874,8 @@ html.sh-resizing .sh-inspector {
 
 .sh-window .sh-tab-main .icon {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 1.0769rem;
+  height: 1.0769rem;
 }
 
 .sh-tab-main span {
@@ -876,15 +886,15 @@ html.sh-resizing .sh-inspector {
 
 .sh-window .sh-tab-close {
   position: absolute;
-  top: 2px;
-  left: 4px;
+  top: 0.1538rem;
+  left: 0.3077rem;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 1.8462rem;
+  height: 1.8462rem;
   min-height: 0;
   padding: 0;
-  border-radius: 4px;
+  border-radius: 0.3077rem;
   background: none;
   box-shadow: none;
   color: var(--sh-muted);
@@ -892,8 +902,8 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-window .sh-tab-close .icon {
-  width: 11px;
-  height: 11px;
+  width: 0.8462rem;
+  height: 0.8462rem;
 }
 
 .sh-window .sh-tab-close:hover {
@@ -907,18 +917,18 @@ html.sh-resizing .sh-inspector {
 
 .sh-tabs > .sh-icon-button {
   align-self: center;
-  margin: 0 4px;
+  margin: 0 0.3077rem;
 }
 
 /* 換版本、語系建議這類提示，放在分頁下面、內容上面 */
 .sh-banner .frame {
   max-width: none;
-  padding: 6px 12px 0;
+  padding: 0.4615rem 0.9231rem 0;
 }
 
 .sh-banner .update-bar {
   margin: 0;
-  padding: 6px 10px;
+  padding: 0.4615rem 0.7692rem;
 }
 
 .sh-banner:empty {
@@ -943,7 +953,7 @@ html.sh-resizing .sh-inspector {
 
 .sh-content-inner {
   max-width: 60rem;
-  padding: 20px 32px 48px;
+  padding: 1.5385rem 2.4615rem 3.6923rem;
 }
 
 /* 開始畫面 */
@@ -951,7 +961,7 @@ html.sh-resizing .sh-inspector {
 .sh-start {
   max-width: 64rem;
   margin: 0 auto;
-  padding: 28px 32px 48px;
+  padding: 2.1538rem 2.4615rem 3.6923rem;
 }
 
 /* 開始畫面最上面：Finder 空白視窗的做法，左邊一個大圖示、中間兩行說明、右邊開啟的按鈕，
@@ -959,17 +969,17 @@ html.sh-resizing .sh-inspector {
 .sh-drop {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 4px 0 18px;
+  gap: 1.0769rem;
+  padding: 0.3077rem 0 1.3846rem;
   border-bottom: 1px solid var(--sh-line);
 }
 
 .sh-window .sh-drop > .icon {
   flex: none;
-  width: 44px;
-  height: 44px;
-  padding: 9px;
-  border-radius: 11px;
+  width: 3.3846rem;
+  height: 3.3846rem;
+  padding: 0.6923rem;
+  border-radius: 0.8462rem;
   background: color-mix(in srgb, var(--sh-accent) 12%, transparent);
   color: var(--sh-accent-ink);
 }
@@ -981,13 +991,13 @@ html.sh-resizing .sh-inspector {
 
 .sh-drop-title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--sh-fs-xl);
   font-weight: 600;
 }
 
 .sh-drop-note {
-  margin: 2px 0 0;
-  font-size: 12px;
+  margin: 0.1538rem 0 0;
+  font-size: var(--sh-fs-sm);
   color: var(--sh-muted);
 }
 
@@ -996,21 +1006,21 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-grid-group h2 {
-  margin: 28px 0 0;
-  font-size: 13px;
+  margin: 2.1538rem 0 0;
+  font-size: var(--sh-fs);
   font-weight: 650;
 }
 
 .sh-grid-desc {
-  margin: 2px 0 10px;
-  font-size: 12px;
+  margin: 0.1538rem 0 0.7692rem;
+  font-size: var(--sh-fs-sm);
   color: var(--sh-muted);
 }
 
 .sh-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-  gap: 4px;
+  gap: 0.3077rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1020,10 +1030,10 @@ html.sh-resizing .sh-inspector {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 0.3077rem;
   height: 100%;
-  padding: 12px 8px 10px;
-  border-radius: 8px;
+  padding: 0.9231rem 0.6154rem 0.7692rem;
+  border-radius: 0.6154rem;
   color: var(--sh-text);
   text-align: center;
   text-decoration: none;
@@ -1034,25 +1044,25 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-grid .ic {
-  width: 44px;
-  height: 44px;
+  width: 3.3846rem;
+  height: 3.3846rem;
 }
 
 .sh-grid .ic .icon {
-  width: 22px;
-  height: 22px;
+  width: 1.6923rem;
+  height: 1.6923rem;
 }
 
 .sh-grid-name {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font-size: 12.5px;
+  gap: 0.2308rem;
+  font-size: var(--sh-fs-sm);
   font-weight: 550;
 }
 
 .sh-grid-when {
-  font-size: 11px;
+  font-size: var(--sh-fs-xs);
   line-height: 1.35;
   color: var(--sh-muted);
 }
@@ -1060,23 +1070,23 @@ html.sh-resizing .sh-inspector {
 .sh-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 20px;
-  margin: 24px 0 0;
-  padding-top: 12px;
+  gap: 0.3077rem 1.5385rem;
+  margin: 1.8462rem 0 0;
+  padding-top: 0.9231rem;
   border-top: 1px solid var(--sh-line);
-  font-size: 11px;
+  font-size: var(--sh-fs-xs);
   color: var(--sh-muted);
 }
 
 .sh-legend div {
   display: flex;
-  gap: 6px;
+  gap: 0.4615rem;
 }
 
 .sh-legend dt {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 0.2308rem;
   font-weight: 600;
 }
 
@@ -1085,7 +1095,7 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-about {
-  margin-top: 20px;
+  margin-top: 1.5385rem;
 }
 
 /* 檔案畫面：中間是燈箱，預覽置中，處理紀錄在下面 */
@@ -1125,14 +1135,14 @@ html.sh-resizing .sh-inspector {
   flex: 1;
   min-height: 0;
   align-items: center;
-  padding: 28px;
+  padding: 2.1538rem;
 }
 
 .sh-content.is-file .file-main .preview img,
 .sh-content.is-file .file-main .preview video {
   max-width: 100%;
   max-height: 100%;
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 18px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 0.3077rem 1.3846rem rgba(0, 0, 0, 0.14);
 }
 
 /* 照片與影音以外的檔案（FilePreview.tsx）：PDF 的頁面、文件的文字、信件、壓縮檔的清單或檔案卡，
@@ -1144,13 +1154,13 @@ html.sh-resizing .sh-inspector {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
-  padding: 20px 28px 28px;
+  gap: 1.2308rem;
+  padding: 1.5385rem 2.1538rem 2.1538rem;
 }
 
 .sh-content.is-file .doc-preview:focus-visible {
-  outline: 2px solid var(--sh-accent);
-  outline-offset: -2px;
+  outline: 0.1538rem solid var(--sh-accent);
+  outline-offset: -0.1538rem;
 }
 
 .doc-preview .doc-note,
@@ -1162,9 +1172,9 @@ html.sh-resizing .sh-inspector {
 .doc-preview .doc-page {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.3077rem;
   width: 100%;
-  max-width: 720px;
+  max-width: 55.3846rem;
   margin: 0;
 }
 
@@ -1172,11 +1182,11 @@ html.sh-resizing .sh-inspector {
   width: 100%;
   height: auto;
   background: #fff;
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 18px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 0.3077rem 1.3846rem rgba(0, 0, 0, 0.14);
 }
 
 .doc-preview .doc-page figcaption {
-  font-size: 11px;
+  font-size: var(--sh-fs-xs);
   color: var(--sh-faint);
   text-align: center;
 }
@@ -1186,16 +1196,16 @@ html.sh-resizing .sh-inspector {
 .doc-preview .doc-entries {
   box-sizing: border-box;
   width: 100%;
-  max-width: 720px;
+  max-width: 55.3846rem;
   margin: 0;
-  padding: 28px 36px;
+  padding: 2.1538rem 2.7692rem;
   background: var(--sh-bg);
   color: var(--sh-text);
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 18px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 0.3077rem 1.3846rem rgba(0, 0, 0, 0.14);
 }
 
 .doc-preview .doc-text {
-  font-size: 13px;
+  font-size: var(--sh-fs);
   line-height: 1.75;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1203,7 +1213,7 @@ html.sh-resizing .sh-inspector {
 
 .doc-preview .doc-text.source {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--sh-fs-sm);
   line-height: 1.6;
 }
 
@@ -1216,16 +1226,16 @@ html.sh-resizing .sh-inspector {
 
 .doc-preview .doc-mail-head {
   display: grid;
-  gap: 4px;
-  margin: 0 0 16px;
-  padding-bottom: 12px;
+  gap: 0.3077rem;
+  margin: 0 0 1.2308rem;
+  padding-bottom: 0.9231rem;
   border-bottom: 1px solid var(--sh-line);
-  font-size: 12.5px;
+  font-size: var(--sh-fs-sm);
 }
 
 .doc-preview .doc-mail-head div {
   display: flex;
-  gap: 10px;
+  gap: 0.7692rem;
 }
 
 .doc-preview .doc-mail-head dt {
@@ -1240,17 +1250,17 @@ html.sh-resizing .sh-inspector {
 }
 
 .doc-preview .doc-entries {
-  padding: 8px 20px;
+  padding: 0.6154rem 1.5385rem;
   list-style: none;
 }
 
 .doc-preview .doc-entries li {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
-  padding: 5px 0;
+  gap: 0.9231rem;
+  padding: 0.3846rem 0;
   border-bottom: 1px solid var(--sh-line);
-  font-size: 12.5px;
+  font-size: var(--sh-fs-sm);
 }
 
 .doc-preview .doc-entries li:last-child {
@@ -1274,13 +1284,13 @@ html.sh-resizing .sh-inspector {
   overflow: auto;
   max-height: 70vh;
   background: var(--sh-bg);
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 18px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 0.3077rem 1.3846rem rgba(0, 0, 0, 0.14);
 }
 
 .doc-preview .doc-sheet table {
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 12px;
+  font-size: var(--sh-fs-sm);
   color: var(--sh-text);
 }
 
@@ -1288,7 +1298,7 @@ html.sh-resizing .sh-inspector {
 .doc-preview .doc-sheet td {
   min-width: 3em;
   max-width: 16em;
-  padding: 3px 6px;
+  padding: 0.2308rem 0.4615rem;
   border-right: 1px solid var(--sh-line);
   border-bottom: 1px solid var(--sh-line);
   text-align: left;
@@ -1331,15 +1341,15 @@ html.sh-resizing .sh-inspector {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 0.4615rem;
   margin: auto;
   max-width: 28rem;
   text-align: center;
 }
 
 .doc-preview .doc-card .icon {
-  width: 72px;
-  height: 72px;
+  width: 5.5385rem;
+  height: 5.5385rem;
   color: var(--sh-faint);
 }
 
@@ -1355,7 +1365,7 @@ html.sh-resizing .sh-inspector {
   flex: none;
   max-height: 40%;
   overflow: auto;
-  padding: 8px 16px 10px;
+  padding: 0.6154rem 1.2308rem 0.7692rem;
   border-top: 1px solid var(--sh-line);
   background: var(--sh-bg);
 }
@@ -1366,8 +1376,8 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-content.is-file .steps h2 {
-  margin: 0 0 6px;
-  font-size: 11px;
+  margin: 0 0 0.4615rem;
+  font-size: var(--sh-fs-xs);
   color: var(--sh-faint);
 }
 
@@ -1380,7 +1390,7 @@ html.sh-resizing .sh-inspector {
 
 .sh-content.is-file .editor:not(:has(> .in-shell)) {
   overflow: auto;
-  padding: 16px 24px;
+  padding: 1.2308rem 1.8462rem;
 }
 
 /* 遮蔽：畫布佔滿中間，換頁在上面 */
@@ -1396,7 +1406,7 @@ html.sh-resizing .sh-inspector {
   flex: none;
   justify-content: center;
   margin: 0;
-  padding: 6px;
+  padding: 0.4615rem;
   border-bottom: 1px solid var(--sh-line);
   background: var(--sh-bg);
 }
@@ -1409,7 +1419,7 @@ html.sh-resizing .sh-inspector {
   justify-content: center;
   width: auto;
   margin: 0;
-  padding: 24px;
+  padding: 1.8462rem;
 }
 
 .redact.in-shell .redact-canvas {
@@ -1417,7 +1427,7 @@ html.sh-resizing .sh-inspector {
   max-height: 100%;
   border: 0;
   border-radius: 0;
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 18px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 0.3077rem 1.3846rem rgba(0, 0, 0, 0.14);
 }
 
 /* 其他編輯畫面（src/ui/shell-slots.tsx 的 ShellSplit）：中間是要操作的頁面、影格或畫布，
@@ -1434,16 +1444,16 @@ html.sh-resizing .sh-inspector {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 20px 24px;
+  padding: 1.5385rem 1.8462rem;
 }
 
 .sh-stage > .buttons {
   justify-content: center;
-  margin: 0 0 10px;
+  margin: 0 0 0.7692rem;
 }
 
 .sh-stage > .hint[role="status"] {
-  margin: 0 0 10px;
+  margin: 0 0 0.7692rem;
   text-align: center;
 }
 
@@ -1462,20 +1472,20 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-stage .print-dots-canvas canvas {
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 18px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 0.3077rem 1.3846rem rgba(0, 0, 0, 0.14);
   background: #fff;
 }
 
 .sh-stage .print-dots-canvas:not(.zoomed) canvas {
-  max-height: calc(100vh - 220px);
+  max-height: calc(100vh - 16.9231rem);
   width: auto;
 }
 
 .sh-side {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 8px;
+  gap: 0.6154rem;
+  padding-top: 0.6154rem;
 }
 
 .sh-side > p,
@@ -1486,7 +1496,7 @@ html.sh-resizing .sh-inspector {
 
 .sh-side .pdf-pages-toolbar {
   display: flex;
-  gap: 6px;
+  gap: 0.4615rem;
 }
 
 /* 動作列在最後時固定在檢閱器底部（ShellSplit 的編輯畫面）。後面還有錯誤訊息時照一般的排法，
@@ -1499,9 +1509,9 @@ html.sh-resizing .sh-inspector {
   display: flex;
   flex-direction: row-reverse;
   justify-content: flex-start;
-  gap: 8px;
-  margin: 8px -14px -16px;
-  padding: 10px 14px 12px;
+  gap: 0.6154rem;
+  margin: 0.6154rem -1.0769rem -1.2308rem;
+  padding: 0.7692rem 1.0769rem 0.9231rem;
   border-top: 1px solid var(--sh-line);
   background: var(--sh-inspector-bg);
 }
@@ -1519,7 +1529,7 @@ html.sh-resizing .sh-inspector {
   display: flex;
   flex-direction: row-reverse;
   justify-content: flex-start;
-  gap: 8px;
+  gap: 0.6154rem;
 }
 
 /* 放進檢閱器的編輯畫面：選項卡片排成一欄 */
@@ -1536,9 +1546,9 @@ html.sh-resizing .sh-inspector {
 .sh-inspector .editor .buttons.action-bar {
   flex-direction: row-reverse;
   justify-content: flex-start;
-  gap: 8px;
-  margin-top: 10px;
-  padding-top: 10px;
+  gap: 0.6154rem;
+  margin-top: 0.7692rem;
+  padding-top: 0.7692rem;
   border-top: 1px solid var(--sh-line);
 }
 
@@ -1573,8 +1583,8 @@ html.sh-resizing .sh-inspector {
   flex: none;
   display: flex;
   align-items: center;
-  min-height: 40px;
-  padding: 6px 14px;
+  min-height: 3.0769rem;
+  padding: 0.4615rem 1.0769rem;
   border-bottom: 1px solid var(--sh-line);
   font-weight: 650;
 }
@@ -1585,18 +1595,18 @@ html.sh-resizing .sh-inspector {
 
 .sh-inspector-title .tool-title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--sh-fs);
   font-weight: 650;
 }
 
 .sh-inspector-title .ic {
-  width: 24px;
-  height: 24px;
+  width: 1.8462rem;
+  height: 1.8462rem;
 }
 
 .sh-inspector-title .ic .icon {
-  width: 14px;
-  height: 14px;
+  width: 1.0769rem;
+  height: 1.0769rem;
 }
 
 .sh-inspector-mount {
@@ -1606,93 +1616,93 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-inspector-body {
-  padding: 4px 14px 16px;
+  padding: 0.3077rem 1.0769rem 1.2308rem;
 }
 
 .sh-inspector .panel h2,
 .sh-inspector .qr-found h2 {
-  margin: 16px 0 6px;
-  font-size: 11px;
+  margin: 1.2308rem 0 0.4615rem;
+  font-size: var(--sh-fs-xs);
   font-weight: 650;
   color: var(--sh-faint);
 }
 
 .sh-inspector .panel h2:first-child {
-  margin-top: 10px;
+  margin-top: 0.7692rem;
 }
 
 .sh-inspector .panel h3,
 .sh-inspector .shelf-group h3 {
-  margin: 10px 0 4px;
-  font-size: 11px;
+  margin: 0.7692rem 0 0.3077rem;
+  font-size: var(--sh-fs-xs);
   color: var(--sh-muted);
 }
 
 .sh-inspector .findings {
-  gap: 6px;
+  gap: 0.4615rem;
 }
 
 .sh-inspector .findings li {
-  padding: 1px 0 1px 9px;
-  border-left-width: 2px;
+  padding: 1px 0 1px 0.6923rem;
+  border-left-width: 0.1538rem;
 }
 
 .sh-inspector .findings li > span {
-  font-size: 12px;
+  font-size: var(--sh-fs-sm);
 }
 
 .sh-inspector .findings code {
-  font-size: 11.5px;
+  font-size: var(--sh-fs-xs);
 }
 
 .sh-inspector .shelf li {
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 7px;
+  gap: 0.6154rem;
+  padding: 0.4615rem 0.6154rem;
+  border-radius: 0.5385rem;
   border-color: var(--sh-line);
   background: var(--sh-bg);
 }
 
 .sh-inspector .shelf li.compact {
-  padding: 5px 2px;
+  padding: 0.3846rem 0.1538rem;
   border-radius: 0;
   border-color: var(--sh-line);
   background: none;
 }
 
 .sh-inspector .shelf li.compact > svg {
-  width: 16px;
-  height: 16px;
+  width: 1.2308rem;
+  height: 1.2308rem;
 }
 
 .sh-inspector .shelf .ic {
-  width: 28px;
-  height: 28px;
+  width: 2.1538rem;
+  height: 2.1538rem;
 }
 
 .sh-inspector .shelf .ic .icon {
-  width: 15px;
-  height: 15px;
+  width: 1.1538rem;
+  height: 1.1538rem;
 }
 
 .sh-inspector .shelf-name strong {
-  font-size: 13px;
+  font-size: var(--sh-fs);
   font-weight: 600;
 }
 
 .sh-inspector .shelf-name small {
-  font-size: 11.5px;
+  font-size: var(--sh-fs-xs);
   line-height: 1.4;
 }
 
 .sh-inspector .shelf li.compact .shelf-name small {
-  font-size: 11.5px;
+  font-size: var(--sh-fs-xs);
 }
 
 .sh-inspector .shelf li.compact button,
 .sh-inspector .shelf button {
-  min-height: 24px;
-  padding: 1px 10px;
+  min-height: 1.8462rem;
+  padding: 1px 0.7692rem;
 }
 
 /* 檢閱器的工具：照 macOS「打開檔案的應用程式」的清單，一整列就是按鈕，動作寫在列尾。
@@ -1714,13 +1724,13 @@ html.sh-resizing .sh-inspector {
 .sh-inspector .shelf .sh-shelf-row {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 0.6923rem;
   width: 100%;
-  min-height: 40px;
+  min-height: 3.0769rem;
   margin: 0;
-  padding: 5px 6px;
+  padding: 0.3846rem 0.4615rem;
   border: 0;
-  border-radius: 7px;
+  border-radius: 0.5385rem;
   background: none;
   box-shadow: none;
   color: var(--sh-text);
@@ -1757,13 +1767,13 @@ html.sh-resizing .sh-inspector {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 6px;
-  font-size: 13px;
+  gap: 0.1538rem 0.4615rem;
+  font-size: var(--sh-fs);
   font-weight: 600;
 }
 
 .sh-shelf-text small {
-  font-size: 11.5px;
+  font-size: var(--sh-fs-xs);
   line-height: 1.35;
   color: var(--sh-muted);
 }
@@ -1773,17 +1783,17 @@ html.sh-resizing .sh-inspector {
   display: inline-flex;
   align-items: center;
   gap: 1px;
-  font-size: 12px;
+  font-size: var(--sh-fs-sm);
   color: var(--sh-muted);
 }
 
 .sh-window .sh-shelf-act .icon {
-  width: 14px;
-  height: 14px;
+  width: 1.0769rem;
+  height: 1.0769rem;
 }
 
 .sh-shelf-row.is-primary .sh-shelf-act {
-  padding: 2px 6px 2px 10px;
+  padding: 0.1538rem 0.4615rem 0.1538rem 0.7692rem;
   border-radius: 999px;
   background: var(--sh-accent);
   color: #fff;
@@ -1791,28 +1801,28 @@ html.sh-resizing .sh-inspector {
 
 .sh-shelf-row.is-primary .sh-shelf-act:only-child,
 .sh-shelf-row.is-primary .sh-shelf-act:not(:has(.icon)) {
-  padding-inline: 10px;
+  padding-inline: 0.7692rem;
 }
 
 .sh-shelf-act.muted {
-  font-size: 11.5px;
+  font-size: var(--sh-fs-xs);
   color: var(--sh-faint);
 }
 
 .sh-inspector .badge {
-  font-size: 10px;
+  font-size: var(--sh-fs-2xs);
 }
 
 .sh-inspector .hint {
-  font-size: 12px;
+  font-size: var(--sh-fs-sm);
 }
 
 /* 遮蔽的選項：自動尋找排成一欄，套用與取消固定在檢閱器底部 */
 .redact-side {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
+  gap: 0.4615rem;
+  padding-top: 0.6154rem;
 }
 
 .redact-side p {
@@ -1822,19 +1832,19 @@ html.sh-resizing .sh-inspector {
 .redact-side .redact-auto {
   flex-direction: column;
   align-items: stretch;
-  gap: 5px;
-  margin: 4px 0 0;
+  gap: 0.3846rem;
+  margin: 0.3077rem 0 0;
 }
 
 .sh-window .redact-side .redact-auto button {
   justify-content: flex-start;
-  gap: 6px;
-  min-height: 26px;
+  gap: 0.4615rem;
+  min-height: 2rem;
 }
 
 .redact-side .redact-toolbar-divider {
   height: 1px;
-  margin: 3px 0;
+  margin: 0.2308rem 0;
   background: var(--sh-line);
 }
 
@@ -1851,9 +1861,9 @@ html.sh-resizing .sh-inspector {
   bottom: 0;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
-  margin: 8px -14px -16px;
-  padding: 10px 14px 12px;
+  gap: 0.6154rem;
+  margin: 0.6154rem -1.0769rem -1.2308rem;
+  padding: 0.7692rem 1.0769rem 0.9231rem;
   border-top: 1px solid var(--sh-line);
   background: var(--sh-inspector-bg);
 }
@@ -1862,7 +1872,7 @@ html.sh-resizing .sh-inspector {
   display: flex;
   flex-direction: row-reverse;
   justify-content: flex-start;
-  gap: 8px;
+  gap: 0.6154rem;
 }
 
 /* 狀態列，照 Finder 的路徑列與狀態列 */
@@ -1870,13 +1880,13 @@ html.sh-resizing .sh-inspector {
 .sh-status {
   display: flex;
   align-items: center;
-  gap: 14px;
-  height: 24px;
-  padding: 0 12px;
+  gap: 1.0769rem;
+  height: 1.8462rem;
+  padding: 0 0.9231rem;
   overflow: hidden;
   border-top: 1px solid var(--sh-line);
   background: var(--sh-bg);
-  font-size: 11px;
+  font-size: var(--sh-fs-xs);
   color: var(--sh-muted);
   white-space: nowrap;
 }
@@ -1884,12 +1894,12 @@ html.sh-resizing .sh-inspector {
 .sh-status a {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
+  min-height: 1.8462rem;
   color: inherit;
 }
 
 .sh-status code {
-  font-size: 10.5px;
+  font-size: var(--sh-fs-xs);
 }
 
 .sh-status-error {
@@ -1903,20 +1913,20 @@ html.sh-resizing .sh-inspector {
 .sh-langs {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 0.1538rem;
 }
 
 .sh-window .sh-langs .icon {
-  width: 13px;
-  height: 13px;
+  width: 1rem;
+  height: 1rem;
 }
 
 .sh-window .sh-langs button {
-  min-height: 24px;
-  padding: 0 4px;
+  min-height: 1.8462rem;
+  padding: 0 0.3077rem;
   background: none;
   box-shadow: none;
-  font-size: 11px;
+  font-size: var(--sh-fs-xs);
   color: var(--sh-muted);
 }
 
@@ -1936,7 +1946,7 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-split.sh-doc .sh-stage > .callout {
-  margin-bottom: 14px;
+  margin-bottom: 1.0769rem;
 }
 
 /* 動作列在中間時（逐字稿的選項很長）也固定在底部，捲動選項時開始的按鈕一直看得到 */
@@ -1946,9 +1956,9 @@ html.sh-resizing .sh-inspector {
   z-index: 1;
   flex-direction: row-reverse;
   justify-content: flex-start;
-  gap: 8px;
-  margin: 4px 0 0;
-  padding: 10px 0;
+  gap: 0.6154rem;
+  margin: 0.3077rem 0 0;
+  padding: 0.7692rem 0;
   border-top: 1px solid var(--sh-line);
 }
 
@@ -1986,17 +1996,17 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-dock .sh-inspector-head {
-  min-height: 32px;
+  min-height: 2.4615rem;
 }
 
 .sh-banner .sh-notice {
-  margin: 6px 12px;
+  margin: 0.4615rem 0.9231rem;
 }
 
 /* 逐字稿：播放器在中間的上方 */
 .sh-content.is-file .sh-player {
   flex: none;
-  padding: 10px 24px;
+  padding: 0.7692rem 1.8462rem;
   border-bottom: 1px solid var(--sh-line);
   background: var(--sh-canvas);
 }
@@ -2021,8 +2031,8 @@ html.sh-resizing .sh-inspector {
 
 .sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label {
   position: relative;
-  min-height: 24px;
-  padding: 2px 12px;
+  min-height: 1.8462rem;
+  padding: 0.1538rem 0.9231rem;
   border: 0;
   border-radius: 0;
   background: var(--sh-tabs-bg);
@@ -2032,15 +2042,15 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label:first-of-type {
-  border-radius: 7px 0 0 7px;
+  border-radius: 0.5385rem 0 0 0.5385rem;
 }
 
 .sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label:last-of-type {
-  border-radius: 0 7px 7px 0;
+  border-radius: 0 0.5385rem 0.5385rem 0;
 }
 
 .sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label:has(input:checked) {
-  border-radius: 6px;
+  border-radius: 0.4615rem;
   background: var(--sh-button-bg);
   box-shadow: var(--sh-button-shadow);
   font-weight: 550;
@@ -2054,19 +2064,19 @@ html.sh-resizing .sh-inspector {
 
 .sh-window fieldset.segmented:not(.stacked, :has(> label:nth-of-type(5))) > label:has(input:focus-visible) {
   z-index: 1;
-  outline: 2px solid color-mix(in srgb, var(--sh-accent) 70%, transparent);
+  outline: 0.1538rem solid color-mix(in srgb, var(--sh-accent) 70%, transparent);
 }
 
 /* 選項多的（逐字稿的語言）維持一顆一顆，換成 macOS 的小按鈕外觀 */
 .sh-window fieldset.segmented:not(.stacked):has(> label:nth-of-type(5)) {
-  gap: 4px;
+  gap: 0.3077rem;
 }
 
 .sh-window fieldset.segmented:not(.stacked):has(> label:nth-of-type(5)) > label {
-  min-height: 24px;
-  padding: 1px 9px;
+  min-height: 1.8462rem;
+  padding: 1px 0.6923rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: 0.4615rem;
   background: var(--sh-button-bg);
   box-shadow: var(--sh-button-shadow);
 }
@@ -2084,7 +2094,7 @@ html.sh-resizing .sh-inspector {
 }
 
 .sh-window fieldset.segmented:not(.stacked):has(> label:nth-of-type(5)) > label:has(input:focus-visible) {
-  outline: 2px solid color-mix(in srgb, var(--sh-accent) 70%, transparent);
+  outline: 0.1538rem solid color-mix(in srgb, var(--sh-accent) 70%, transparent);
   outline-offset: 1px;
 }
 
@@ -2093,7 +2103,7 @@ html.sh-resizing .sh-inspector {
 .sh-window .transcribe > .check,
 .sh-window fieldset.segmented.stacked > label {
   margin: 0;
-  padding: 4px 0;
+  padding: 0.3077rem 0;
   border: 0;
   border-radius: 0;
   background: none;
@@ -2131,4 +2141,17 @@ html.sh-resizing .sh-inspector {
 /* 關掉最後第二個分頁時焦點移到內容區，內容區不在 Tab 順序裡，不畫外框 */
 .sh-window .sh-content:focus {
   outline: none;
+}
+
+/* 寬螢幕分段放大根字級，跟 styles.css 的 html 同一組門檻與倍數（87.5% 乘上 106.25%、112.5%） */
+@media (min-width: 112rem) {
+  html.shell-mode {
+    font-size: 92.97%;
+  }
+}
+
+@media (min-width: 140rem) {
+  html.shell-mode {
+    font-size: 98.44%;
+  }
 }

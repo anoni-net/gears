@@ -19,8 +19,19 @@ const decls = (prop: RegExp) =>
 
 test("字級只用 --fs-*", () => {
   const ok = /^(var\(--fs-(xs|sm|md|lg|xl)\)|inherit|max\(1rem, 16px\))$/; // max(1rem, 16px)：iOS 的輸入框小於 16px 會放大畫面
-  const bad = decls(/font-size/).filter((d) => !HEADER.test(d.selector) && !ok.test(d.value));
+  // html：寬螢幕分段放大的根字級，用百分比
+  const bad = decls(/font-size/).filter((d) => !HEADER.test(d.selector) && !ok.test(d.value) && !(d.selector === "html" && /^\d+(\.\d+)?%$/.test(d.value)));
   expect(bad).toEqual([]);
+});
+
+// 視窗式外殼的字級原本寫死 px（11px、13px 這類），根字級也寫死 13px，瀏覽器的預設字型與寬螢幕的放大都沒有作用
+test("視窗式外殼的字級與長度不寫死 px", () => {
+  const shell = readFileSync(new URL("../../src/ui/shell/shell.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const fonts = [...shell.matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1]!.trim()).filter((v) => !/^(var\(--sh-fs(-[a-z0-9]+)?\)|inherit|[0-9.]+%)$/.test(v));
+  expect(fonts).toEqual([]);
+  // 1px 以下的線、模糊（blur）與膠囊的 999px 以外，長度都用 rem
+  const lengths = [...shell.matchAll(/(?<![\w.])-?([0-9]+(?:\.[0-9]+)?)px/g)].map((m) => m[0]).filter((v) => !/^-?(0|0\.5|1|1\.5|999)px$/.test(v));
+  expect(lengths.filter((v) => !shell.includes(`blur(${v})`))).toEqual([]);
 });
 
 test("margin、padding、gap 的 rem 值只用 --sp-*", () => {
