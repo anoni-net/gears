@@ -56,6 +56,11 @@ const SIDEBAR_WIDTH = 236;
 const MOTION_MS = 200;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const INSPECTOR_WIDTH = 320;
+// 欄寬以設計稿的 px 記錄（根字級 13px 時的寬度），畫面上換成 rem，跟文字一起依根字級放大（shell.css 開頭的說明）。
+// 拖曳時把滑鼠移動的距離換回設計稿的 px
+const DESIGN_PX = 13;
+const toRem = (v: number) => `${v / DESIGN_PX}rem`;
+const designScale = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / DESIGN_PX || 1;
 
 function routeTitle(route: string): string {
   if (!route) return t("shell.start");
@@ -104,7 +109,7 @@ function useMount(node: HTMLElement) {
 // 可以拖曳的分隔線，鍵盤用左右方向鍵調整（WAI-ARIA 的 window splitter）。拖曳以外另有不必拖曳的做法
 // （WCAG 2.2 的 2.5.7）：點一下在預設寬度與最寬之間切換
 function Splitter({ value, min, max, initial, grow, label, onChange }: { value: number; min: number; max: number; initial: number; grow: 1 | -1; label: string; onChange(v: number): void }) {
-  const start = useRef<{ x: number; v: number; moved: boolean } | null>(null);
+  const start = useRef<{ x: number; v: number; moved: boolean; scale: number } | null>(null);
   const clamp = (v: number) => Math.round(Math.min(max, Math.max(min, v)));
   return (
     <div
@@ -118,14 +123,14 @@ function Splitter({ value, min, max, initial, grow, label, onChange }: { value: 
       tabIndex={0}
       onPointerDown={(e) => {
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        start.current = { x: e.clientX, v: value, moved: false };
+        start.current = { x: e.clientX, v: value, moved: false, scale: designScale() };
         document.documentElement.classList.add("sh-resizing");
       }}
       onPointerMove={(e) => {
         const s = start.current;
         if (!s) return;
         if (Math.abs(e.clientX - s.x) > 3) s.moved = true;
-        if (s.moved) onChange(clamp(s.v + (e.clientX - s.x) * grow));
+        if (s.moved) onChange(clamp(s.v + ((e.clientX - s.x) / s.scale) * grow));
       }}
       onPointerUp={() => {
         if (start.current && !start.current.moved) onChange(value >= max ? initial : max);
@@ -470,7 +475,7 @@ export function Shell(props: ShellProps) {
 
   return (
     <ShellSlots.Provider value={nodes}>
-      <div class={sidebarOpen ? "sh-window" : "sh-window no-sidebar"} style={{ "--sh-sidebar": `${sidebarWidth}px`, "--sh-inspector": `${inspectorWidth}px` }}>
+      <div class={sidebarOpen ? "sh-window" : "sh-window no-sidebar"} style={{ "--sh-sidebar": toRem(sidebarWidth), "--sh-inspector": toRem(inspectorWidth) }}>
         {/* 側邊欄一直留著，收起來時欄寬滑到 0（shell.css），收起來的時候 inert */}
         <>
             <aside class="sh-sidebar" aria-label={t("shell.sidebar")} inert={!sidebarOpen}>
