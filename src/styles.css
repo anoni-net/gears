@@ -114,6 +114,24 @@ html {
   overflow-y: scroll;
 }
 
+/* 寬螢幕分段放大根字級（2026-12-05 起）。系統縮放 100% 的大螢幕（例如 27 吋 2560×1440）上，
+   每個 CSS px 的實體尺寸比較小，16px 的內文看起來像 13px，內容的寬度也停在 72rem、兩邊只剩留白。
+   用百分比，讀者在瀏覽器設定的預設字型照樣有效，所有 rem 的字級、間距與最寬限制一起放大。
+   門檻避開常見的螢幕寬度：MacBook Pro 16 吋預設的 1728 不變，1920 寬的螢幕放大一級，2560 放大兩級，
+   視窗比螢幕窄一點也落在同一級。不用 vw 連續縮放：字級綁著視窗寬度時，讀者放大頁面，字幾乎不會變大（WCAG 1.4.4）。
+   在 2560 上放大頁面，可視寬度變窄、會掉一級，所以上限只到 112.5%。視窗式外殼的倍數寫在 shell.css */
+@media (min-width: 112rem) {
+  html {
+    font-size: 106.25%;
+  }
+}
+
+@media (min-width: 140rem) {
+  html {
+    font-size: 112.5%;
+  }
+}
+
 html.has-files,
 html.has-files body {
   overscroll-behavior-y: none;
