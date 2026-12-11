@@ -622,6 +622,8 @@ export const zhTW = {
   "remote.chat.endedSelf": "連線已經結束。",
   "remote.chat.endedPeer": "對方已經結束連線。",
   "remote.privacy.limits": "兩端要同時開著頁面。連結 30 分鐘內沒有人加入就失效，一次最長 6 小時，接收端合計上限 1 GB。",
+  "remote.send.note": "對方不會同時開著頁面時，可以改用社群的 Send，檔案寄放在伺服器上，對方之後再下載。",
+  "remote.send.link": "開啟 Send",
   "remote.via.direct": "檔案經過 Cloudflare 的中繼伺服器傳給對方。",
   "remote.via.relay": "檔案經過社群的中繼伺服器傳給對方。",
   "remote.call.title": "視訊通話",

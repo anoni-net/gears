@@ -62,7 +62,7 @@ export function missingFiles(site, base = "/gears/") {
   return [...missing].sort();
 }
 
-const CLEARNET = /https:\/\/(?:(?:aa|assets)\.)?anoni\.net\b/;
+const CLEARNET = /https:\/\/(?:(?:aa|assets|send)\.)?anoni\.net\b/;
 
 export function clearnetRefs(site) {
   const found = [];

@@ -613,6 +613,8 @@ export const zhCN: Record<MessageKey, string> = {
   "remote.chat.endedSelf": "连接已经结束。",
   "remote.chat.endedPeer": "对方已经结束连接。",
   "remote.privacy.limits": "两端要同时打开页面。链接 30 分钟内没有人加入就失效，一次最长 6 小时，接收端合计上限 1 GB。",
+  "remote.send.note": "对方不会同时打开页面时，可以改用社区的 Send，文件寄放在服务器上，对方之后再下载。",
+  "remote.send.link": "打开 Send",
   "remote.via.direct": "文件经过 Cloudflare 的中继服务器传给对方。",
   "remote.via.relay": "文件经过社区的中继服务器传给对方。",
   "remote.call.title": "视频通话",
