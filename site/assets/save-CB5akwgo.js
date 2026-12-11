@@ -1,0 +1,1 @@
+import{Rt as e}from"./index-WlNWxwAn.js";function t(t,n){e(`save`,{how:`download`});let r=URL.createObjectURL(t),i=document.createElement(`a`);i.href=r,i.download=n,document.body.append(i),i.click(),i.remove(),setTimeout(()=>URL.revokeObjectURL(r),1e4)}export{t};
