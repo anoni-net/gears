@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t } from "../i18n/index.ts";
 import { routeUrl } from "../router.ts";
-import { IS_ONION } from "../site.ts";
+import { IS_ONION, SEND_URL } from "../site.ts";
 import { tray } from "../state.ts";
 import { type FileMeta, MAX_TOTAL } from "../tools/nearby/protocol.ts";
 import { type Incoming, TooLargeError, receiveFiles, sendFiles } from "../tools/nearby/transfer.ts";
@@ -490,6 +490,16 @@ export function RemoteTool(_props: CreateToolProps) {
     </p>
   );
 
+  // 遠端傳送要兩端同時在線，對方不會同時開著頁面時改用社群的 Send。保存期限與次數由 Send 的畫面說明
+  const sendHint = SEND_URL ? (
+    <p class="hint" data-testid="remote-send">
+      {t("remote.send.note")}{" "}
+      <a href={SEND_URL} target="_blank" rel="noopener" data-testid="remote-send-link">
+        {t("remote.send.link")}
+      </a>
+    </p>
+  ) : null;
+
   const linkBox = (link: string, label: string, testid: string) => (
     <div class="remote-link">
       <label for={testid}>{label}</label>
@@ -585,6 +595,7 @@ export function RemoteTool(_props: CreateToolProps) {
       <>
         {out.picker}
         {privacy}
+        {sendHint}
       </>
     );
     actions = (

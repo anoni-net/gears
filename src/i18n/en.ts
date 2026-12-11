@@ -612,6 +612,8 @@ export const en: Record<MessageKey, string> = {
   "remote.chat.endedSelf": "The connection has ended.",
   "remote.chat.endedPeer": "The other person ended the connection.",
   "remote.privacy.limits": "Both sides need to keep the page open. The link expires if nobody joins within 30 minutes, a transfer can last up to 6 hours, and the receiver can take up to 1 GB in total.",
+  "remote.send.note": "If the other side won't have the page open at the same time, you can use the community's Send instead. The files are left on the server for them to download later.",
+  "remote.send.link": "Open Send",
   "remote.via.direct": "Files go to the other person through Cloudflare's relay server.",
   "remote.via.relay": "Files go to the other person through the community's relay server.",
   "remote.call.title": "Video call",
