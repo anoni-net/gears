@@ -1,0 +1,37 @@
+name: CodeQL
+
+# 程式（JavaScript、TypeScript）與 workflow 本身的靜態分析，結果在 repo 的 Security 分頁。
+# 只在合併進 main 之後與每週執行，不放在 PR 上：一次 CI 是 10 個 job，PR 與 main 的 CI 重疊時
+# 剛好到 organization 同時 20 個的上限（見 ci.yml），再加 PR 的分析就要排隊
+on:
+  push:
+    branches: [main]
+  schedule:
+    # 每週三 03:17（UTC），避開每週一重建 165 清單的部署
+    - cron: "17 3 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}

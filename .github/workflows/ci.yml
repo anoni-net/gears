@@ -57,14 +57,14 @@ jobs:
       # 只做一次的步驟放在 Chromium 的第一片
       FIRST: ${{ matrix.name == 'chromium' && matrix.shard == 1 }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       # 瀏覽器測試用 pillow-heif 產生真的 HEIC（tests/global-setup.ts）
-      - uses: astral-sh/setup-uv@v10.3.0
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
       - if: env.FIRST == 'true'
         run: npm run typecheck
       # 遠端傳送的轉送服務打包成單一個檔案，確認跑得起來（開房、配對、轉送）
@@ -72,7 +72,7 @@ jobs:
         run: npm run build:server && node scripts/check-relay.mjs
       # 逐字稿的瀏覽器測試要 Whisper base、分辨說話者的 CAM++ 與 sherpa-onnx 的 WebAssembly（約 80、28、14 MB），
       # 遮蔽的自動尋找要 PP-OCR（約 26 MB），逐字稿的語音偵測要 Silero VAD（約 1.2 MB），都不進 repo，依清單快取
-      - uses: actions/cache@v6.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             public/models/whisper
@@ -94,7 +94,7 @@ jobs:
           echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
           echo "key=$prefix${ImageVersion:-unknown}-pw$pw-v1" >> "$GITHUB_OUTPUT"
       - id: apt-cache
-        uses: actions/cache/restore@v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/apt-archives
           key: ${{ steps.apt-key.outputs.key }}
@@ -106,7 +106,7 @@ jobs:
       # 同一個 key 存了就不能改，所以完全命中時不存，空的也不存。同一個瀏覽器的幾片同時存時只有一片
       # 存得進去，其他片留下一行警告
       - if: steps.apt-cache.outputs.cache-hit != 'true' && steps.apt.outputs.debs != '0'
-        uses: actions/cache/save@v6.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/apt-archives
           key: ${{ steps.apt-key.outputs.key }}
@@ -118,7 +118,7 @@ jobs:
       # onion 版（GEARS_TARGET=onion）建得起來、沒有連到 clearnet，網站放在根目錄也打得開
       - if: env.FIRST == 'true'
         run: npm run test:onion
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-results-${{ matrix.name }}-${{ matrix.shard }}
