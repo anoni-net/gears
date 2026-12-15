@@ -9,8 +9,8 @@
 name: gears-relay
 services:
   relay:
-    # node:24-slim，Node.js 24.22.0（2026-10-14）
-    image: node:24-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5
+    # node:24-slim，Node.js 24.22.2（2026-11-05）
+    image: node:24-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9
     command: ["node", "/srv/relay/relay.mjs"]
     user: node
     read_only: true
@@ -29,6 +29,9 @@ services:
     ports:
       - "127.0.0.1:8790:8790"
     mem_limit: 512m
+    # 轉送服務是單一個程序，平常約 7 個執行緒、CPU 用量接近 0。上限防的是程式出錯時拖累主機上的其他服務
+    pids_limit: 128
+    cpus: 1.5
     restart: unless-stopped
     # 只有啟動與程式的錯誤，不含 IP 與房間
     logging:

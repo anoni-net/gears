@@ -124,3 +124,19 @@ jobs:
           name: playwright-results-${{ matrix.name }}-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
+
+  # 分支保護的必要檢查只認這一個 job，分片的數量與名稱改了也不必動 GitHub 的設定。
+  # 一定要執行（always）並自己看結果：只寫 needs 的話，有一片失敗時這個 job 被略過，GitHub 把略過當成通過。
+  # 等 10 片都結束才開始，不會跟它們同時佔用機器
+  ci:
+    name: ci
+    if: always()
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULT: ${{ needs.test.result }}
+        run: |
+          echo "test: $RESULT"
+          [ "$RESULT" = "success" ]
