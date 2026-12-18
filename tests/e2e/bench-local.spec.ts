@@ -112,3 +112,41 @@ test("裝置量測：本機的伺服器不接受額外的參數時，拿掉之�
   guard.requests = guard.requests.filter((url) => !url.startsWith(LOCAL));
   guard.errors = guard.errors.filter((e) => !e.includes("status of 400"));
 });
+
+test("裝置量測：連不上本機時，依瀏覽器說明它擋下的方式", async ({ page, guard, browserName }) => {
+  await page.context().route(`${LOCAL}/**`, (route) => route.abort("connectionrefused"));
+  await page.goto("./bench/");
+  const section = page.getByTestId("bench-local");
+  const status = page.getByTestId("bench-local-status");
+  const connect = section.getByRole("button", { name: "連線並列出模型" });
+
+  if (browserName === "webkit") {
+    // 本機預覽是 http://localhost，Safari 不會擋下，不先寫出 Safari 的提示
+    await expect(page.getByTestId("bench-local-browser")).toHaveCount(0);
+  } else if (browserName === "chromium") {
+    await expect(page.getByTestId("bench-local-browser")).toContainText("把「區域網路存取權」改成「允許」");
+    await connect.click();
+    await expect(status).toContainText("再按一次。Chrome 會詢問是否允許這個網站存取本機網路上的裝置");
+
+    // 區域網路存取權被封鎖時，直接說是瀏覽器擋下的
+    await page.addInitScript(() => {
+      const query = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = (d: PermissionDescriptor) =>
+        (d.name as string) === "local-network-access" ? Promise.resolve({ state: "denied" } as PermissionStatus) : query(d);
+    });
+    await page.reload();
+    await connect.click();
+    await expect(status).toContainText("再按一次。瀏覽器封鎖了這個網站存取本機網路");
+
+    // Brave 的 UA 跟 Chrome 相同，靠 navigator.brave 分出來
+    await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "brave", { value: { isBrave: () => Promise.resolve(true) } }));
+    await page.reload();
+    await expect(page.getByTestId("bench-local-browser")).toContainText("把「Localhost 存取」（Localhost access）改成「允許」");
+    await connect.click();
+    await expect(status).toContainText("再按一次。Brave 不會跳出詢問");
+  } else {
+    await expect(page.getByTestId("bench-local-browser")).toHaveText("瀏覽器詢問是否允許這個網站存取本機網路上的裝置時，選「允許」。");
+  }
+  guard.requests = guard.requests.filter((url) => !url.startsWith(LOCAL));
+  guard.errors = guard.errors.filter((e) => !e.includes("127.0.0.1:1234"));
+});

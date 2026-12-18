@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { t, tDynamic } from "../i18n/index.ts";
 import { SAMPLES } from "../tools/llm-bench/samples.ts";
+import { type LocalBrowser, browserHint, localBrowser } from "../tools/local-llm/browser.ts";
 import { DEFAULT_ENDPOINT, LOCAL_PORTS } from "../tools/local-llm/index.ts";
 import { addedNumbers, missingFacts } from "../tools/writing-style/facts.ts";
 import { FIXABLE, findHabits, fixHabits } from "../tools/writing-style/index.ts";
 import type { LocalError, LocalReply, LocalRequest } from "./local-llm.worker.ts";
 import workerUrl from "./local-llm.worker.ts?worker&url";
+import { callout } from "./callout.ts";
 import { PrivacyLink } from "./PrivacyLink.tsx";
 
 // 裝置量測（src/ui/BenchPage.tsx）的本機語言模型（實驗）：連到這台電腦上的 LM Studio、Ollama 或
@@ -39,10 +41,28 @@ const manualHabits = (text: string) => findHabits(text).filter((h) => !FIXABLE.i
 let workers = 0;
 let runIds = 0;
 
-function errorText(reason: LocalError, message: string, endpoint: string) {
+// Chrome 的「區域網路存取權」被封鎖時，連線失敗的說明改成到網站設定打開。權限的名稱在 Chrome 的
+// 版本之間有變動，逐一查，查不到（其他瀏覽器、舊版）就當成沒有封鎖
+async function localNetworkDenied(): Promise<boolean> {
+  if (!navigator.permissions?.query) return false;
+  for (const name of ["local-network-access", "loopback-network", "local-network"]) {
+    try {
+      if ((await navigator.permissions.query({ name } as unknown as PermissionDescriptor)).state === "denied") return true;
+    } catch {
+      // 這個瀏覽器不認得這個名稱
+    }
+  }
+  return false;
+}
+
+async function errorText(reason: LocalError, message: string, endpoint: string, browser: LocalBrowser, https: boolean) {
   if (reason === "invalid" || reason === "remote") return tDynamic(`bench.local.error.${reason}`);
   if (reason === "port") return t("bench.local.error.port", { ports: LOCAL_PORTS.join(tDynamic("bench.sep")) });
-  if (reason === "unreachable") return t("bench.local.error.unreachable", { endpoint });
+  if (reason === "unreachable") {
+    // 連線失敗時瀏覽器只給 TypeError，分不出原因，依瀏覽器寫出它擋下的方式
+    const kind = browser === "chromium" && (await localNetworkDenied()) ? "denied" : (browserHint(browser, https) ?? "other");
+    return t("bench.local.error.unreachable", { endpoint, hint: tDynamic(`bench.local.browser.${kind}`) });
+  }
   if (reason === "empty") return t("bench.local.error.empty");
   return t("bench.local.error.other", { message });
 }
@@ -62,6 +82,10 @@ export function LocalLlmBench({ busy, setBusy }: Props) {
   const [running, setRunning] = useState(false);
   const [runs, setRuns] = useState<Run[]>([]);
   const worker = useRef<Worker | null>(null);
+  // Brave 的 UA 跟 Chrome 相同，靠 navigator.brave 分出來
+  const browser = useMemo(() => localBrowser(navigator.userAgent, "brave" in navigator), []);
+  const https = location.protocol === "https:";
+  const hint = browserHint(browser, https);
 
   useEffect(() => () => worker.current?.terminate(), []);
 
@@ -94,8 +118,8 @@ export function LocalLlmBench({ busy, setBusy }: Props) {
         setStatus(data.ids.length ? t("bench.local.connected", { n: data.ids.length }) : t("bench.local.noModels"));
         finish();
       } else if (data.type === "error") {
-        setStatus(errorText(data.reason, data.message, endpoint));
         finish();
+        void errorText(data.reason, data.message, endpoint, browser, https).then(setStatus);
       }
     });
   };
@@ -128,10 +152,11 @@ export function LocalLlmBench({ busy, setBusy }: Props) {
         setStatus(t("bench.local.done"));
         finish();
       } else if (data.type === "error") {
-        const message = errorText(data.reason, data.message, endpoint);
-        update(() => ({ error: message }));
-        setStatus(message);
         finish();
+        void errorText(data.reason, data.message, endpoint, browser, https).then((message) => {
+          update(() => ({ error: message }));
+          setStatus(message);
+        });
       }
     });
   };
@@ -149,6 +174,11 @@ export function LocalLlmBench({ busy, setBusy }: Props) {
       <h3 id="bench-local-title">{t("bench.local.title")}</h3>
       <p class="hint">{t("bench.local.intro")}</p>
       <p class="callout">{t("bench.local.setup")}</p>
+      {hint ? (
+        <p class={hint === "safari" ? callout("warn") : "hint"} data-testid="bench-local-browser">
+          {tDynamic(`bench.local.browser.${hint}`)}
+        </p>
+      ) : null}
       <p class="hint" data-testid="bench-local-privacy">
         {t("bench.local.privacy")} <PrivacyLink section="local" />
       </p>

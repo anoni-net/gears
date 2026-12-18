@@ -754,12 +754,16 @@ Whisper base 與 small 在這台裝置的 CPU 與顯示卡上要多久、字錯�
 - 端點只收 `127.0.0.1` 與 `localhost`、只收 `LOCAL_PORTS`（目前只有 LM Studio 的 1234），其他主機、區網的位址與 https 一律拒絕（`parseEndpoint`）。不能拿來把文字送到別台電腦，跟「檔案一律在瀏覽器裡處理」一致。Ollama（11434）與 `llama-server`（8080）要不要開放還沒決定
 - 連線只在 Worker 裡，本機的來源（`LOCAL_SOURCES`）只加在伺服器送的 CSP 標頭，頁面的 meta 標籤沒有，頁面本身仍然只能連自己的網域。請求不帶 cookie 與 Referer。onion 版不顯示這個區塊，CSP 也不開
 - 詞元數取自伺服器最後回報的 `usage`（`stream_options.include_usage`），沒有回報時用串流的則數估算，畫面上標明。伺服器一次送完整段時量不到產生的速度，寫成「—」。會思考的模型另外送的思考過程（LM Studio 的 `reasoning_content`、Ollama 的 `reasoning`）與包在 `<think>` 裡的不算進改寫，畫面上寫出思考了多少字，時間包含思考 <!-- docs-style-lint: disable-line -->
-- 讀者要先在 LM Studio 啟動本機伺服器、打開 CORS、載入模型（命令列是 `lms server start --cors`）。LM Studio 的說明寫明打開 CORS 之後，讀者瀏覽的任何網站都能使用這個伺服器，畫面上請讀者用完關掉。連線失敗時瀏覽器只給 `TypeError`，分不出伺服器沒開、沒打開 CORS 或瀏覽器擋下，說明把三種都列出來
+- 讀者要先在 LM Studio 啟動本機伺服器、打開 CORS、載入模型（命令列是 `lms server start --cors`）。LM Studio 的說明寫明打開 CORS 之後，讀者瀏覽的任何網站都能使用這個伺服器，畫面上請讀者用完關掉。連線失敗時瀏覽器只給 `TypeError`，分不出伺服器沒開、沒打開 CORS 或瀏覽器擋下，說明先寫前兩種，再依瀏覽器寫出它擋下的方式（見下一項）
+- 瀏覽器擋下的方式各不相同（2026-12-18 在正式站實測，判斷在 `src/tools/local-llm/browser.ts`，有單元測試）。畫面在設定說明下面先寫出這個瀏覽器要做的事（`bench.local.browser.*`），連線失敗時接在錯誤訊息後面再寫一次：
+    - Safari：把 HTTPS 頁面連到 `http://127.0.0.1` 當成混合內容擋下，不會詢問，也沒有設定可以改（WebKit bug 171934，規格寫明本機的位址不算混合內容，Chrome 與 Firefox 照規格放行）。iPhone、iPad 上的瀏覽器都是 WebKit，一樣擋下。畫面用「留意」的提示框請讀者改用其他瀏覽器，按鈕不停用，之後的版本放行時不必改程式。本機預覽是 `http://localhost`，不算混合內容，所以只在 HTTPS 頁面上顯示。這代表之後接到寫作習慣檢查時，Safari 的讀者一樣用不了，除非 LM Studio 改用 HTTPS
+    - Brave：另有「Localhost 存取」（Localhost access）權限，網站預設沒有，大多數網站連詢問都不會跳出來，按下按鈕之後直接失敗。讀者要到網站設定把它改成允許，或在 `brave://settings/content/localhostAccess` 加進允許的清單。Brave 的 UA 跟 Chrome 相同，靠 `navigator.brave` 分出來
+    - Chrome 142 起：「區域網路存取權」（Local Network Access）會跳出詢問，選了封鎖之後要到網站設定改。連線失敗時用 `navigator.permissions` 查權限（名稱在版本之間有變動，`local-network-access`、`loopback-network`、`local-network` 逐一查），被封鎖就直接說是瀏覽器擋下的。Claude Code 內建的瀏覽器（Chromium 156）查到的是 `denied`，跟讀者在 Brave 遇到的訊息相同，Chrome 本身會不會跳出詢問還沒有實測
 - 模型名稱是讀者自己的設定，結果不放進複製與送出的 JSON（`schema` 不變）。隱私說明的 `privacy.local.5` 寫明文字不經過網路，Gears 無法確認那個程式與模型如何處理文字
 - 瀏覽器測試在 `tests/e2e/bench-local.spec.ts`，攔下 `127.0.0.1:1234` 照 OpenAI 相容的格式回覆，確認 CSP 只在標頭、改寫與事實比對、拒絕別台電腦與其他連接埠、連線失敗時的說明。本機的 `vite preview` 是 localhost 連 localhost，測不到公開的 HTTPS 頁面連到本機時的情況，要另外用 HTTPS 的預覽實測
 - 2026-12-18 在 Apple M5 Pro 上用 LM Studio 實測：CORS 的預檢回 `Access-Control-Allow-Headers: *`，串流最後一則有 `usage`，思考過程在 `reasoning_content`。Qwen3.5 9B 不理會提示裡的 `/no_think`，也不理會 `chat_template_kwargs` 的 `enable_thinking`，一段短文 300 個詞元全花在思考上，加上 `reasoning_effort: "none"` 之後不思考
 - 同一天用三段範例文字量 LM Studio 的 MLX 版（Chromium，暖機一輪之後的兩輪）：Qwen3 1.7B 4 位元每秒約 240–263 個詞元、8 位元約 145–161 個，Qwen3.5 9B 4 位元約 62–68 個。瀏覽器裡的 Qwen3 1.7B（q4f16，WebGPU）在同一台電腦約 93 個（見上一節），同一個模型在 LM Studio 約快 2.8 倍。改寫的品質 1.7B 不夠：語助詞拿掉幾個，英文詞與口語幾乎沒改，9B 會改寫，但第一段把「私訊我」改成「私訊他們」、第三段改成第三人稱
-- 還沒確認的：公開的 HTTPS 頁面（anoni.net）從 Worker 連到 `127.0.0.1` 時，Chrome 的本機網路存取詢問（Local Network Access）會不會出現、Safari 與 Brave 會不會擋下。Ollama 與 `llama-server` 認不認得 `reasoning_effort`。要不要接到寫作習慣檢查
+- 還沒確認的：Chrome 從 Worker 連到 `127.0.0.1` 時會不會跳出區域網路存取權的詢問、Brave 打開 Localhost 存取之後連不連得上、Firefox 會不會擋下。Ollama 與 `llama-server` 認不認得 `reasoning_effort`。要不要接到寫作習慣檢查
 
 ## 逐字稿
 

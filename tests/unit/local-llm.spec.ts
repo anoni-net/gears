@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { browserHint, localBrowser } from "../../src/tools/local-llm/browser.ts";
 import { DEFAULT_ENDPOINT, LOCAL_SOURCES, SseParser, chatModels, parseDelta, parseEndpoint, tokensPerSecond } from "../../src/tools/local-llm/index.ts";
 
 test("本機端點：只收這台電腦與允許的連接埠", () => {
@@ -54,4 +55,28 @@ test("本機端點：每秒的詞元數從第一個字算起，一次送完時�
   expect(tokensPerSecond(100, 0.5, 0.51)).toBe(0);
   expect(tokensPerSecond(1, 0.5, 2.5)).toBe(0);
   expect(tokensPerSecond(0, 0.5, 2.5)).toBe(0);
+});
+
+test("本機的語言模型：依瀏覽器寫出擋下的方式", () => {
+  const safari = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15";
+  const ios = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0 Mobile/15E148 Safari/604.1";
+  const chrome = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+  const edge = `${chrome} Edg/143.0.0.0`;
+  const firefox = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:146.0) Gecko/20100101 Firefox/146.0";
+  expect(localBrowser(safari, false)).toBe("safari");
+  // iOS 上的 Chrome、Brave 都是 WebKit，跟 Safari 一樣擋下
+  expect(localBrowser(ios, false)).toBe("safari");
+  expect(localBrowser(ios, true)).toBe("safari");
+  // Brave 的 UA 跟 Chrome 相同，靠 navigator.brave 分出來
+  expect(localBrowser(chrome, true)).toBe("brave");
+  expect(localBrowser(chrome, false)).toBe("chromium");
+  expect(localBrowser(edge, false)).toBe("chromium");
+  expect(localBrowser(firefox, false)).toBe("other");
+
+  // Safari 只在 HTTPS 頁面上擋下
+  expect(browserHint("safari", true)).toBe("safari");
+  expect(browserHint("safari", false)).toBeNull();
+  expect(browserHint("brave", false)).toBe("brave");
+  expect(browserHint("chromium", true)).toBe("chromium");
+  expect(browserHint("other", true)).toBe("other");
 });
