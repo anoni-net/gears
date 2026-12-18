@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { createHmac } from "node:crypto";
-//#region \0rolldown/runtime.js
+// \0rolldown/runtime.js
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -24,8 +24,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 	enumerable: true
 }) : target, mod));
 var __require = /* #__PURE__ */ (() => createRequire(import.meta.url))();
-//#endregion
-//#region node_modules/ws/lib/constants.js
+// node_modules/ws/lib/constants.js
 var require_constants = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var BINARY_TYPES = [
 		"nodebuffer",
@@ -47,8 +46,7 @@ var require_constants = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		NOOP: () => {}
 	};
 }));
-//#endregion
-//#region node_modules/ws/lib/buffer-util.js
+// node_modules/ws/lib/buffer-util.js
 var require_buffer_util = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { EMPTY_BUFFER } = require_constants();
 	var FastBuffer = Buffer[Symbol.species];
@@ -147,8 +145,7 @@ var require_buffer_util = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		};
 	} catch (e) {}
 }));
-//#endregion
-//#region node_modules/ws/lib/limiter.js
+// node_modules/ws/lib/limiter.js
 var require_limiter = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var kDone = Symbol("kDone");
 	var kRun = Symbol("kRun");
@@ -198,8 +195,7 @@ var require_limiter = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	};
 	module.exports = Limiter;
 }));
-//#endregion
-//#region node_modules/ws/lib/permessage-deflate.js
+// node_modules/ws/lib/permessage-deflate.js
 var require_permessage_deflate = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var zlib = __require("zlib");
 	var bufferUtil = require_buffer_util();
@@ -531,8 +527,7 @@ var require_permessage_deflate = /* @__PURE__ */ __commonJSMin(((exports, module
 		this[kCallback](err);
 	}
 }));
-//#endregion
-//#region node_modules/ws/lib/validation.js
+// node_modules/ws/lib/validation.js
 var require_validation = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { isUtf8 } = __require("buffer");
 	var { hasBlob } = require_constants();
@@ -727,8 +722,7 @@ var require_validation = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		};
 	} catch (e) {}
 }));
-//#endregion
-//#region node_modules/ws/lib/receiver.js
+// node_modules/ws/lib/receiver.js
 var require_receiver = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { Writable } = __require("stream");
 	var PerMessageDeflate = require_permessage_deflate();
@@ -1190,8 +1184,7 @@ var require_receiver = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	};
 	module.exports = Receiver;
 }));
-//#endregion
-//#region node_modules/ws/lib/sender.js
+// node_modules/ws/lib/sender.js
 var require_sender = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { Duplex } = __require("stream");
 	var { randomFillSync } = __require("crypto");
@@ -1688,8 +1681,7 @@ var require_sender = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		sender.onerror(err);
 	}
 }));
-//#endregion
-//#region node_modules/ws/lib/event-target.js
+// node_modules/ws/lib/event-target.js
 var require_event_target = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { kForOnEventAttribute, kListener } = require_constants();
 	var kCode = Symbol("kCode");
@@ -1919,8 +1911,7 @@ var require_event_target = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		else listener.call(thisArg, event);
 	}
 }));
-//#endregion
-//#region node_modules/ws/lib/extension.js
+// node_modules/ws/lib/extension.js
 var require_extension = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { tokenChars } = require_validation();
 	/**
@@ -2065,8 +2056,7 @@ var require_extension = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		parse
 	};
 }));
-//#endregion
-//#region node_modules/ws/lib/websocket.js
+// node_modules/ws/lib/websocket.js
 var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var EventEmitter = __require("events");
 	var https = __require("https");
@@ -3064,8 +3054,7 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 	}
 }));
-//#endregion
-//#region node_modules/ws/lib/stream.js
+// node_modules/ws/lib/stream.js
 var require_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	require_websocket();
 	var { Duplex } = __require("stream");
@@ -3180,8 +3169,7 @@ var require_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	}
 	module.exports = createWebSocketStream;
 }));
-//#endregion
-//#region node_modules/ws/lib/subprotocol.js
+// node_modules/ws/lib/subprotocol.js
 var require_subprotocol = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { tokenChars } = require_validation();
 	/**
@@ -3219,8 +3207,7 @@ var require_subprotocol = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	}
 	module.exports = { parse };
 }));
-//#endregion
-//#region node_modules/ws/lib/websocket-server.js
+// node_modules/ws/lib/websocket-server.js
 var require_websocket_server = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var EventEmitter = __require("events");
 	var http = __require("http");
@@ -3663,8 +3650,7 @@ function parseClientControl(text) {
 		...ice
 	};
 }
-//#endregion
-//#region server/relay.ts
+// server/relay.ts
 var DEFAULTS = {
 	host: "127.0.0.1",
 	port: 8790,
@@ -3941,8 +3927,7 @@ async function startRelay(overrides = {}) {
 		}
 	};
 }
-//#endregion
-//#region server/turn.ts
+// server/turn.ts
 var API = "https://rtc.live.cloudflare.com/v1/turn/keys";
 function filterIce(servers) {
 	if (!Array.isArray(servers)) return [];
@@ -3997,8 +3982,7 @@ function coturnIce(secret, urls, ttl, now = () => Date.now()) {
 		} : NO_ICE;
 	};
 }
-//#endregion
-//#region server/main.ts
+// server/main.ts
 var env = (name) => process.env[name];
 var number = (name, fallback) => {
 	const v = env(name);
@@ -4034,5 +4018,4 @@ console.log(`gears relay listening on ${relay.url}${turn ? ` (TURN: ${turn})` : 
 for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => {
 	relay.close().then(() => process.exit(0));
 });
-//#endregion
 export {};
