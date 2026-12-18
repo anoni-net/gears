@@ -110,7 +110,9 @@ test.describe("寬螢幕的左欄", () => {
     // 裝置量測的內容用到時才載入，小標題在第一次讀的時候還不在
     await page.goto("./bench/");
     const toc = page.getByTestId("aside-toc");
-    await expect(toc.getByRole("link")).toHaveCount(6);
+    // 文字辨識、個資辨識、逐字稿、語言模型、本機的語言模型、複製結果、送給社群
+    await expect(toc.getByRole("link")).toHaveCount(7);
+    await expect(toc.getByRole("link", { name: "本機的語言模型（實驗）" })).toHaveCount(1);
     await expect(toc.getByRole("link").first()).toHaveText(await page.locator("#bench-ocr-title").innerText());
 
     await page.goto("./testing/");
