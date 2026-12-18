@@ -1,11 +1,13 @@
 import { useEffect, useState } from "preact/hooks";
 import { t } from "../i18n/index.ts";
+import { IS_ONION } from "../site.ts";
 import { COMMIT, VERSION } from "../version.ts";
 import { type BenchEnv, probeEnv } from "./bench-env.ts";
 import { type AsrRun, AsrBench, asrReport } from "./AsrBench.tsx";
 import { BenchSubmit } from "./BenchSubmit.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { type LlmRun, LlmBench, llmReport } from "./LlmBench.tsx";
+import { LocalLlmBench } from "./LocalLlmBench.tsx";
 import { type OcrRun, OcrBench, ocrReport } from "./OcrBench.tsx";
 import { type PiiRun, PiiBench, piiReport } from "./PiiBench.tsx";
 import { useWorking } from "./working.ts";
@@ -63,6 +65,9 @@ export function BenchPage() {
       <PiiBench env={env} runs={pii} setRuns={setPii} busy={busy} setBusy={setBusy} />
       <AsrBench env={env} runs={asr} setRuns={setAsr} busy={busy} setBusy={setBusy} />
       <LlmBench env={env} runs={llm} setRuns={setLlm} busy={busy} setBusy={setBusy} />
+      {/* 本機的語言模型（實驗）：連到這台電腦上的 LM Studio 這類程式，結果不放進下面的 JSON。
+          onion 版不顯示：Tor Browser 不讓網頁連到本機，onion 版的 CSP 也沒有開 */}
+      {IS_ONION ? null : <LocalLlmBench busy={busy} setBusy={setBusy} />}
 
       <section class="bench-section" aria-labelledby="bench-report-title">
         <h3 id="bench-report-title">{t("bench.report.title")}</h3>

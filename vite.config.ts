@@ -15,6 +15,7 @@ import ogImages from "./src/og-images.json" with { type: "json" };
 import { ONION_HOST } from "./src/site.ts";
 import { FEEDBACK_ENDPOINT_CLEARNET, FEEDBACK_ENDPOINT_ONION } from "./src/feedback.ts";
 import { calver } from "./src/core/version.ts";
+import { LOCAL_SOURCES } from "./src/tools/local-llm/index.ts";
 import { staticContent } from "./src/static-content.ts";
 
 // onion 版（GEARS_TARGET=onion）：給 gears.<onion> 的建置，網站放在子網域的根目錄，輸出到 dist-onion/。
@@ -58,6 +59,8 @@ const CSP = policy(ONION ? `'self' ${FEEDBACK_ENDPOINT}` : `'self' ${ANALYTICS_E
 //   實驗頁（src/tools/llm-bench/models.json）也一樣，每個模型鎖定 commit
 // - assets.anoni.net：社群轉檔的模型與個資辨識模型（src/tools/redact/pii-model.ts），限定在模型的目錄
 //   （onion 版由自己的網域提供）
+// - 這台電腦上的 LM Studio 這類程式（裝置量測的本機語言模型，src/tools/local-llm/）：只有 127.0.0.1 與
+//   localhost 的 LOCAL_PORTS，讀者按下按鈕時才由 Worker 連線（src/ui/local-llm.worker.ts）。onion 版不開
 const HEADER_CSP = policy(
   [
     "'self'",
@@ -71,6 +74,7 @@ const HEADER_CSP = policy(
       .map((m) => `https://huggingface.co/${m.repo}/resolve/${m.revision}/`),
     "https://*.hf.co",
     ...(ONION ? [] : [ASSETS_MODELS]),
+    ...(ONION ? [] : LOCAL_SOURCES),
   ].join(" "),
   // 不讓別的網站把工作台嵌進頁框。只能用標頭送，寫在 meta 標籤裡沒有作用
   ["frame-ancestors 'none'"],
