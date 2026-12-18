@@ -9,7 +9,7 @@ import { navigate } from "../router.ts";
 //   assets.anoni.net 都記 IP，每天輪替、保留 52 份（/etc/logrotate.d/nginx）。轉送服務不記（tools/nginx-gears.conf）
 // - 留在裝置上的資料：service worker 的快取（src/sw/sw-template.js）、localStorage 只有使用統計的開關
 const SECTIONS = [
-  ["local", 4],
+  ["local", 5],
   ["visit", 4],
   ["onion", 3],
   ["analytics", 4],

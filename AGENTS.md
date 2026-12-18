@@ -17,7 +17,7 @@ Gears 結合兩件事：可以在本機使用的工具，以及用開源模型�
 - 檔案一律在瀏覽器裡處理，不提供上傳到伺服器處理的選項。原本規劃影片這類吃重的處理可以上傳，跟「本機使用」的定位不一致，2026-11-20 拿掉。伺服器只經手兩件事：遠端傳送途中的密文，以及模型的下載
 - 上傳端點不經過 Cloudflare。Cloudflare 在邊緣解開 TLS，經過的檔案對它是明文。兩端之間另有加密、Cloudflare 只經手密文的通道可以經過，Cloudflare 看得到 IP 與時間要寫在遠端傳送的伺服器說明頁與隱私說明（遠端傳送的 clearnet 入口，見下方「遠端傳送的轉送服務」）
 - 伺服器不保存讀者的檔案，加密過的也一樣。遠端傳送的轉送服務只在轉給對方的途中經手，對方不在時直接丟掉，兩端一律同時在線（見下方「遠端傳送的轉送服務」）
-- 頁面能連線的對象寫死在 CSP 裡（`vite.config.ts`），新增任何對外連線都要改那裡，並補上隱私說明的對應段落，會連到的地方在畫面上寫明（見下方「介面文字」）。伺服器送的標頭另外有 `frame-ancestors 'none'`，別的網站不能把工作台嵌進頁框（meta 標籤裡寫這一項沒有作用）。頁面的 meta 標籤只有自己的網域、使用統計的送出網址（`https://aa.anoni.net/api/send`，見下方「使用統計」）與建議與回饋的送出網址（見下方「建議與回饋」）。逐字稿的大模型從 Hugging Face 下載（見下方「逐字稿」），只開在伺服器送的 CSP 標頭 <!-- docs-style-lint: disable-line -->
+- 頁面能連線的對象寫死在 CSP 裡（`vite.config.ts`），新增任何對外連線都要改那裡，並補上隱私說明的對應段落，會連到的地方在畫面上寫明（見下方「介面文字」）。伺服器送的標頭另外有 `frame-ancestors 'none'`，別的網站不能把工作台嵌進頁框（meta 標籤裡寫這一項沒有作用）。頁面的 meta 標籤只有自己的網域、使用統計的送出網址（`https://aa.anoni.net/api/send`，見下方「使用統計」）與建議與回饋的送出網址（見下方「建議與回饋」）。逐字稿的大模型從 Hugging Face 下載（見下方「逐字稿」），裝置量測的本機語言模型連到這台電腦的 `127.0.0.1:1234`（見下方「裝置量測」的「本機的語言模型」），兩者都只開在伺服器送的 CSP 標頭 <!-- docs-style-lint: disable-line -->
 - 執行期的相依套件只有 `preact`、`qrcode-generator`（QR code 產生）、`jsqr`（QR code 讀取）、`zxing-wasm`（QR code 以外的條碼，見下方「QR code 的內容格式」）、`age-encryption`（加密，連同它相依的 noble 系列）、`libheif-js`（HEIC 解碼，LGPL-3.0，見下方「HEIC」）、`pdf-lib`（PDF 的解析與寫出，見下方「文件」）、`pdfjs-dist`（PDF 的遮蔽，見下方「PDF 的遮蔽」），以及遮蔽的自動尋找用的 `onnxruntime-web`（見下方「遮蔽的自動尋找」，人臉與文字辨識都用它）、逐字稿用的 `@huggingface/transformers` 與 `opencc-js`（見下方「逐字稿」，分辨說話者用的 onnxruntime 是 Transformers.js 帶的那一份），以及查證計算 SHA-256 用的 `@noble/hashes`（age 加密原本就相依它，鎖定同一個版本，見下方「查證」）、遠端傳送的加密用的 `@noble/curves` 與 `@noble/ciphers`（同樣是 age 加密已經帶進來的版本，見下方「遠端傳送的轉送服務」）、下載的軟體驗證用的 `openpgp`（LGPL-3.0，見下方「下載的軟體驗證」，查證的 ProofMode 證明檔也用它），以及查證驗證內容憑證用的 `@contentauth/c2pa-web`（MIT，見下方「內容憑證的驗證」）、驗證 PDF 數位簽章用的 `pkijs` 與 `asn1js`（BSD-3-Clause，見下方「PDF 數位簽章的驗證」）。新增套件前先想能不能自己寫，必要時鎖定確切的版本。工具用到的套件在打開工具時才載入
 - 結構有問題的檔案就停下來，不交出一份沒處理乾淨的檔案
 
@@ -745,6 +745,21 @@ Whisper base 與 small 在這台裝置的 CPU 與顯示卡上要多久、字錯�
 - Gemma 4 E2B（Google，Apache-2.0，#158）只有顯示卡版，從 Hugging Face 下載，文字的部分（decoder 與詞嵌入表）約 3.1 GB，`text-generation` 的 pipeline 不會下載影像與聲音的編碼器。2026-10-23 在 Apple M5 Pro 實測，已在快取時 Chromium 3.6 秒載入、每秒約 65 個詞元，Safari 4.2 秒、約 33 個。研究的評測裡它是第一個品質達到門檻的模型，放進量測頁收集手機與記憶體小的裝置能不能執行。2026-10-24 在 iPhone 15 Pro（8 GB）的 Safari 下載到一半頁面就重新載入，記憶體不夠：Transformers.js 把每個檔案整個讀進記憶體，存快取時再複製一份，單一檔案約 1.5 GB
 - 「數字與引述的變化」一欄列出改寫後少掉（`missingFacts`）與多出（`addedNumbers`）的數字與引述
 - 「複製結果」放進每一段的時間與改寫結果，讀者自己輸入的文字只放時間（見上方）
+
+### 本機的語言模型
+
+瀏覽器裡的語言模型受分頁的記憶體限制，品質夠的 Gemma 4 E2B 在 iPhone 上分頁被重新載入（見上一節）。讀者電腦上的 LM Studio、Ollama 或 llama.cpp 的 `llama-server` 直接用顯示卡執行，也提供跟 OpenAI 相同格式的 API，網頁可以連過去用讀者自己載入的模型。2026-12-18 起裝置量測頁有一個實驗的區塊（`src/ui/LocalLlmBench.tsx`，Worker 是 `src/ui/local-llm.worker.ts`，純邏輯在 `src/tools/local-llm/`），先確認這條路可不可行，再決定要不要接到寫作習慣檢查的改寫。
+
+- 讀者輸入端點（預設 `http://127.0.0.1:1234`），按「連線並列出模型」讀 `/v1/models`，名稱有 `embed` 的嵌入模型不列。選一個模型按「開始改寫」，三段範例文字或讀者自己的文字依序送到 `/v1/chat/completions`（串流、`temperature: 0`、`reasoning_effort: "none"`，伺服器回 400 時拿掉 `reasoning_effort` 與 `stream_options` 再送一次），提示跟瀏覽器裡的語言模型相同（`src/tools/llm-bench/prompt.ts`），結果可以互相對照。表格列出第一個字出現的時間、每秒的詞元數、總時間，以及 `missingFacts`、`addedNumbers` 找到的數字與引述的變化
+- 端點只收 `127.0.0.1` 與 `localhost`、只收 `LOCAL_PORTS`（目前只有 LM Studio 的 1234），其他主機、區網的位址與 https 一律拒絕（`parseEndpoint`）。不能拿來把文字送到別台電腦，跟「檔案一律在瀏覽器裡處理」一致。Ollama（11434）與 `llama-server`（8080）要不要開放還沒決定
+- 連線只在 Worker 裡，本機的來源（`LOCAL_SOURCES`）只加在伺服器送的 CSP 標頭，頁面的 meta 標籤沒有，頁面本身仍然只能連自己的網域。請求不帶 cookie 與 Referer。onion 版不顯示這個區塊，CSP 也不開
+- 詞元數取自伺服器最後回報的 `usage`（`stream_options.include_usage`），沒有回報時用串流的則數估算，畫面上標明。伺服器一次送完整段時量不到產生的速度，寫成「—」。會思考的模型另外送的思考過程（LM Studio 的 `reasoning_content`、Ollama 的 `reasoning`）與包在 `<think>` 裡的不算進改寫，畫面上寫出思考了多少字，時間包含思考 <!-- docs-style-lint: disable-line -->
+- 讀者要先在 LM Studio 啟動本機伺服器、打開 CORS、載入模型（命令列是 `lms server start --cors`）。LM Studio 的說明寫明打開 CORS 之後，讀者瀏覽的任何網站都能使用這個伺服器，畫面上請讀者用完關掉。連線失敗時瀏覽器只給 `TypeError`，分不出伺服器沒開、沒打開 CORS 或瀏覽器擋下，說明把三種都列出來
+- 模型名稱是讀者自己的設定，結果不放進複製與送出的 JSON（`schema` 不變）。隱私說明的 `privacy.local.5` 寫明文字不經過網路，Gears 無法確認那個程式與模型如何處理文字
+- 瀏覽器測試在 `tests/e2e/bench-local.spec.ts`，攔下 `127.0.0.1:1234` 照 OpenAI 相容的格式回覆，確認 CSP 只在標頭、改寫與事實比對、拒絕別台電腦與其他連接埠、連線失敗時的說明。本機的 `vite preview` 是 localhost 連 localhost，測不到公開的 HTTPS 頁面連到本機時的情況，要另外用 HTTPS 的預覽實測
+- 2026-12-18 在 Apple M5 Pro 上用 LM Studio 實測：CORS 的預檢回 `Access-Control-Allow-Headers: *`，串流最後一則有 `usage`，思考過程在 `reasoning_content`。Qwen3.5 9B 不理會提示裡的 `/no_think`，也不理會 `chat_template_kwargs` 的 `enable_thinking`，一段短文 300 個詞元全花在思考上，加上 `reasoning_effort: "none"` 之後不思考
+- 同一天用三段範例文字量 LM Studio 的 MLX 版（Chromium，暖機一輪之後的兩輪）：Qwen3 1.7B 4 位元每秒約 240–263 個詞元、8 位元約 145–161 個，Qwen3.5 9B 4 位元約 62–68 個。瀏覽器裡的 Qwen3 1.7B（q4f16，WebGPU）在同一台電腦約 93 個（見上一節），同一個模型在 LM Studio 約快 2.8 倍。改寫的品質 1.7B 不夠：語助詞拿掉幾個，英文詞與口語幾乎沒改，9B 會改寫，但第一段把「私訊我」改成「私訊他們」、第三段改成第三人稱
+- 還沒確認的：公開的 HTTPS 頁面（anoni.net）從 Worker 連到 `127.0.0.1` 時，Chrome 的本機網路存取詢問（Local Network Access）會不會出現、Safari 與 Brave 會不會擋下。Ollama 與 `llama-server` 認不認得 `reasoning_effort`。要不要接到寫作習慣檢查
 
 ## 逐字稿
 
