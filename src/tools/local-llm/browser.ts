@@ -2,15 +2,15 @@
 // 判斷寫出讀者要做的事。2026-12-18 在正式站（https://anoni.net）實測：
 // - Safari：把 HTTPS 頁面連到 http://127.0.0.1 當成混合內容擋下，不會詢問、也沒有設定可以改
 //   （WebKit bug 171934）。iPhone、iPad 上的瀏覽器都是 WebKit，同樣擋下
-// - Brave：另有「Localhost 存取」權限，網站預設沒有，大多數網站連詢問都不會出現，要讀者自己到網站設定打開
-// - Chrome 142 起：「區域網路存取權」會跳出詢問，選了封鎖之後要到網站設定改
+// - Chrome 142 起與 Brave（1.100，Chromium 158）：Chromium 的「區域網路」權限，還沒決定時連線會一直等
+//   讀者回答網址列的詢問，選了封鎖之後要到網站設定改。Brave 舊版另有自己的「Localhost 存取」，1.100 的
+//   網站設定裡已經沒有這一項，只打開它也連不上
 
-export type LocalBrowser = "safari" | "brave" | "chromium" | "other";
+export type LocalBrowser = "safari" | "chromium" | "other";
 
-export function localBrowser(userAgent: string, brave: boolean): LocalBrowser {
+export function localBrowser(userAgent: string): LocalBrowser {
   // Chromium 的 UA 也有 AppleWebKit，靠 Chrome/、Chromium/、Edg/ 分開。iOS 的 Chrome（CriOS）與 Firefox（FxiOS）是 WebKit
   if (/AppleWebKit\//.test(userAgent) && !/(Chrome|Chromium|Edg)\//.test(userAgent)) return "safari";
-  if (brave) return "brave";
   if (/(Chrome|Chromium)\//.test(userAgent)) return "chromium";
   return "other";
 }

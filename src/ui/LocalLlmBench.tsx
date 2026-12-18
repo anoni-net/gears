@@ -39,9 +39,10 @@ interface Run {
 
 const manualHabits = (text: string) => findHabits(text).filter((h) => !FIXABLE.includes(h.code) && h.code !== "pii").length;
 let workers = 0;
+const WAIT_MS = 5000;
 let runIds = 0;
 
-// Chrome 的「區域網路存取權」被封鎖時，連線失敗的說明改成到網站設定打開。權限的名稱在 Chrome 的
+// Chrome 與 Brave 的「區域網路」權限被封鎖時，連線失敗的說明改成到網站設定打開。權限的名稱在 Chrome 的
 // 版本之間有變動，逐一查，查不到（其他瀏覽器、舊版）就當成沒有封鎖
 async function localNetworkDenied(): Promise<boolean> {
   if (!navigator.permissions?.query) return false;
@@ -82,12 +83,23 @@ export function LocalLlmBench({ busy, setBusy }: Props) {
   const [running, setRunning] = useState(false);
   const [runs, setRuns] = useState<Run[]>([]);
   const worker = useRef<Worker | null>(null);
-  // Brave 的 UA 跟 Chrome 相同，靠 navigator.brave 分出來
-  const browser = useMemo(() => localBrowser(navigator.userAgent, "brave" in navigator), []);
+  const browser = useMemo(() => localBrowser(navigator.userAgent), []);
   const https = location.protocol === "https:";
   const hint = browserHint(browser, https);
+  // Chromium 的區域網路權限還沒決定時，連線會一直等讀者回答網址列的詢問，不會失敗
+  const waiting = useRef(0);
+  const stopWaiting = () => {
+    clearTimeout(waiting.current);
+    waiting.current = 0;
+  };
 
-  useEffect(() => () => worker.current?.terminate(), []);
+  useEffect(
+    () => () => {
+      worker.current?.terminate();
+      stopWaiting();
+    },
+    [],
+  );
 
   const open = (request: LocalRequest, onReply: (reply: LocalReply, finish: () => void) => void) => {
     const w = new Worker(`${workerUrl}?n=${++workers}`, { type: "module" });
@@ -111,7 +123,10 @@ export function LocalLlmBench({ busy, setBusy }: Props) {
   const connect = () => {
     setStatus(t("bench.local.connecting"));
     setModels(null);
+    stopWaiting();
+    if (browser === "chromium") waiting.current = window.setTimeout(() => setStatus(t("bench.local.waiting")), WAIT_MS);
     open({ type: "models", endpoint }, (data, finish) => {
+      stopWaiting();
       if (data.type === "models") {
         setModels(data.ids);
         setModel((current) => (data.ids.includes(current) ? current : (data.ids[0] ?? "")));
@@ -162,6 +177,7 @@ export function LocalLlmBench({ busy, setBusy }: Props) {
   };
 
   const stop = () => {
+    stopWaiting();
     worker.current?.terminate();
     worker.current = null;
     setRunning(false);
