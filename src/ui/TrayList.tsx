@@ -31,7 +31,7 @@ function Item({ file, selected, onSelect }: ItemProps) {
       : !canInspect
         ? t("tray.unsupported")
         : found
-          ? t("tray.found", { n: found })
+          ? t(current.unchecked ? "tray.foundPartial" : "tray.found", { n: found })
           : current.unchecked
             ? t("tray.unchecked")
             : t("tray.clean");

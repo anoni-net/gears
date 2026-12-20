@@ -17,11 +17,11 @@ export interface Version {
   report?: Report;
   large: boolean; // 太大、沒有整個讀進記憶體，只能交給支援大檔案的工具（見 LARGE_FILE）
   // 檢查沒有完成，findings 不完整，不代表沒有中繼資料：timeout 是解析太久被停下（見 Inspector），
-  // error 是解析出錯（結構有問題、用了不支援的寫法）
+  // error 是結構有問題讀不下去，unsupported 是用了不支援的寫法（加密）或超過能處理的大小
   unchecked?: Unchecked;
 }
 
-export type Unchecked = "timeout" | "error";
+export type Unchecked = "timeout" | "error" | "unsupported";
 
 export type Intent = "handover" | "send" | "check";
 
@@ -75,6 +75,8 @@ export class InspectIncomplete extends Error {
   }
 }
 
+const uncheckedOf = (error: unknown): Unchecked => (error instanceof ToolError && error.reason === "unsupported" ? "unsupported" : "error");
+
 // 只讀開頭判斷格式，大檔案只讀前 64 KB
 async function sniffBlob(blob: Blob): Promise<Format> {
   return sniff(new Uint8Array(await (blob.size > LARGE_FILE ? blob.slice(0, 65536) : blob).arrayBuffer()));
@@ -93,7 +95,7 @@ export async function readBlob(tools: Tool[], blob: Blob): Promise<ReadResult> {
       } catch (error) {
         // 檢查失敗不影響加入暫存區，留下出錯之前找到的部分，標成沒有完成檢查。清除時多半會再遇到同樣的問題並停下來
         if (error instanceof InspectFailed) findings.push(...error.findings);
-        unchecked = "error";
+        unchecked = uncheckedOf(error);
       }
     }
     return { format, findings, large: true, ...(unchecked ? { unchecked } : {}) };
@@ -108,7 +110,7 @@ export async function readBlob(tools: Tool[], blob: Blob): Promise<ReadResult> {
     } catch (error) {
       // 同上
       if (error instanceof InspectFailed) findings.push(...error.findings);
-      unchecked = "error";
+      unchecked = uncheckedOf(error);
     }
   }
   return { format, findings, large: false, ...(unchecked ? { unchecked } : {}) };

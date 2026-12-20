@@ -31,8 +31,8 @@ export const tray = createTray(fileTools, verifyImage, {
   unreadable: () => trackFail("tray", "too-large"),
   versioned: (tool) => track("tool-done", { tool }),
   failed: (tool, error, large) => trackFail(tool, reason(error, large)),
-  // 檢查太久被停下記成 stalled，解析出錯記成 broken
-  unchecked: (why) => trackFail("tray", why === "timeout" ? "stalled" : "broken"),
+  // 檢查太久被停下記成 stalled，讀不下去記成 broken，不支援的寫法記成 unsupported
+  unchecked: (why) => trackFail("tray", why === "timeout" ? "stalled" : why === "error" ? "broken" : "unsupported"),
 }, inspectInWorker);
 
 // 暫存區有範例檔，或讀者從練習頁開始練習之後，不記使用統計（analytics.ts 的 SAMPLE_EVENTS，src/ui/practice-state.ts）

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { InspectFailed, type Tool, ToolError } from "../../src/core/tool.ts";
 import { InspectIncomplete, createTray } from "../../src/core/tray.ts";
 import { stripMetadata } from "../../src/tools/strip-metadata/index.ts";
 import { writeZip } from "../../src/core/zip.ts";
@@ -104,4 +105,23 @@ test("結構讀不下去的圖片標成沒有完成檢查，壓縮檔裡內嵌�
   const version = tray.get().files[1]!.versions[0]!;
   expect(version.format).toBe("zip");
   expect(version.unchecked).toBeUndefined();
+});
+
+test("不支援的寫法（加密、超過大小）跟結構有問題分開記", async () => {
+  const reasons: string[] = [];
+  const locked: Tool = { ...stripMetadata, inspect: async () => Promise.reject(new ToolError("unsupported")) };
+  const tray = createTray([locked], undefined, { unchecked: (why) => reasons.push(why) });
+  await tray.add([jpeg()]);
+  expect(tray.get().files[0]!.versions[0]!.unchecked).toBe("unsupported");
+  expect(reasons).toEqual(["unsupported"]);
+});
+
+test("讀到一半停下來時，留下停下來之前找到的部分，一次清除全部照樣排進去", async () => {
+  const partial: Tool = { ...stripMetadata, inspect: async () => Promise.reject(new InspectFailed([{ code: "software", value: "Camera 1.0" }])) };
+  const tray = createTray([partial]);
+  await tray.add([jpeg()]);
+  const version = tray.get().files[0]!.versions[0]!;
+  expect(version.unchecked).toBe("error");
+  expect(version.findings).toEqual([{ code: "software", value: "Camera 1.0" }]);
+  expect(tray.needs(partial, version)).toBe(true);
 });
