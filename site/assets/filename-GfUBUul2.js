@@ -1,0 +1,1 @@
+var e=/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,t=(t,n=`file`)=>t.replace(e,``).trim()||n,n=new Set(`exe.com.scr.pif.cpl.msi.msp.msc.lnk.url.hta.bat.cmd.ps1.psm1.vbs.vbe.js.jse.mjs.wsf.wsh.wsc.reg.inf.scf.app.sh.html.htm.xhtml.xht.shtml.mht.mhtml.svg.svgz`.split(`.`));export{t as n,n as t};
