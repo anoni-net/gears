@@ -1,5 +1,5 @@
 import { ascii } from "../../core/bytes.ts";
-import { type Finding, type ReportItem, type RunResult, ToolError } from "../../core/tool.ts";
+import { type Finding, type ReportItem, type RunResult, InspectFailed, ToolError } from "../../core/tool.ts";
 import { xmpAigc } from "./aigc.ts";
 import { exifFindings, parseExif } from "./exif.ts";
 import { other } from "./preview.ts";
@@ -140,7 +140,7 @@ export function inspectTiff(bytes: Uint8Array): Finding[] {
     r = reader(bytes);
     offsets = ifdOffsets(r);
   } catch {
-    return [];
+    throw new InspectFailed();
   }
   // 位置、型號、時間等跟 JPEG 的 EXIF 同一套讀法。TIFF 的第二個 IFD 是下一頁，不是縮圖
   const findings = exifFindings(parseExif(bytes)).filter((f) => f.code !== "thumbnail");

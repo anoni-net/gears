@@ -52,12 +52,12 @@ export function inspectInWorker(blob: Blob): Promise<ReadResult> {
       }
       if (data.type === "result") finish(() => resolve(data.result));
       else if (data.type === "unavailable") finish(() => reject(new Error("parse worker unavailable")));
-      else finish(() => reject(new InspectIncomplete()));
+      else finish(() => reject(new InspectIncomplete("error")));
     };
     // 解析的程式載入之前出錯是 Worker 用不了，暫存區改在頁面裡檢查。之後的錯誤當成沒有完成檢查，不在頁面裡重來一次
     worker.onerror = (event) => {
       event.preventDefault();
-      finish(() => reject(loaded ? new InspectIncomplete() : new Error("parse worker unavailable")));
+      finish(() => reject(loaded ? new InspectIncomplete("error") : new Error("parse worker unavailable")));
     };
     worker.postMessage({ blob } satisfies ParseRequest);
   });

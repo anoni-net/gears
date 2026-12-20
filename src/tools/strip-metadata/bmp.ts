@@ -1,6 +1,6 @@
 import { u32le } from "../../core/bytes.ts";
 import type { Finding, RunResult } from "../../core/tool.ts";
-import { ToolError } from "../../core/tool.ts";
+import { InspectFailed, ToolError } from "../../core/tool.ts";
 
 // BMP 沒有放描述資料的欄位，V5 檔頭裡的色彩描述檔保留。只拿掉檔頭宣告的長度之後的附加資料。
 function declaredSize(bytes: Uint8Array): number {
@@ -20,6 +20,6 @@ export function inspectBmp(bytes: Uint8Array): Finding[] {
   try {
     return declaredSize(bytes) < bytes.length ? [{ code: "trailer" }] : [];
   } catch {
-    return [];
+    throw new InspectFailed();
   }
 }

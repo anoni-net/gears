@@ -1,4 +1,4 @@
-import { type Finding, type RunResult } from "../../core/tool.ts";
+import { type Finding, InspectFailed, type RunResult } from "../../core/tool.ts";
 import { type XmlToken, decodeUtf8, rewriteXml, tokenizeXml } from "../../core/xml.ts";
 
 // SVG 是文字檔。編輯器（Inkscape 等）會在裡面留下 <metadata>（作者、授權、RDF）、註解，
@@ -36,7 +36,7 @@ export function inspectSvg(bytes: Uint8Array): Finding[] {
   try {
     tokens = tokenizeXml(decodeUtf8(bytes));
   } catch {
-    return [];
+    throw new InspectFailed();
   }
   const findings: Finding[] = [];
   let inMetadata = 0;

@@ -1,5 +1,5 @@
 import { concat } from "../../core/bytes.ts";
-import { type Finding, type RunResult, ToolError } from "../../core/tool.ts";
+import { type Finding, type RunResult, InspectFailed, ToolError } from "../../core/tool.ts";
 import { Tally } from "./package.ts";
 import { other } from "./preview.ts";
 
@@ -76,7 +76,7 @@ export function inspectTorrent(bytes: Uint8Array): Finding[] {
   try {
     parsed = fields(bytes);
   } catch {
-    return [];
+    throw new InspectFailed();
   }
   const findings: Finding[] = [];
   for (const f of parsed.list) {

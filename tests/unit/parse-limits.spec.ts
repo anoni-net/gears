@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { concat } from "../../src/core/bytes.ts";
 import { InflateLimitError, inflate } from "../../src/core/inflate.ts";
-import { ToolError } from "../../src/core/tool.ts";
+import { InspectFailed, ToolError } from "../../src/core/tool.ts";
 import { sniff } from "../../src/core/bytes.ts";
 import { entryData, readZip, writeZip } from "../../src/core/zip.ts";
 import { checkDocument } from "../../src/tools/doc-check/index.ts";
@@ -139,7 +139,15 @@ test("MP4：宣告大量樣本的檔案，檢查時不會配置大陣列", () =>
     return concat([box("ftyp", bytes("isom"), u32(0)), box("moov", box("trak", box("mdia", hdlr, box("minf", stbl(stsz)))))]);
   };
   const started = Date.now();
-  expect(inspectMp4(timed(full("stsz", u32(1), u32(4_000_000))))).toEqual([]);
+  // 讀不下去，丟出 InspectFailed，暫存區標成沒有完成檢查
+  let error: unknown;
+  try {
+    inspectMp4(timed(full("stsz", u32(1), u32(4_000_000))));
+  } catch (e) {
+    error = e;
+  }
+  expect(error).toBeInstanceOf(InspectFailed);
+  expect((error as InspectFailed).findings).toEqual([]);
   expect(Date.now() - started).toBeLessThan(1000);
 });
 

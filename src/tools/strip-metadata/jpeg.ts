@@ -1,5 +1,5 @@
 import { ascii, concat, indexOf, startsWith, u16be } from "../../core/bytes.ts";
-import { type Finding, type Report, type ReportItem, type RunResult, ToolError } from "../../core/tool.ts";
+import { type Finding, type Report, type ReportItem, type RunResult, InspectFailed, ToolError } from "../../core/tool.ts";
 import { isC2paApp11 } from "../verify/provenance.ts";
 import { xmpAigc } from "./aigc.ts";
 import { exifFindings, orientationSegment, parseExif } from "./exif.ts";
@@ -192,7 +192,7 @@ export function inspectJpeg(bytes: Uint8Array): Finding[] {
   try {
     result = walk(bytes);
   } catch {
-    return [];
+    throw new InspectFailed();
   }
   const findings: Finding[] = [];
   for (const s of result.segments) {

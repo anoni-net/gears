@@ -1,5 +1,5 @@
 import { type Format, sniff } from "../../core/bytes.ts";
-import { CONTENT_FINDINGS, FINDING_CODES, type Finding, type RunOptions, type RunResult, type Tool, ToolError, mergeFindings } from "../../core/tool.ts";
+import { CONTENT_FINDINGS, FINDING_CODES, type Finding, InspectFailed, type RunOptions, type RunResult, type Tool, ToolError, mergeFindings } from "../../core/tool.ts";
 import { inspectBmp, stripBmp } from "./bmp.ts";
 import { inspectGif, stripGif } from "./gif.ts";
 import { inspectHeif, stripHeif } from "./heif.ts";
@@ -90,9 +90,16 @@ function inner(depth: number, options: RunOptions = {}): Inner {
   };
   return {
     options,
+    // 內嵌的檔案讀不下去時取出錯之前找到的部分，不讓整份文件或壓縮檔標成沒有完成檢查（跟原本相同）
     async inspect(data) {
       const found = handler(data);
-      return found ? found.handler.inspect(data, inner(depth + 1, options)) : null;
+      if (!found) return null;
+      try {
+        return await found.handler.inspect(data, inner(depth + 1, options));
+      } catch (error) {
+        if (error instanceof InspectFailed) return error.findings;
+        throw error;
+      }
     },
     async strip(data) {
       const found = handler(data);
@@ -114,9 +121,15 @@ export const stripMetadata: Tool = {
     return format in HANDLERS;
   },
 
+  // 讀不下去時丟出 InspectFailed，帶著合併過的部分結果
   async inspect(data: Uint8Array, format: Format): Promise<Finding[]> {
     const handler = HANDLERS[format];
-    return handler ? mergeFindings(await handler.inspect(data, inner(0))) : [];
+    if (!handler) return [];
+    try {
+      return mergeFindings(await handler.inspect(data, inner(0)));
+    } catch (error) {
+      throw error instanceof InspectFailed ? new InspectFailed(mergeFindings(error.findings)) : error;
+    }
   },
 
   acceptsLarge(format: Format) {
@@ -125,7 +138,11 @@ export const stripMetadata: Tool = {
 
   async inspectLarge(blob: Blob, format: Format) {
     if (!LARGE_FORMATS.includes(format)) return [];
-    return mergeFindings(await inspectMp4Blob(blob));
+    try {
+      return mergeFindings(await inspectMp4Blob(blob));
+    } catch (error) {
+      throw error instanceof InspectFailed ? new InspectFailed(mergeFindings(error.findings)) : error;
+    }
   },
 
   async runLarge(blob: Blob, format: Format) {

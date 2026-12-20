@@ -173,6 +173,8 @@ function ContentChoices({ version, busy, onApply }: { version: Version; busy: bo
   );
 }
 
+const UNCHECKED_TEXT = { timeout: "findings.unchecked", error: "findings.uncheckedError", unsupported: "findings.uncheckedUnsupported" } as const;
+
 // 文件的註解、追蹤修訂與附加檔案是內容，清除之後仍然在，跟中繼資料分開列
 // scope：沒有找到中繼資料時，說明只檢查了中繼資料。處理過之後「接下來」已經寫了畫面上的內容與下一步，不重複
 function Findings({ version, busy, onApply, scope = true }: { version: Version; busy?: boolean; onApply?: (options: RunOptions) => void; scope?: boolean }) {
@@ -181,10 +183,18 @@ function Findings({ version, busy, onApply, scope = true }: { version: Version; 
   return (
     <>
       {metadata.length ? (
-        <FindingList findings={metadata} />
+        <>
+          <FindingList findings={metadata} />
+          {/* 讀到一半就停下來：列出的只是停下來之前找到的 */}
+          {version.unchecked ? (
+            <p class="hint" data-testid="findings-unchecked">
+              {t("findings.partial")}
+            </p>
+          ) : null}
+        </>
       ) : version.unchecked ? (
         <p class="hint" data-testid="findings-unchecked">
-          {t("findings.unchecked")}
+          {t(UNCHECKED_TEXT[version.unchecked])}
         </p>
       ) : (
         <>
@@ -298,7 +308,7 @@ function Steps({ file, busy }: { file: TrayFile; busy: boolean }) {
   // 復原放在同一行，報告接在下面
   const meta =
     at === 0 ? (
-      inspectable ? (metadata(v).length ? t("history.found", { n: metadata(v).length }) : v.unchecked ? t("tray.unchecked") : t("tray.clean")) : null
+      inspectable ? (metadata(v).length ? t(v.unchecked ? "history.foundPartial" : "history.found", { n: metadata(v).length }) : v.unchecked ? t("tray.unchecked") : t("tray.clean")) : null
     ) : at === last ? (
       t("history.current")
     ) : (

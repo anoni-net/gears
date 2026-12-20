@@ -1,5 +1,5 @@
 import { ascii, concat, u32be } from "../../core/bytes.ts";
-import { type Finding, type ReportItem, type RunResult, ToolError } from "../../core/tool.ts";
+import { type Finding, type ReportItem, type RunResult, InspectFailed, ToolError } from "../../core/tool.ts";
 import { isC2paJumbf } from "../verify/provenance.ts";
 import { xmpAigc } from "./aigc.ts";
 import { exifFindings, parseExif, tiffStart } from "./exif.ts";
@@ -61,7 +61,7 @@ export function inspectJxl(bytes: Uint8Array): Finding[] {
   try {
     boxes = walk(bytes);
   } catch {
-    return [];
+    throw new InspectFailed();
   }
   const findings: Finding[] = [];
   for (const b of boxes ?? []) {

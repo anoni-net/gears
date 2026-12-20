@@ -63,3 +63,10 @@ test("卡住的檔案標成沒有完成檢查，其他檔案照常，卡住的�
   await page.getByRole("button", { name: "清除", exact: true }).click();
   await expect(page.getByTestId("history-current").getByText("清除中繼資料", { exact: true })).toBeVisible();
 });
+
+test("結構讀不下去的檔案標成沒有完成檢查，說明跟逾時不同", async ({ page }) => {
+  await page.goto("./");
+  await page.getByTestId("file-input").setInputFiles({ name: "cut.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0x10, 0x00, 0x45]) });
+  await expect(page.locator(".tray li.item").first()).toContainText("沒有完成檢查");
+  await expect(page.getByTestId("findings-unchecked")).toContainText("檔案的結構有問題");
+});

@@ -1,5 +1,5 @@
 import { ascii, concat } from "../../core/bytes.ts";
-import { type Finding, type ReportItem, type RunResult, ToolError } from "../../core/tool.ts";
+import { type Finding, type ReportItem, type RunResult, InspectFailed, ToolError } from "../../core/tool.ts";
 import { other } from "./preview.ts";
 
 // GIF：標頭與調色盤之後是一連串的區塊。影像（0x2C）與控制動畫的延伸區塊照抄，
@@ -79,7 +79,7 @@ export function inspectGif(bytes: Uint8Array): Finding[] {
   try {
     result = walk(bytes);
   } catch {
-    return [];
+    throw new InspectFailed();
   }
   const findings: Finding[] = [];
   for (const b of result.blocks) {

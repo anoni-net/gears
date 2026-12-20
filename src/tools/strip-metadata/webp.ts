@@ -1,5 +1,5 @@
 import { ascii, concat, indexOf, startsWith, u32le } from "../../core/bytes.ts";
-import { type Finding, type ReportItem, type RunResult, ToolError } from "../../core/tool.ts";
+import { type Finding, type ReportItem, type RunResult, InspectFailed, ToolError } from "../../core/tool.ts";
 import { xmpAigc } from "./aigc.ts";
 import { exifFindings, parseExif } from "./exif.ts";
 import { other } from "./preview.ts";
@@ -66,7 +66,7 @@ export function inspectWebp(bytes: Uint8Array): Finding[] {
   try {
     chunks = walk(bytes);
   } catch {
-    return [];
+    throw new InspectFailed();
   }
   const findings: Finding[] = [];
   for (const c of chunks) {

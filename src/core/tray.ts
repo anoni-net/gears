@@ -1,6 +1,6 @@
 import { type Format, MIME, sniff } from "./bytes.ts";
 import { safeName } from "./filename.ts";
-import { type Finding, LARGE_FILE, type Report, type RunOptions, type Tool, ToolError } from "./tool.ts";
+import { type Finding, InspectFailed, LARGE_FILE, type Report, type RunOptions, type Tool, ToolError } from "./tool.ts";
 
 // 檔案暫存區。所有工具共用，每次處理產生一個新版本、原檔保留，可以退回上一步。
 //
@@ -16,9 +16,12 @@ export interface Version {
   findings: Finding[];
   report?: Report;
   large: boolean; // 太大、沒有整個讀進記憶體，只能交給支援大檔案的工具（見 LARGE_FILE）
-  // 檢查沒有完成（解析逾時或出錯，見 Inspector），findings 是空的，不代表沒有中繼資料
-  unchecked?: boolean;
+  // 檢查沒有完成，findings 不完整，不代表沒有中繼資料：timeout 是解析太久被停下（見 Inspector），
+  // error 是結構有問題讀不下去，unsupported 是用了不支援的寫法（加密）或超過能處理的大小
+  unchecked?: Unchecked;
 }
+
+export type Unchecked = "timeout" | "error" | "unsupported";
 
 export type Intent = "handover" | "send" | "check";
 
@@ -57,7 +60,7 @@ export interface ReadResult {
   format: Format;
   findings: Finding[];
   large: boolean;
-  unchecked?: boolean;
+  unchecked?: Unchecked;
 }
 
 // 判斷格式並檢查找到的資訊。介面層傳入的版本在 Worker 裡執行（src/ui/parse-client.ts），
@@ -66,11 +69,13 @@ export interface ReadResult {
 export type Inspector = (blob: Blob) => Promise<ReadResult>;
 
 export class InspectIncomplete extends Error {
-  constructor() {
+  constructor(readonly reason: Unchecked = "timeout") {
     super("inspect incomplete");
     this.name = "InspectIncomplete";
   }
 }
+
+const uncheckedOf = (error: unknown): Unchecked => (error instanceof ToolError && error.reason === "unsupported" ? "unsupported" : "error");
 
 // 只讀開頭判斷格式，大檔案只讀前 64 KB
 async function sniffBlob(blob: Blob): Promise<Format> {
@@ -79,6 +84,7 @@ async function sniffBlob(blob: Blob): Promise<Format> {
 
 // 大檔案只讀開頭判斷格式，交給支援大檔案的工具檢查。Worker 裡也用這一份（src/ui/parse-read.ts）
 export async function readBlob(tools: Tool[], blob: Blob): Promise<ReadResult> {
+  let unchecked: Unchecked | undefined;
   if (blob.size > LARGE_FILE) {
     const format = await sniffBlob(blob);
     const findings: Finding[] = [];
@@ -86,11 +92,13 @@ export async function readBlob(tools: Tool[], blob: Blob): Promise<ReadResult> {
       if (!tool.acceptsLarge?.(format) || !tool.inspectLarge) continue;
       try {
         findings.push(...(await tool.inspectLarge(blob, format)));
-      } catch {
-        // 檢查失敗不影響加入暫存區，清除時會再遇到同樣的問題並停下來
+      } catch (error) {
+        // 檢查失敗不影響加入暫存區，留下出錯之前找到的部分，標成沒有完成檢查。清除時多半會再遇到同樣的問題並停下來
+        if (error instanceof InspectFailed) findings.push(...error.findings);
+        unchecked = uncheckedOf(error);
       }
     }
-    return { format, findings, large: true };
+    return { format, findings, large: true, ...(unchecked ? { unchecked } : {}) };
   }
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const format = sniff(bytes);
@@ -99,11 +107,13 @@ export async function readBlob(tools: Tool[], blob: Blob): Promise<ReadResult> {
     if (!tool.accepts(format)) continue;
     try {
       findings.push(...(await tool.inspect(bytes, format)));
-    } catch {
+    } catch (error) {
       // 同上
+      if (error instanceof InspectFailed) findings.push(...error.findings);
+      unchecked = uncheckedOf(error);
     }
   }
-  return { format, findings, large: false };
+  return { format, findings, large: false, ...(unchecked ? { unchecked } : {}) };
 }
 
 // 暫存區發生的事，介面層用來記錄使用統計（src/ui/analytics.ts）。只有工具 id、格式與失敗的原因，
@@ -113,7 +123,7 @@ export interface TrayHooks {
   unreadable?(count: number): void; // 加入時就讀不了的檔案
   versioned?(toolId: string): void; // 處理完成，產生了新版本
   failed?(toolId: string, error: unknown, large: boolean): void; // 處理失敗
-  unchecked?(): void; // 檢查沒有完成
+  unchecked?(reason: Unchecked): void; // 檢查沒有完成
 }
 
 export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = {}, inspector?: Inspector) {
@@ -128,14 +138,19 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
 
   // 檢查沒有完成時仍然放進暫存區，只判斷格式，標成 unchecked。檔案讀不出來（被移動、刪除）時 sniffBlob 會丟出錯誤
   const read = async (blob: Blob): Promise<ReadResult> => {
+    const result = await inspect(blob);
+    if (result.unchecked) hooks.unchecked?.(result.unchecked);
+    return result;
+  };
+
+  const inspect = async (blob: Blob): Promise<ReadResult> => {
     if (!inspector) return readBlob(tools, blob);
     try {
       return await inspector(blob);
     } catch (error) {
       if (!(error instanceof InspectIncomplete)) return readBlob(tools, blob);
       const format = await sniffBlob(blob);
-      hooks.unchecked?.();
-      return { format, findings: [], large: blob.size > LARGE_FILE, unchecked: true };
+      return { format, findings: [], large: blob.size > LARGE_FILE, unchecked: error.reason };
     }
   };
 

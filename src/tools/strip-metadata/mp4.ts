@@ -1,5 +1,5 @@
 import { ascii, u16be, u32be } from "../../core/bytes.ts";
-import { type Finding, type RunResult, ToolError } from "../../core/tool.ts";
+import { type Finding, type RunResult, InspectFailed, ToolError } from "../../core/tool.ts";
 import { type Box, readBoxes } from "./heif.ts";
 import { tagFinding } from "./media-tags.ts";
 import { Tally } from "./package.ts";
@@ -333,7 +333,7 @@ export function inspectMp4(bytes: Uint8Array): Finding[] {
   try {
     walkInspect(bytes, 0, bytes.length, findings, timed, bytes.length);
   } catch {
-    return findings;
+    throw new InspectFailed(findings);
   }
   for (const track of timed) {
     const sample = track.ranges.map(([o, s]) => bytes.subarray(o, o + s)).find((d) => d.some((b) => b));
@@ -419,7 +419,7 @@ export async function inspectMp4Blob(blob: Blob): Promise<Finding[]> {
   try {
     for (const { bytes } of await readParts(blob)) walkInspect(bytes, 0, bytes.length, findings, timed, blob.size);
   } catch {
-    return findings;
+    throw new InspectFailed(findings);
   }
   for (const track of timed) {
     let budget = MAX_TIMED_READ;

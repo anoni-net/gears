@@ -1,5 +1,5 @@
 import { concat, startsWith, u32le } from "../../core/bytes.ts";
-import { type Finding, type RunResult, ToolError } from "../../core/tool.ts";
+import { type Finding, type RunResult, InspectFailed, ToolError } from "../../core/tool.ts";
 import { type OggCodec, oggCodec } from "../../core/media.ts";
 import { vorbisCommentFindings } from "./media-tags.ts";
 import { Tally } from "./package.ts";
@@ -156,7 +156,7 @@ export function inspectOgg(bytes: Uint8Array): Finding[] {
   try {
     parsed = headers(bytes);
   } catch {
-    return [];
+    throw new InspectFailed();
   }
   const comment = parsed.packets[1]!;
   const skip = parsed.codec === "vorbis" ? 7 : 8;

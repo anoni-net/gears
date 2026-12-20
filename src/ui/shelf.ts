@@ -124,7 +124,8 @@ export function buildShelf(input: ShelfInput): ShelfGroup[] {
     [
       "strip-metadata",
       () => {
-        if (receiving || current.unchecked || !entries.get("strip-metadata")?.actionable) return undefined;
+        // 沒有完成檢查、也還沒找到任何資訊時不建議，找到部分資訊時照常建議
+        if (receiving || (current.unchecked && !found.size) || !entries.get("strip-metadata")?.actionable) return undefined;
         const named = NAMED_FINDINGS.filter((code) => found.has(code)).slice(0, 2);
         return named.length ? { key: "strip", findings: named } : { key: "strip-other" };
       },

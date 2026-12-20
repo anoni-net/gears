@@ -1,5 +1,5 @@
 import { concat } from "../../core/bytes.ts";
-import { type Finding, type RunResult, ToolError } from "../../core/tool.ts";
+import { type Finding, type RunResult, InspectFailed, ToolError } from "../../core/tool.ts";
 
 // PNM（PBM、PGM、PPM）與 PAM：文字檔頭裡可以有 # 開頭的註解，GIMP 這類程式會寫進
 // 「Created by …」。P1 到 P3 整份都是文字，註解可以出現在任何地方，P4 到 P6 只在檔頭裡。
@@ -76,6 +76,6 @@ export function inspectPnm(bytes: Uint8Array): Finding[] {
   try {
     return parse(bytes).comments.map((c) => ({ code: "comment" as const, value: c.text.slice(0, 80) || undefined }));
   } catch {
-    return [];
+    throw new InspectFailed();
   }
 }
