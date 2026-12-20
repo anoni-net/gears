@@ -17,6 +17,8 @@ const local: Runner = async ({ blob, format, options }) => {
 const hanging: Runner = (_request, signal) =>
   new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Stopped())));
 
+const tick = () => new Promise((r) => setTimeout(r, 5));
+
 test("清除交給 runner，結果成為新的版本，進行中可以停止", async () => {
   const seen: string[] = [];
   const tray = createTray([stripMetadata], undefined, {}, undefined, async (request, signal) => {
@@ -30,6 +32,7 @@ test("清除交給 runner，結果成為新的版本，進行中可以停止", a
   expect(seen).toEqual(["strip-metadata"]);
   expect(tray.get().files[0]!.versions).toHaveLength(2);
   expect(tray.get().stoppable).toBe(false);
+  expect(tray.get().busy).toBe(false);
 });
 
 test("按停止：不產生新版本、不算失敗，暫存區不再忙碌", async () => {
@@ -54,6 +57,7 @@ test("Worker 用不了時改在頁面裡清除", async () => {
   await tray.add([jpeg()]);
   await tray.apply(tray.get().files[0]!.id, stripMetadata);
   expect(tray.get().files[0]!.versions).toHaveLength(2);
+  expect(tray.get().busy).toBe(false);
 });
 
 test("一次清除全部時按停止，結束整批，後面的檔案維持原樣", async () => {
@@ -70,9 +74,8 @@ test("一次清除全部時按停止，結束整批，後面的檔案維持原�
   expect(outcome).toEqual({ done: 1, failed: [], stopped: true });
   expect(calls).toBe(2);
   expect(tray.get().files.map((f) => f.versions.length)).toEqual([2, 1, 1]);
+  expect(tray.get().busy).toBe(false);
 });
-
-const tick = () => new Promise((r) => setTimeout(r, 5));
 
 test("清除途中放進新檔案：暫存區一直是忙碌的，清除照樣停得下來", async () => {
   const tray = createTray([stripMetadata], undefined, {}, undefined, hanging);
@@ -103,6 +106,28 @@ test("清除還在進行時再按一次清除：排在後面，第一件仍然�
   await expect(first).rejects.toBeInstanceOf(Stopped);
   await second;
   expect(tray.get().files.map((f) => f.versions.length)).toEqual([1, 2]);
+  expect(tray.get().busy).toBe(false);
+});
+
+test("一次清除全部時移除還在排隊的檔案：略過它，不算失敗", async () => {
+  let calls = 0;
+  let release!: () => void;
+  const tray = createTray([stripMetadata], undefined, {}, undefined, async (request, signal) => {
+    calls++;
+    if (calls === 1) await new Promise<void>((r) => (release = r));
+    return local(request, signal);
+  });
+  await tray.add([jpeg("a.jpg"), jpeg("b.jpg"), jpeg("c.jpg")]);
+  const [, b] = tray.get().files;
+  const pending = tray.applyAll(stripMetadata);
+  while (calls < 1) await tick();
+  tray.remove(b!.id);
+  release();
+  const outcome = await pending;
+  expect(outcome).toEqual({ done: 2, failed: [], stopped: false });
+  expect(calls).toBe(2);
+  expect(tray.get().files.map((f) => [f.name, f.versions.length])).toEqual([["a.jpg", 2], ["c.jpg", 2]]);
+  expect(tray.get().busy).toBe(false);
 });
 
 test("清除途中清空暫存區或移除那個檔案：結束 Worker，結果不放回去", async () => {

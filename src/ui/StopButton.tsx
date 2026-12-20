@@ -11,7 +11,7 @@ import { useTray } from "./hooks.ts";
 // 停下來之後按鈕消失，焦點移到 focus（通常是原本的動作按鈕，停下來之後才能再按）
 const DELAY = 1500;
 
-export function StopButton({ active, focus, batch = false }: { active: boolean; focus?: RefObject<HTMLElement | null>; batch?: boolean }) {
+export function StopButton({ active, focus, batch = false, class: className }: { active: boolean; focus?: RefObject<HTMLElement | null>; batch?: boolean; class?: string }) {
   const { stoppable, busy } = useTray();
   const on = active && (batch || stoppable);
   const [shown, setShown] = useState(false);
@@ -33,6 +33,7 @@ export function StopButton({ active, focus, batch = false }: { active: boolean; 
   return (
     <button
       type="button"
+      class={className}
       data-testid="stop"
       onClick={() => {
         pressed.current = true;

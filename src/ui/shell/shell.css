@@ -1902,6 +1902,13 @@ html.sh-resizing .sh-inspector {
   font-size: var(--sh-fs-xs);
 }
 
+/* 停止跟狀態列等高（點擊範圍至少 24 px），不被狀態列的 overflow 切掉 */
+.sh-window .sh-status .sh-status-stop {
+  min-height: 1.8462rem;
+  padding: 0 0.6154rem;
+  font-size: var(--sh-fs-xs);
+}
+
 .sh-status-error {
   color: var(--danger-text);
 }

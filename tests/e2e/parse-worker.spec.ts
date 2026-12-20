@@ -153,3 +153,39 @@ test("清除卡住時清空暫存區：結束清除，不再忙碌，可以再�
   await page.getByRole("button", { name: "清除", exact: true }).click();
   await expect(page.getByTestId("history-current").getByText("清除中繼資料", { exact: true })).toBeVisible();
 });
+
+test("視窗式外殼：單一檔案的停止在檢閱器，一次清除全部的停止在狀態列，都沒有無障礙問題", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const stuck = html("stuck-stuck-stuck");
+  await page.addInitScript(hangRun, stuck.length);
+  await page.goto("./?shell=app");
+  await page.getByTestId("file-input").first().setInputFiles({ name: "stuck.html", mimeType: "text/html", buffer: stuck });
+  const inspector = page.getByRole("complementary", { name: "檢閱器" });
+  const clear = inspector.getByRole("button", { name: "清除", exact: true });
+  await clear.click();
+  const stop = inspector.getByTestId("stop");
+  await expect(stop).toBeVisible();
+  // 停止是列按鈕旁邊的按鈕，不包在列按鈕裡
+  expect(await stop.evaluate((el) => el.parentElement!.closest("button"))).toBeNull();
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+  await stop.click();
+  await expect(stop).toHaveCount(0);
+  await expect(clear).toBeFocused();
+
+  await page.getByTestId("file-input").first().setInputFiles({ name: "ok.html", mimeType: "text/html", buffer: html("ok") });
+  await page.getByRole("button", { name: "檔案", exact: true }).click();
+  await page.getByRole("menuitem", { name: "清除 2 個檔案的中繼資料" }).click();
+  const status = page.locator(".sh-status");
+  const batchStop = status.getByTestId("stop");
+  await expect(batchStop).toBeVisible();
+  await expect(status.getByText("處理中…", { exact: true })).toHaveCount(0); // 只寫批次的進度
+  const [bar, button] = await Promise.all([status.boundingBox(), batchStop.boundingBox()]);
+  expect(button!.height).toBeGreaterThanOrEqual(24);
+  expect(button!.y + button!.height).toBeLessThanOrEqual(bar!.y + bar!.height + 1); // 沒有被狀態列切掉
+  const axe2 = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(axe2.violations.map((v) => v.id)).toEqual([]);
+  await batchStop.click();
+  await expect(status.getByText(/已經停止，清除了 \d 個檔案/)).toBeVisible();
+  await expect(status).toBeFocused();
+});
