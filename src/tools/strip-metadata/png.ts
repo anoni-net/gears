@@ -1,5 +1,5 @@
 import { ascii, concat, startsWith, u32be } from "../../core/bytes.ts";
-import { type Finding, type ReportItem, type RunResult, type SegmentCode, ToolError } from "../../core/tool.ts";
+import { type Finding, type ReportItem, type RunResult, type SegmentCode, InspectFailed, ToolError } from "../../core/tool.ts";
 import { parseTc260 } from "../verify/provenance.ts";
 import { aigcFindings, xmpAigc } from "./aigc.ts";
 import { exifFindings, parseExif } from "./exif.ts";
@@ -96,7 +96,7 @@ export function inspectPng(bytes: Uint8Array): Finding[] {
   try {
     result = walk(bytes);
   } catch {
-    return [];
+    throw new InspectFailed();
   }
   const findings: Finding[] = [];
   for (const c of result.chunks) {

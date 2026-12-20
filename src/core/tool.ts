@@ -184,6 +184,15 @@ export interface CreateTool {
   noFiles?: boolean;
 }
 
+// 檢查時檔案的結構讀不下去。findings 是出錯之前已經找到的部分。暫存區把檔案標成沒有完成檢查（src/core/tray.ts），
+// 文件與壓縮檔裡內嵌的檔案只取找到的部分（strip-metadata/index.ts 的 inner）
+export class InspectFailed extends Error {
+  constructor(readonly findings: Finding[] = []) {
+    super("inspect failed");
+    this.name = "InspectFailed";
+  }
+}
+
 // 檔案結構有問題、無法安全處理時丟出。寧可停下來，也不交出一份沒處理乾淨的檔案。
 export class ToolError extends Error {
   constructor(readonly reason: "broken" | "unsupported") {

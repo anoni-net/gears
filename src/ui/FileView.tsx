@@ -184,7 +184,7 @@ function Findings({ version, busy, onApply, scope = true }: { version: Version; 
         <FindingList findings={metadata} />
       ) : version.unchecked ? (
         <p class="hint" data-testid="findings-unchecked">
-          {t("findings.unchecked")}
+          {t(version.unchecked === "timeout" ? "findings.unchecked" : "findings.uncheckedError")}
         </p>
       ) : (
         <>

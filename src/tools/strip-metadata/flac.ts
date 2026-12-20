@@ -1,5 +1,5 @@
 import { concat, startsWith } from "../../core/bytes.ts";
-import { type Finding, type RunResult, ToolError } from "../../core/tool.ts";
+import { type Finding, type RunResult, InspectFailed, ToolError } from "../../core/tool.ts";
 import { id3v2Size } from "../../core/media.ts";
 import { id3v1Findings, id3v2Findings } from "./id3.ts";
 import { vorbisCommentFindings } from "./media-tags.ts";
@@ -57,7 +57,7 @@ export function inspectFlac(bytes: Uint8Array): Finding[] {
   try {
     parts = layout(bytes);
   } catch {
-    return [];
+    throw new InspectFailed();
   }
   const findings: Finding[] = parts.start ? id3v2Findings(bytes, 0) : [];
   for (const b of parts.blocks) {

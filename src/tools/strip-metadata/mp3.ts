@@ -1,5 +1,5 @@
 import { startsWith, u32le } from "../../core/bytes.ts";
-import { type Finding, type RunResult, ToolError } from "../../core/tool.ts";
+import { type Finding, type RunResult, InspectFailed, ToolError } from "../../core/tool.ts";
 import { findMp3Frame, id3v2Size } from "../../core/media.ts";
 import { id3v1Findings, id3v2Findings } from "./id3.ts";
 import { Tally } from "./package.ts";
@@ -58,7 +58,7 @@ export function inspectMp3(bytes: Uint8Array): Finding[] {
   try {
     parts = layout(bytes);
   } catch {
-    return [];
+    throw new InspectFailed();
   }
   const findings: Finding[] = [];
   for (let at = 0; at < parts.start; at += id3v2Size(bytes, at)) findings.push(...id3v2Findings(bytes, at));

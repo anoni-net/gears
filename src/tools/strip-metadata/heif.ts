@@ -1,5 +1,5 @@
 import { ascii, indexOf, isHeifBrand, u16be, u32be } from "../../core/bytes.ts";
-import { type Finding, type RunResult, ToolError } from "../../core/tool.ts";
+import { type Finding, type RunResult, InspectFailed, ToolError } from "../../core/tool.ts";
 import { isC2paUuid } from "../verify/provenance.ts";
 import { xmpAigc } from "./aigc.ts";
 import { exifFindings, parseExif, tiffStart } from "./exif.ts";
@@ -164,7 +164,7 @@ export function inspectHeif(bytes: Uint8Array): Finding[] {
   try {
     items = metadataItems(bytes);
   } catch {
-    return [];
+    throw new InspectFailed();
   }
   const findings: Finding[] = [];
   for (const item of items) {

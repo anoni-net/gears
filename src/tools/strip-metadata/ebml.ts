@@ -1,5 +1,5 @@
 import { crc32 } from "../../core/png-encode.ts";
-import { type Finding, type RunResult, ToolError } from "../../core/tool.ts";
+import { type Finding, type RunResult, InspectFailed, ToolError } from "../../core/tool.ts";
 import { tagFinding } from "./media-tags.ts";
 import { Tally } from "./package.ts";
 
@@ -232,7 +232,7 @@ export function inspectEbml(bytes: Uint8Array): Finding[] {
       }
     }
   } catch {
-    return findings;
+    throw new InspectFailed(findings);
   }
   if (attachments.length) findings.push({ code: "attachments", value: attachments.filter(Boolean).slice(0, 5).join("、") || undefined });
   return findings;

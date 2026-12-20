@@ -1,5 +1,5 @@
 import { ascii, startsWith, u32le } from "../../core/bytes.ts";
-import { type Finding, type RunResult, ToolError } from "../../core/tool.ts";
+import { type Finding, type RunResult, InspectFailed, ToolError } from "../../core/tool.ts";
 import { id3v1Findings, id3v2Findings } from "./id3.ts";
 import { tagFinding } from "./media-tags.ts";
 import { Tally } from "./package.ts";
@@ -157,7 +157,7 @@ export function inspectRiff(bytes: Uint8Array): Finding[] {
     if (end + 128 <= bytes.length && startsWith(bytes, bytes.length - 128, "TAG")) findings.push(...id3v1Findings(bytes, bytes.length - 128));
     else if (end < bytes.length) findings.push({ code: "trailer" });
   } catch {
-    return findings;
+    throw new InspectFailed(findings);
   }
   return findings;
 }

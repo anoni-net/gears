@@ -763,6 +763,7 @@ export const en: Record<MessageKey, string> = {
   "findings.title": "Found in this file",
   "findings.none": "No metadata that could reveal your identity was found.",
   "findings.unchecked": "Checking this file took too long, so it was stopped. We don't know whether it contains metadata. You can remove it from the tray and add it again. Pressing “Remove” reads the file again too, which may take just as long, and the page won't respond in the meantime.",
+  "findings.uncheckedError": "This file couldn't be checked: its structure is damaged or uses a form Gears doesn't support yet, so we don't know whether it contains metadata. Pressing “Remove” tries again and explains what went wrong if it can't.",
   "findings.scope": "Only metadata is checked here. Personal details you can see in the image or text (such as a phone number in a screenshot) need redacting. To see whether a document connects to the internet when opened, use Check before opening.",
   "screen.title": "What can be seen in the image",
   "screen.note": "Removing metadata does not change the picture. Faces in a photo and phone numbers or emails in a screenshot are still visible. The check finds faces and personal details with a fixed format. Once text has been read, an open-source on-device model can also look for names, addresses and organizations.",
