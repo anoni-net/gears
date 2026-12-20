@@ -280,6 +280,7 @@ function Start({ onPick, onOpenTool }: { onPick(): void; onOpenTool(id: string):
 export function Shell(props: ShellProps) {
   const { route, files, selected, busy, failed, fileOpen, titled, view, banner, offlineReady, keep, onPick, onOpenTool } = props;
   const batch = useBatch(files, busy);
+  const statusBar = useRef<HTMLElement>(null);
   const [nodes] = useState<Record<Exclude<SlotName, "none">, HTMLElement>>(() => ({
     head: document.createElement("div"),
     inspectorTitle: document.createElement("div"),
@@ -653,11 +654,12 @@ export function Shell(props: ShellProps) {
             </section>
           ) : null}
 
-          <footer class="sh-status">
+          {/* 一次清除全部按「停止」之後，按鈕消失，焦點移到狀態列，不掉到 body */}
+          <footer class="sh-status" ref={statusBar} tabIndex={-1}>
             <span>{files.length ? t("shell.status.files", { n: files.length }) : t("shell.status.empty")}</span>
             {busy ? <span role="status">{t("common.working")}</span> : null}
             {batch.progress ? <span role="status">{t("batch.progress", { done: batch.progress.done, total: batch.progress.total })}</span> : null}
-            <StopButton active={batch.progress !== null} />
+            <StopButton active={batch.progress !== null} focus={statusBar} batch />
             {batch.result ? <span role="status">{t(batch.result.stopped ? "batch.stopped" : "batch.done", { n: batch.result.done })}</span> : null}
             {failed.length ? (
               <span class="sh-status-error" role="alert">

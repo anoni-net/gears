@@ -134,3 +134,22 @@ test("一次清除全部時按「停止」，結束這一批，說明清除了�
   await expect(page.locator(".tray li.item").nth(1)).toContainText("找到 1 項");
   await expect(page.locator(".tray li.item").nth(2)).toContainText("找到 1 項");
 });
+
+test("清除卡住時清空暫存區：結束清除，不再忙碌，可以再放進檔案", async ({ page }) => {
+  const stuck = html("stuck-stuck-stuck");
+  await page.addInitScript(hangRun, stuck.length);
+  await page.goto("./");
+  await page.getByTestId("file-input").setInputFiles({ name: "stuck.html", mimeType: "text/html", buffer: stuck });
+  await page.getByRole("button", { name: "清除", exact: true }).click();
+  await expect(page.getByTestId("stop")).toBeVisible();
+  const empty = page.getByRole("button", { name: "清空暫存區" });
+  await empty.click();
+  await page.getByRole("button", { name: "再按一次清空" }).click();
+  await expect(page.locator(".tray li.item")).toHaveCount(0);
+  await expect(page.getByTestId("stop")).toHaveCount(0);
+  await expect(page.getByText("處理中…")).toHaveCount(0);
+  await page.getByTestId("file-input").setInputFiles({ name: "ok.html", mimeType: "text/html", buffer: html("ok") });
+  await expect(page.locator(".tray li.item").first()).toContainText("找到 1 項");
+  await page.getByRole("button", { name: "清除", exact: true }).click();
+  await expect(page.getByTestId("history-current").getByText("清除中繼資料", { exact: true })).toBeVisible();
+});

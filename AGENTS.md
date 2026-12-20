@@ -1260,6 +1260,7 @@ Office 與 LibreOffice 的文件都是 zip 包著一組 XML，`src/core/zip.ts` 
 
 - Worker 擋不住記憶體用盡：在 Worker 裡用光記憶體時，Chromium 與 WebKit 的整個分頁一樣會當掉（超過上限的 ArrayBuffer 會丟出可以接住的錯誤，Firefox 則相反），所以上面的上限仍然要守
 - 清除（`run`、`runLarge`）也在 Worker 裡執行（`runInWorker`，2026-12-20 起），交回 Blob。清除不設逾時：讀者按下的，大檔案本來就要一段時間。處理超過一秒半時，發起的那一處出現「停止」（`src/ui/StopButton.tsx`，用 `tray.stop()` 結束那個 Worker）：工具列表與「接下來」的清除、文件內容的選項、一次清除全部，視窗式外殼在狀態列。停止不算失敗：不記使用統計、不顯示錯誤，檔案維持原樣，焦點回到原本的按鈕。一次清除全部時按停止會結束整批，畫面寫出已經清除幾個。解析的程式載入之前出錯或太久，改在頁面裡清除，之後的錯誤不在頁面裡重來一次。編輯畫面、查證與預覽的解析還在頁面裡執行
+- 清除在 Worker 裡時頁面不會卡住，讀者可以同時做別的事，`tray.ts` 照這幾條排好順序：清除一次只做一個，再按一次清除時排在後面。清除中的檔案被移除、暫存區被清空時，結束那個 Worker，結果不放回去。檢查還沒做完就清空暫存區時，那一批檔案丟掉（`epoch`）。`busy` 算的是還在進行的檢查與清除的數量，全部做完才變回 false
 - Worker 套用的是伺服器標頭的 CSP，比頁面的 meta 標籤多開了模型的下載來源，解析用不到。解析的程式是自己寫的、不執行檔案裡的程式，另外送一份只有 `'self'` 的標頭效益不大，等第三方的解析器（libheif、zxing）搬進 Worker 時再一起做（2026-12-20 決定）
 - Worker 的網址帶著頁面載入的時間與計數（`?n=`）：WebKit 在同一個分頁用同一個網址建立第二個 Worker 時會被 Cross-Origin-Embedder-Policy 擋下，重新載入頁面之後也算
 - 測試：單元測試用 `createTray` 的第四、第五個參數注入假的檢查與清除（`tests/unit/tray-inspector.spec.ts`、`tray-runner.spec.ts`），瀏覽器測試把某個大小的檔案在 Worker 裡的結果攔下，模擬檢查或清除卡住（`tests/e2e/parse-worker.spec.ts`，逾時用 `window.__gearsParseTimeout` 縮短）

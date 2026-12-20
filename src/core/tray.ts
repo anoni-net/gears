@@ -162,6 +162,17 @@ export interface TrayHooks {
 export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = {}, inspector?: Inspector, runner?: Runner) {
   let state: TrayState = { files: [], selected: null, busy: false, stoppable: false, failed: [] };
   let running: AbortController | null = null;
+  // 清除在 Worker 裡執行時頁面還能操作，暫存區的狀態要承受同時進行的事：
+  // - work：進行中的加入與清除的數量，busy 是 work > 0，一件做完不會把另一件的 busy 拿掉
+  // - lock：清除一次只做一件，後到的排在後面（running 只有一格，第二件會蓋掉第一件，第一件就停不下來）
+  // - epoch：清空暫存區時加一，清空之前開始的加入，做完時直接丟掉
+  // - runningFile：正在清除的檔案，被移除時結束那個 Worker
+  // - halt：讀者按了「停止」，一次清除全部時每個檔案開始之前看一次，頁面裡清除（Worker 用不了）時也停得下來
+  let work = 0;
+  let lock: Promise<void> = Promise.resolve();
+  let epoch = 0;
+  let runningFile: number | null = null;
+  let halt = false;
 
   // Worker 用不了時，或沒有傳入 runner 時（單元測試），在頁面裡執行
   const runHere = async (tool: Tool, version: Version, options?: RunOptions): Promise<RunOutput> => {
@@ -191,6 +202,8 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
     state = { ...state, ...patch };
     for (const listener of listeners) listener();
   };
+  const begin = (patch: Partial<TrayState> = {}) => set({ ...patch, busy: ++work > 0 });
+  const end = (patch: Partial<TrayState> = {}) => set({ ...patch, busy: --work > 0 });
 
   // 檢查沒有完成時仍然放進暫存區，只判斷格式，標成 unchecked。檔案讀不出來（被移動、刪除）時 sniffBlob 會丟出錯誤
   const read = async (blob: Blob): Promise<ReadResult> => {
@@ -237,7 +250,8 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
     async add(files: File[], origin: string | null = null, intent?: Intent, sample = false) {
       const added: TrayFile[] = [];
       const failed: string[] = [];
-      set({ busy: true, failed: [] });
+      const started = epoch;
+      begin({ failed: [] });
       try {
         for (const file of files) {
           try {
@@ -267,8 +281,10 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
           }
         }
       } finally {
-        set({ busy: false, failed });
+        end(started === epoch ? { failed } : {});
       }
+      // 檢查途中讀者清空了暫存區，這一批不放進去
+      if (started !== epoch) return;
       if (failed.length) hooks.unreadable?.(failed.length);
       if (!added.length) return;
       set({ files: [...state.files, ...added], selected: added[0]!.id });
@@ -283,15 +299,32 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
     },
 
     remove(id: number) {
+      if (runningFile === id) running?.abort();
       const files = state.files.filter((f) => f.id !== id);
       set({ files, selected: state.selected === id ? (files[0]?.id ?? null) : state.selected });
     },
 
     clear() {
+      epoch++;
+      halt = true;
+      running?.abort();
       set({ files: [], selected: null, failed: [] });
     },
 
     async apply(fileId: number, tool: Tool, options?: RunOptions) {
+      const previous = lock;
+      let release!: () => void;
+      lock = new Promise((resolve) => (release = resolve));
+      try {
+        await previous;
+        await this.applyNow(fileId, tool, options);
+      } finally {
+        release();
+      }
+    },
+
+    // apply 排到之後才執行這裡。等待的時候檔案可能已經換了版本或被移除，所以到這時才讀目前的版本
+    async applyNow(fileId: number, tool: Tool, options?: RunOptions) {
       const current = state.files.find((f) => f.id === fileId)?.versions.at(-1);
       if (!current) return;
       const large = current.large;
@@ -300,21 +333,27 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
         hooks.failed?.(tool.id, error, large);
         throw error;
       }
-      set({ busy: true });
+      begin();
+      runningFile = fileId;
       try {
         const { blob, report } = await runTool(tool, current, options);
+        runningFile = null;
+        // 清除途中檔案被移除或暫存區被清空：結果不放回去
+        if (!state.files.some((f) => f.id === fileId)) return;
         await addVersion(fileId, blob, tool.id, report);
         hooks.versioned?.(tool.id);
       } catch (error) {
         if (!(error instanceof Stopped)) hooks.failed?.(tool.id, error, large);
         throw error;
       } finally {
-        set({ busy: false });
+        runningFile = null;
+        end();
       }
     },
 
     // 讀者按「停止」：結束正在 Worker 裡執行的清除。一次清除全部時，後面的檔案也不處理
     stop() {
+      halt = true;
       running?.abort();
     },
 
@@ -330,13 +369,19 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
       const targets = state.files.filter((f) => this.needs(tool, f.versions.at(-1)!));
       const failed: string[] = [];
       let done = 0;
+      halt = false;
       for (const [i, file] of targets.entries()) {
+        if (halt) return { done, failed, stopped: true };
         onProgress?.(i, targets.length);
         try {
           await this.apply(file.id, tool);
-          done++;
+          if (state.files.some((f) => f.id === file.id)) done++;
         } catch (error) {
-          if (error instanceof Stopped) return { done, failed, stopped: true };
+          if (error instanceof Stopped) {
+            // 讀者按了停止或清空暫存區就結束整批，只是這個檔案被移除的話接著處理下一個
+            if (halt) return { done, failed, stopped: true };
+            continue;
+          }
           failed.push(file.name);
         }
       }

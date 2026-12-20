@@ -71,3 +71,71 @@ test("一次清除全部時按停止，結束整批，後面的檔案維持原�
   expect(calls).toBe(2);
   expect(tray.get().files.map((f) => f.versions.length)).toEqual([2, 1, 1]);
 });
+
+const tick = () => new Promise((r) => setTimeout(r, 5));
+
+test("清除途中放進新檔案：暫存區一直是忙碌的，清除照樣停得下來", async () => {
+  const tray = createTray([stripMetadata], undefined, {}, undefined, hanging);
+  await tray.add([jpeg("a.jpg")]);
+  const pending = tray.apply(tray.get().files[0]!.id, stripMetadata);
+  await tick();
+  await tray.add([jpeg("b.jpg")]);
+  expect(tray.get().files).toHaveLength(2);
+  expect(tray.get().busy).toBe(true); // 加入做完不會把清除的 busy 拿掉
+  tray.stop();
+  await expect(pending).rejects.toBeInstanceOf(Stopped);
+  expect(tray.get().busy).toBe(false);
+});
+
+test("清除還在進行時再按一次清除：排在後面，第一件仍然停得下來", async () => {
+  let calls = 0;
+  const tray = createTray([stripMetadata], undefined, {}, undefined, async (request, signal) => {
+    calls++;
+    return calls === 1 ? hanging(request, signal) : local(request, signal);
+  });
+  await tray.add([jpeg("a.jpg"), jpeg("b.jpg")]);
+  const [a, b] = tray.get().files;
+  const first = tray.apply(a!.id, stripMetadata);
+  const second = tray.apply(b!.id, stripMetadata);
+  await tick();
+  expect(calls).toBe(1);
+  tray.stop();
+  await expect(first).rejects.toBeInstanceOf(Stopped);
+  await second;
+  expect(tray.get().files.map((f) => f.versions.length)).toEqual([1, 2]);
+});
+
+test("清除途中清空暫存區或移除那個檔案：結束 Worker，結果不放回去", async () => {
+  for (const how of ["clear", "remove"] as const) {
+    let aborted = false;
+    const tray = createTray([stripMetadata], undefined, {}, undefined, (request, signal) => {
+      signal.addEventListener("abort", () => (aborted = true));
+      return hanging(request, signal);
+    });
+    await tray.add([jpeg()]);
+    const id = tray.get().files[0]!.id;
+    const pending = tray.apply(id, stripMetadata);
+    await tick();
+    if (how === "clear") tray.clear();
+    else tray.remove(id);
+    await expect(pending).rejects.toBeInstanceOf(Stopped);
+    expect(aborted).toBe(true);
+    expect(tray.get().files).toHaveLength(0);
+    expect(tray.get().busy).toBe(false);
+  }
+});
+
+test("檢查途中清空暫存區：這一批檢查完也不放進去", async () => {
+  let finish!: () => void;
+  const tray = createTray([stripMetadata], undefined, {}, async () => {
+    await new Promise<void>((r) => (finish = r));
+    return { format: "jpeg", findings: [], large: false };
+  });
+  const adding = tray.add([jpeg()]);
+  await tick();
+  tray.clear();
+  finish();
+  await adding;
+  expect(tray.get().files).toHaveLength(0);
+  expect(tray.get().busy).toBe(false);
+});

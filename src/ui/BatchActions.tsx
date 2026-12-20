@@ -91,7 +91,7 @@ export function BatchActions({ files, busy, keep }: { files: TrayFile[]; busy: b
           {pending ? t("batch.strip", { n: pending }) : t("batch.nothing")}
         </button>
       )}
-      <StopButton active={progress !== null} focus={strip} />
+      <StopButton active={progress !== null} focus={strip} batch />
       <button type="button" disabled={working} onClick={downloadAll}>
         {zipping ? t("batch.zipping") : t("batch.download")}
       </button>
@@ -101,7 +101,7 @@ export function BatchActions({ files, busy, keep }: { files: TrayFile[]; busy: b
         </p>
       ) : null}
       {result ? (
-        <p class={result.failed.length ? "error" : "ok"} role="status">
+        <p class={result.failed.length ? "error" : result.stopped ? "hint" : "ok"} role="status">
           {result.stopped ? t("batch.stopped", { n: result.done }) : t("batch.done", { n: result.done })}
           {result.failed.length ? t("batch.failed", { names: list(result.failed) }) : null}
         </p>

@@ -765,7 +765,7 @@ export const en: Record<MessageKey, string> = {
   "file.encrypted": "This is an encrypted age file (age is an open encryption format). Enter the passphrase or private key in Decrypt below to see the content.",
   "findings.title": "Found in this file",
   "findings.none": "No metadata that could reveal your identity was found.",
-  "findings.unchecked": "Checking this file took too long, so it was stopped. We don't know whether it contains metadata. You can remove it from the tray and add it again. Pressing “Remove” reads the file again too, which may take just as long; you can press “Stop” to cancel.",
+  "findings.unchecked": "Checking this file took too long, so it was stopped. We don't know whether it contains metadata. You can remove it from the tray and add it again. Pressing “Remove” reads the file again too, which may take just as long.",
   "findings.uncheckedError": "This file couldn't be checked: its structure is damaged, so we don't know whether it contains metadata. Pressing “Remove” tries again and explains what went wrong if it can't.",
   "findings.uncheckedUnsupported": "This file couldn't be checked: it uses a form Gears doesn't support yet (for example encryption) or is too large, so we don't know whether it contains metadata. Pressing “Remove” explains why.",
   "findings.partial": "The check stopped partway through. The items above are only what was found before it stopped; the file may contain more metadata.",
