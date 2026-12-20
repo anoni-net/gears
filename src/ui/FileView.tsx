@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { VIDEO_FORMATS, isMedia, isPhoto } from "../core/bytes.ts";
 import { CONTENT_FINDINGS, type Report, type RunOptions, ToolError } from "../core/tool.ts";
-import type { TrayFile, Version } from "../core/tray.ts";
+import { Stopped, type TrayFile, type Version } from "../core/tray.ts";
 import { list, t, tDynamic } from "../i18n/index.ts";
 import { tray } from "../state.ts";
 import { editorTools, fileTools } from "../tools/index.ts";
@@ -21,6 +21,7 @@ import { PRIVATE_FORMATS, type Scanned, decodeCodeFromBlob } from "./qr-scan.ts"
 import { outputName } from "./output-name.ts";
 import { providerText } from "./provider-text.ts";
 import { CopyButton } from "./CopyButton.tsx";
+import { StopButton } from "./StopButton.tsx";
 import { routeUrl } from "../router.ts";
 import { track } from "./analytics.ts";
 import { type Reason, type ShelfEntry, buildShelf } from "./shelf.ts";
@@ -136,7 +137,8 @@ function FindingList({ findings }: { findings: Version["findings"] }) {
 }
 
 // 文件的註解與追蹤修訂：預設保留，讀者勾選之後才拿掉
-function ContentChoices({ version, busy, onApply }: { version: Version; busy: boolean; onApply?: (options: RunOptions) => void }) {
+function ContentChoices({ version, busy, running, onApply }: { version: Version; busy: boolean; running: boolean; onApply?: (options: RunOptions) => void }) {
+  const apply = useRef<HTMLButtonElement>(null);
   const hasComments = version.findings.some((f) => f.code === "doc-comments");
   const hasRevisions = version.findings.some((f) => f.code === "revisions");
   const [removeComments, setRemoveComments] = useState(false);
@@ -164,11 +166,13 @@ function ContentChoices({ version, busy, onApply }: { version: Version; busy: bo
       ) : null}
       <button
         type="button"
+        ref={apply}
         disabled={busy || (!removeComments && !acceptRevisions)}
         onClick={() => onApply({ removeComments: hasComments && removeComments, acceptRevisions: hasRevisions && acceptRevisions })}
       >
         {t("content.apply")}
       </button>
+      <StopButton active={running} focus={apply} />
     </div>
   );
 }
@@ -177,7 +181,19 @@ const UNCHECKED_TEXT = { timeout: "findings.unchecked", error: "findings.uncheck
 
 // 文件的註解、追蹤修訂與附加檔案是內容，清除之後仍然在，跟中繼資料分開列
 // scope：沒有找到中繼資料時，說明只檢查了中繼資料。處理過之後「接下來」已經寫了畫面上的內容與下一步，不重複
-function Findings({ version, busy, onApply, scope = true }: { version: Version; busy?: boolean; onApply?: (options: RunOptions) => void; scope?: boolean }) {
+function Findings({
+  version,
+  busy,
+  running = false,
+  onApply,
+  scope = true,
+}: {
+  version: Version;
+  busy?: boolean;
+  running?: boolean;
+  onApply?: (options: RunOptions) => void;
+  scope?: boolean;
+}) {
   const metadata = version.findings.filter((f) => !CONTENT_FINDINGS.includes(f.code));
   const content = version.findings.filter((f) => CONTENT_FINDINGS.includes(f.code));
   return (
@@ -207,7 +223,7 @@ function Findings({ version, busy, onApply, scope = true }: { version: Version; 
           <h3>{t("findings.content")}</h3>
           <FindingList findings={content} />
           <p class="hint">{t("findings.contentNote")}</p>
-          <ContentChoices version={version} busy={!!busy} onApply={onApply} key={version.id} />
+          <ContentChoices version={version} busy={!!busy} running={running} onApply={onApply} key={version.id} />
         </div>
       ) : null}
     </>
@@ -485,8 +501,11 @@ function ShelfRowBody({ id, applied, reason }: { id: string; applied: boolean; r
   );
 }
 
-function ShelfItem({ entry, busy, primary, onAct }: { entry: ShelfEntry; busy: boolean; primary: boolean; onAct(): void }) {
+function ShelfItem({ entry, busy, running, primary, onAct }: { entry: ShelfEntry; busy: boolean; running: boolean; primary: boolean; onAct(): void }) {
   const { id, kind, actionable, applied, reason } = entry;
+  const ref = useRef<HTMLButtonElement>(null);
+  // 清除這類直接處理的工具，處理超過一秒半時在旁邊出現「停止」
+  const stop = kind === "file" ? <StopButton active={running} focus={ref} /> : null;
   const inShell = !!useShellSlots();
   // 按鈕只寫動詞（AGENTS.md「設計語言」的動作）：直接處理的寫動作本身（清除），會打開編輯畫面或另一個工具的一律寫「打開」，
   // 同一列已經有工具名稱。讀螢幕軟體唸的名稱帶上工具名稱，一整列的「打開」才分得出來
@@ -495,9 +514,12 @@ function ShelfItem({ entry, busy, primary, onAct }: { entry: ShelfEntry; busy: b
   const action = !actionable ? (
     applied ? null : <span class="hint nothing">{t("tools.nothing")}</span>
   ) : (
-    <button type="button" class={primary ? "primary" : ""} disabled={busy} onClick={onAct} aria-label={named}>
-      {busy && kind === "file" ? t("tools.busy") : label}
-    </button>
+    <>
+      <button type="button" ref={ref} class={primary ? "primary" : ""} disabled={busy} onClick={onAct} aria-label={named}>
+        {busy && kind === "file" ? t("tools.busy") : label}
+      </button>
+      {stop}
+    </>
   );
   // 視窗式外殼的檢閱器：照 macOS 的「打開檔案的應用程式」清單，一整列就是按鈕，左邊是分組色的圖示色塊，
   // 動作寫在列尾。讀螢幕軟體唸的名稱跟原本的按鈕相同
@@ -505,13 +527,24 @@ function ShelfItem({ entry, busy, primary, onAct }: { entry: ShelfEntry; busy: b
     return (
       <li class="sh-shelf-item">
         {actionable ? (
-          <button type="button" class={primary ? "sh-shelf-row is-primary" : "sh-shelf-row"} disabled={busy} onClick={onAct} aria-label={named ?? label} title={tDynamic(`tool.${id}.desc`)}>
-            <ShelfRowBody id={id} applied={applied} reason={reason} />
-            <span class="sh-shelf-act">
-              {busy && kind === "file" ? t("tools.busy") : label}
-              {kind === "file" ? null : <Icon name="chevron-right" />}
-            </span>
-          </button>
+          <>
+            <button
+              type="button"
+              ref={ref}
+              class={primary ? "sh-shelf-row is-primary" : "sh-shelf-row"}
+              disabled={busy}
+              onClick={onAct}
+              aria-label={named ?? label}
+              title={tDynamic(`tool.${id}.desc`)}
+            >
+              <ShelfRowBody id={id} applied={applied} reason={reason} />
+              <span class="sh-shelf-act">
+                {busy && kind === "file" ? t("tools.busy") : label}
+                {kind === "file" ? null : <Icon name="chevron-right" />}
+              </span>
+            </button>
+            {stop}
+          </>
         ) : (
           <div class="sh-shelf-row static" title={tDynamic(`tool.${id}.desc`)}>
             <ShelfRowBody id={id} applied={applied} reason={reason} />
@@ -613,17 +646,24 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
   const [screenFound, setScreenFound] = useState<{ version: number; boxes: Box[]; maybe: Box[] } | null>(null);
   const canRedact = editorTools.some((tool) => tool.id === "redact" && tool.accepts(current.format));
 
-  const run = async (toolId: string, options?: RunOptions) => {
+  // 哪一處發起的清除：工具列表與「接下來」是 tools，文件內容的選項是 content。「停止」只出現在發起的那一處
+  const [running, setRunning] = useState<"tools" | "content" | null>(null);
+  const run = async (toolId: string, options?: RunOptions, from: "tools" | "content" = "tools") => {
     const tool = fileTools.find((x) => x.id === toolId)!;
     setError(undefined);
+    setRunning(from);
     try {
       await tray.apply(file.id, tool, options);
     } catch (e) {
+      // 讀者按了停止，檔案維持原樣，不顯示錯誤
+      if (e instanceof Stopped) return;
       setError(
         e instanceof ToolError
           ? t(e.reason === "broken" ? "tool.error.broken" : "tool.error.unsupported")
           : t("tool.error.verify"),
       );
+    } finally {
+      setRunning(null);
     }
   };
 
@@ -749,7 +789,8 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
                 version={current}
                 busy={busy}
                 scope={!next.length}
-                onApply={current.large ? undefined : (options) => void run("strip-metadata", options)}
+                running={running === "content"}
+                onApply={current.large ? undefined : (options) => void run("strip-metadata", options, "content")}
               />
             </>
           ) : (
@@ -765,7 +806,7 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
               <h3>{tDynamic(`desk.group.${group.id}`)}</h3>
               <ul class="shelf">
                 {group.entries.map((entry) => (
-                  <ShelfItem key={entry.id} entry={entry} busy={busy} primary={entry.id === primaryId} onAct={() => act(entry)} />
+                  <ShelfItem key={entry.id} entry={entry} busy={busy} running={running === "tools"} primary={entry.id === primaryId} onAct={() => act(entry)} />
                 ))}
               </ul>
             </div>

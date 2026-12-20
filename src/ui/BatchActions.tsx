@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { TrayFile } from "../core/tray.ts";
 import { writeZip } from "../core/zip.ts";
 import { list, t } from "../i18n/index.ts";
@@ -7,6 +7,7 @@ import { fileTools } from "../tools/index.ts";
 import { outputName } from "./output-name.ts";
 import { track } from "./analytics.ts";
 import { useWorking } from "./working.ts";
+import { StopButton } from "./StopButton.tsx";
 
 // 暫存區有兩個以上的檔案時，一次清除全部的中繼資料、一次下載成一個壓縮檔。
 // 壓縮檔裡的檔名跟單檔下載一樣不沿用原檔名，時間由 src/core/zip.ts 統一成 1980-01-01。
@@ -29,7 +30,7 @@ function save(blob: Blob, name: string) {
 // 一次處理整個暫存區的狀態與動作。暫存區的下方（BatchActions）與視窗式外殼的「檔案」選單共用
 export function useBatch(files: TrayFile[], busy: boolean) {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [result, setResult] = useState<{ done: number; failed: string[] } | null>(null);
+  const [result, setResult] = useState<{ done: number; failed: string[]; stopped: boolean } | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [zipping, setZipping] = useState(false);
   useWorking(!!progress || zipping);
@@ -80,15 +81,17 @@ export function useBatch(files: TrayFile[], busy: boolean) {
 // 不放一次清除的按鈕。原本在查證的畫面上，最顯眼的按鈕是清除，跟讀者要保留證據的需求相反
 export function BatchActions({ files, busy, keep }: { files: TrayFile[]; busy: boolean; keep: boolean }) {
   const { progress, result, skipped, zipping, pending, working, stripAll, downloadAll } = useBatch(files, busy);
+  const strip = useRef<HTMLButtonElement>(null);
   if (files.length < 2) return null;
 
   return (
     <div class="batch" data-testid="batch">
       {keep ? null : (
-        <button type="button" class={pending ? "primary" : ""} disabled={working || !pending} onClick={stripAll}>
+        <button type="button" ref={strip} class={pending ? "primary" : ""} disabled={working || !pending} onClick={stripAll}>
           {pending ? t("batch.strip", { n: pending }) : t("batch.nothing")}
         </button>
       )}
+      <StopButton active={progress !== null} focus={strip} batch />
       <button type="button" disabled={working} onClick={downloadAll}>
         {zipping ? t("batch.zipping") : t("batch.download")}
       </button>
@@ -98,8 +101,8 @@ export function BatchActions({ files, busy, keep }: { files: TrayFile[]; busy: b
         </p>
       ) : null}
       {result ? (
-        <p class={result.failed.length ? "error" : "ok"} role="status">
-          {t("batch.done", { n: result.done })}
+        <p class={result.failed.length ? "error" : result.stopped ? "hint" : "ok"} role="status">
+          {result.stopped ? t("batch.stopped", { n: result.done }) : t("batch.done", { n: result.done })}
           {result.failed.length ? t("batch.failed", { names: list(result.failed) }) : null}
         </p>
       ) : null}
