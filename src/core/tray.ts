@@ -48,6 +48,7 @@ export interface TrayState {
   files: TrayFile[];
   selected: number | null;
   busy: boolean;
+  stoppable: boolean; // 清除正在 Worker 裡執行，可以按「停止」
   failed: string[]; // 沒有辦法讀取的檔名，例如超過瀏覽器記憶體上限的檔案
 }
 
@@ -67,6 +68,38 @@ export interface ReadResult {
 // 卡住時可以結束那個 Worker，不占住頁面。檢查沒有完成時丟出 InspectIncomplete，
 // 其他錯誤代表 Worker 用不了（舊瀏覽器、腳本載入失敗），改在這裡檢查
 export type Inspector = (blob: Blob) => Promise<ReadResult>;
+
+// 清除交給 Worker 執行（src/ui/parse-client.ts）。讀者按「停止」時 signal 中斷，丟出 Stopped。
+// Worker 用不了時丟出 WorkerUnavailable，改在頁面裡執行
+export interface RunRequest {
+  tool: string;
+  blob: Blob;
+  format: Format;
+  large: boolean;
+  options?: RunOptions;
+}
+
+export interface RunOutput {
+  blob: Blob;
+  report: Report;
+}
+
+export type Runner = (request: RunRequest, signal: AbortSignal) => Promise<RunOutput>;
+
+export class WorkerUnavailable extends Error {
+  constructor() {
+    super("worker unavailable");
+    this.name = "WorkerUnavailable";
+  }
+}
+
+// 讀者按了「停止」。不算失敗：不記使用統計，畫面也不顯示錯誤
+export class Stopped extends Error {
+  constructor() {
+    super("stopped");
+    this.name = "Stopped";
+  }
+}
 
 export class InspectIncomplete extends Error {
   constructor(readonly reason: Unchecked = "timeout") {
@@ -126,8 +159,31 @@ export interface TrayHooks {
   unchecked?(reason: Unchecked): void; // 檢查沒有完成
 }
 
-export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = {}, inspector?: Inspector) {
-  let state: TrayState = { files: [], selected: null, busy: false, failed: [] };
+export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = {}, inspector?: Inspector, runner?: Runner) {
+  let state: TrayState = { files: [], selected: null, busy: false, stoppable: false, failed: [] };
+  let running: AbortController | null = null;
+
+  // Worker 用不了時，或沒有傳入 runner 時（單元測試），在頁面裡執行
+  const runHere = async (tool: Tool, version: Version, options?: RunOptions): Promise<RunOutput> => {
+    if (version.large) return tool.runLarge!(version.blob, version.format);
+    const { data, report } = await tool.run(new Uint8Array(await version.blob.arrayBuffer()), version.format, options);
+    return { blob: new Blob([data as Uint8Array<ArrayBuffer>]), report };
+  };
+
+  const runTool = async (tool: Tool, version: Version, options?: RunOptions): Promise<RunOutput> => {
+    if (!runner) return runHere(tool, version, options);
+    running = new AbortController();
+    set({ stoppable: true });
+    try {
+      return await runner({ tool: tool.id, blob: version.blob, format: version.format, large: version.large, ...(options ? { options } : {}) }, running.signal);
+    } catch (error) {
+      if (!(error instanceof WorkerUnavailable)) throw error;
+    } finally {
+      running = null;
+      set({ stoppable: false });
+    }
+    return runHere(tool, version, options);
+  };
   const listeners = new Set<Listener>();
   let nextId = 1;
 
@@ -246,32 +302,31 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
       }
       set({ busy: true });
       try {
-        if (large) {
-          const { blob, report } = await tool.runLarge!(current.blob, current.format);
-          await addVersion(fileId, blob, tool.id, report);
-        } else {
-          const input = new Uint8Array(await current.blob.arrayBuffer());
-          const { data, report } = await tool.run(input, current.format, options);
-          await addVersion(fileId, new Blob([data as Uint8Array<ArrayBuffer>]), tool.id, report);
-        }
+        const { blob, report } = await runTool(tool, current, options);
+        await addVersion(fileId, blob, tool.id, report);
         hooks.versioned?.(tool.id);
       } catch (error) {
-        hooks.failed?.(tool.id, error, large);
+        if (!(error instanceof Stopped)) hooks.failed?.(tool.id, error, large);
         throw error;
       } finally {
         set({ busy: false });
       }
     },
 
-    // 這個工具能處理目前這個版本，而且檔案裡有它能處理的資訊。檢查沒有完成的不算：清除還在頁面裡執行、
-    // 沒有逾時，一次清除全部時不把可能卡住的檔案排進去
+    // 讀者按「停止」：結束正在 Worker 裡執行的清除。一次清除全部時，後面的檔案也不處理
+    stop() {
+      running?.abort();
+    },
+
+    // 這個工具能處理目前這個版本，而且檔案裡有它能處理的資訊。檢查太久停下來、什麼都沒找到的不算：
+    // 一次清除全部時不把可能卡住的檔案排進去，讀者可以單獨按清除
     needs(tool: Tool, version: Version): boolean {
       const usable = version.large ? !!tool.acceptsLarge?.(version.format) : tool.accepts(version.format);
       return usable && version.findings.some((f) => tool.resolves.includes(f.code));
     },
 
     // 一次處理暫存區裡所有需要處理的檔案。逐一處理，一個失敗不影響其他的
-    async applyAll(tool: Tool, onProgress?: (done: number, total: number) => void): Promise<{ done: number; failed: string[] }> {
+    async applyAll(tool: Tool, onProgress?: (done: number, total: number) => void): Promise<{ done: number; failed: string[]; stopped: boolean }> {
       const targets = state.files.filter((f) => this.needs(tool, f.versions.at(-1)!));
       const failed: string[] = [];
       let done = 0;
@@ -280,12 +335,13 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
         try {
           await this.apply(file.id, tool);
           done++;
-        } catch {
+        } catch (error) {
+          if (error instanceof Stopped) return { done, failed, stopped: true };
           failed.push(file.name);
         }
       }
       onProgress?.(targets.length, targets.length);
-      return { done, failed };
+      return { done, failed, stopped: false };
     },
 
     // 編輯畫面產生的結果也走這裡：先實際解碼一次，再當成新版本加在檔案底下

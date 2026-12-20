@@ -11,6 +11,7 @@ import { editorTools, fileTools } from "../../tools/index.ts";
 import { COMMIT, COMMIT_URL, VERSION } from "../../version.ts";
 import { browserDeclines, optedOut, setOptedOut } from "../analytics.ts";
 import { useBatch } from "../BatchActions.tsx";
+import { StopButton } from "../StopButton.tsx";
 import { callout } from "../callout.ts";
 import { DeskIntro } from "../DeskIntro.tsx";
 import { fileIcon } from "../file-icon.ts";
@@ -656,7 +657,8 @@ export function Shell(props: ShellProps) {
             <span>{files.length ? t("shell.status.files", { n: files.length }) : t("shell.status.empty")}</span>
             {busy ? <span role="status">{t("common.working")}</span> : null}
             {batch.progress ? <span role="status">{t("batch.progress", { done: batch.progress.done, total: batch.progress.total })}</span> : null}
-            {batch.result ? <span role="status">{t("batch.done", { n: batch.result.done })}</span> : null}
+            <StopButton active={batch.progress !== null} />
+            {batch.result ? <span role="status">{t(batch.result.stopped ? "batch.stopped" : "batch.done", { n: batch.result.done })}</span> : null}
             {failed.length ? (
               <span class="sh-status-error" role="alert">
                 {t("shell.status.failed", { n: failed.length })}

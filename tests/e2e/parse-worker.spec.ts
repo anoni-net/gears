@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./guard.ts";
 
 // 放進暫存區的檔案在 Worker 裡檢查（src/ui/parse-client.ts）。解析卡住時時間到就結束那個 Worker，
@@ -69,4 +70,67 @@ test("結構讀不下去的檔案標成沒有完成檢查，說明跟逾時不�
   await page.getByTestId("file-input").setInputFiles({ name: "cut.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0x10, 0x00, 0x45]) });
   await expect(page.locator(".tray li.item").first()).toContainText("沒有完成檢查");
   await expect(page.getByTestId("findings-unchecked")).toContainText("檔案的結構有問題");
+});
+
+// 清除在 Worker 裡執行。這個大小的檔案，Worker 清除完的結果攔下來，模擬清除卡住
+const hangRun = (size: number) => {
+  const Original = window.Worker;
+  window.Worker = class extends Original {
+    stuck = false;
+    override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+      const m = message as { kind?: string; blob?: Blob } | null;
+      if (m?.kind === "run" && m.blob instanceof Blob && m.blob.size === size) this.stuck = true;
+      super.postMessage(message, options as StructuredSerializeOptions);
+    }
+    override set onmessage(handler: ((event: MessageEvent) => void) | null) {
+      super.onmessage = handler && ((event: MessageEvent) => (this.stuck && event.data?.type === "ran" ? undefined : handler.call(this, event)));
+    }
+    override get onmessage() {
+      return super.onmessage;
+    }
+  };
+};
+
+test("清除卡住時出現「停止」，按下之後檔案維持原樣、沒有錯誤訊息，焦點回到清除", async ({ page }) => {
+  const stuck = html("stuck-stuck-stuck");
+  await page.addInitScript(hangRun, stuck.length);
+  await page.goto("./");
+  await page.getByTestId("file-input").setInputFiles([
+    { name: "stuck.html", mimeType: "text/html", buffer: stuck },
+    { name: "ok.html", mimeType: "text/html", buffer: html("ok") },
+  ]);
+  await expect(page.locator(".tray li.item")).toHaveCount(2);
+  await page.locator(".tray li.item").nth(0).getByRole("button").first().click();
+  const clear = page.getByRole("button", { name: "清除", exact: true });
+  await clear.click();
+  const stop = page.getByTestId("stop");
+  await expect(stop).toBeVisible();
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+  await stop.click();
+  await expect(stop).toHaveCount(0);
+  await expect(clear).toBeEnabled();
+  await expect(clear).toBeFocused();
+  await expect(page.locator("p.error")).toHaveCount(0);
+  await expect(page.getByTestId("history-current")).toHaveCount(0);
+  // 另一個檔案照常可以清除
+  await page.locator(".tray li.item").nth(1).getByRole("button").first().click();
+  await clear.click();
+  await expect(page.getByTestId("history-current").getByText("清除中繼資料", { exact: true })).toBeVisible();
+});
+
+test("一次清除全部時按「停止」，結束這一批，說明清除了幾個", async ({ page }) => {
+  const stuck = html("stuck-stuck-stuck");
+  await page.addInitScript(hangRun, stuck.length);
+  await page.goto("./");
+  await page.getByTestId("file-input").setInputFiles([
+    { name: "ok.html", mimeType: "text/html", buffer: html("ok") },
+    { name: "stuck.html", mimeType: "text/html", buffer: stuck },
+    { name: "later.html", mimeType: "text/html", buffer: html("later-later") },
+  ]);
+  await page.getByRole("button", { name: "清除 3 個檔案的中繼資料" }).click();
+  await page.getByTestId("stop").click();
+  await expect(page.getByText("已經停止，清除了 1 個檔案，其他的維持原樣。")).toBeVisible();
+  await expect(page.locator(".tray li.item").nth(1)).toContainText("找到 1 項");
+  await expect(page.locator(".tray li.item").nth(2)).toContainText("找到 1 項");
 });
