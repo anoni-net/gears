@@ -12,6 +12,7 @@ export interface ParseRequest {
 export type ParseReply =
   | { type: "ready" } // 這支程式載入了。之前就出錯代表 Worker 用不了，畫面改在頁面裡檢查
   | { type: "unavailable" } // 解析的程式載入不了，同上
+  | { type: "loaded" } // 解析的程式載入了，畫面那一側從這時開始計算逾時
   | { type: "result"; result: ReadResult }
   | { type: "error" }; // 解析時出錯，當成沒有完成檢查
 
@@ -25,6 +26,7 @@ self.onmessage = async ({ data }: MessageEvent<ParseRequest>) => {
     post({ type: "unavailable" });
     return;
   }
+  post({ type: "loaded" });
   try {
     post({ type: "result", result: await read(data.blob) });
   } catch {

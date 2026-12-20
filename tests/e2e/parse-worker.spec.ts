@@ -29,13 +29,20 @@ test("卡住的檔案標成沒有完成檢查，其他檔案照常，卡住的�
   const stuck = html("stuck-stuck-stuck");
   await page.addInitScript((size: number) => {
     (window as unknown as { __gearsParseTimeout: number }).__gearsParseTimeout = 1500;
-    // 這個大小的檔案不交給 Worker，模擬解析卡住
+    // 這個大小的檔案，Worker 載入解析的程式之後的結果攔下來，模擬解析卡住
     const Original = window.Worker;
     window.Worker = class extends Original {
+      stuck = false;
       override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
         const blob = (message as { blob?: Blob } | null)?.blob;
-        if (blob instanceof Blob && blob.size === size) return;
+        if (blob instanceof Blob && blob.size === size) this.stuck = true;
         super.postMessage(message, options as StructuredSerializeOptions);
+      }
+      override set onmessage(handler: ((event: MessageEvent) => void) | null) {
+        super.onmessage = handler && ((event: MessageEvent) => (this.stuck && event.data?.type === "result" ? undefined : handler.call(this, event)));
+      }
+      override get onmessage() {
+        return super.onmessage;
       }
     };
   }, stuck.length);
@@ -48,6 +55,8 @@ test("卡住的檔案標成沒有完成檢查，其他檔案照常，卡住的�
   await expect(items).toHaveCount(2);
   await expect(items.nth(0)).toContainText("找到 1 項");
   await expect(items.nth(1)).toContainText("沒有完成檢查");
+  // 一次清除全部時只排進檢查完的檔案
+  await expect(page.getByRole("button", { name: "清除 1 個檔案的中繼資料" })).toBeVisible();
 
   await items.nth(1).getByRole("button").first().click();
   await expect(page.getByTestId("findings-unchecked")).toBeVisible();

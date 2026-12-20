@@ -18,6 +18,8 @@ test("檢查沒有完成：檔案照樣放進暫存區，只判斷格式，標�
   expect(version.findings).toEqual([]);
   expect(version.unchecked).toBe(true);
   expect(unchecked).toBe(1);
+  // 一次清除全部時不排進去（清除還在頁面裡執行，沒有逾時），單獨按清除照樣可以
+  expect(tray.needs(stripMetadata, version)).toBe(false);
   // 清除照樣可以用，清除之後的版本由 inspector 再檢查一次
   await tray.apply(tray.get().files[0]!.id, stripMetadata);
   expect(tray.get().files[0]!.versions.at(-1)!.unchecked).toBe(true);

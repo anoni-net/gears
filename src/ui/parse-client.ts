@@ -10,6 +10,10 @@ import workerUrl from "./parse.worker.ts?worker&url";
 
 const MB = 1024 * 1024;
 
+// 建立 Worker 到解析的程式載入完成的上限。第一次載入、網路慢（Tor Browser）時要下載程式，這段不算進解析的逾時，
+// 超過時當成 Worker 用不了，改在頁面裡檢查
+const LOAD_TIMEOUT = 20_000;
+
 // 依檔案大小放寬，最多 60 秒。大檔案只讀開頭與結構，也套同一個上限
 export const parseTimeout = (size: number) => {
   const override = (globalThis as { __gearsParseTimeout?: number }).__gearsParseTimeout; // 瀏覽器測試用
@@ -30,26 +34,29 @@ export function inspectInWorker(blob: Blob): Promise<ReadResult> {
       reject(error);
       return;
     }
-    let ready = false;
+    let loaded = false;
     const finish = (settle: () => void) => {
       clearTimeout(timer);
       worker.terminate();
       settle();
     };
-    const timer = setTimeout(() => finish(() => reject(new InspectIncomplete())), parseTimeout(blob.size));
+    let timer = setTimeout(() => finish(() => reject(new Error("parse worker did not load"))), LOAD_TIMEOUT);
     worker.onmessage = ({ data }: MessageEvent<ParseReply>) => {
-      if (data.type === "ready") {
-        ready = true;
+      if (data.type === "ready") return;
+      if (data.type === "loaded") {
+        loaded = true;
+        clearTimeout(timer);
+        timer = setTimeout(() => finish(() => reject(new InspectIncomplete())), parseTimeout(blob.size));
         return;
       }
       if (data.type === "result") finish(() => resolve(data.result));
       else if (data.type === "unavailable") finish(() => reject(new Error("parse worker unavailable")));
       else finish(() => reject(new InspectIncomplete()));
     };
-    // 載入之前出錯是 Worker 用不了，暫存區改在頁面裡檢查。之後的錯誤當成沒有完成檢查，不在頁面裡重來一次
+    // 解析的程式載入之前出錯是 Worker 用不了，暫存區改在頁面裡檢查。之後的錯誤當成沒有完成檢查，不在頁面裡重來一次
     worker.onerror = (event) => {
       event.preventDefault();
-      finish(() => reject(ready ? new InspectIncomplete() : new Error("parse worker unavailable")));
+      finish(() => reject(loaded ? new InspectIncomplete() : new Error("parse worker unavailable")));
     };
     worker.postMessage({ blob } satisfies ParseRequest);
   });

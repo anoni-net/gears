@@ -248,10 +248,11 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
       }
     },
 
-    // 這個工具能處理目前這個版本，而且檔案裡有它能處理的資訊。檢查沒有完成的也算，不知道有沒有
+    // 這個工具能處理目前這個版本，而且檔案裡有它能處理的資訊。檢查沒有完成的不算：清除還在頁面裡執行、
+    // 沒有逾時，一次清除全部時不把可能卡住的檔案排進去
     needs(tool: Tool, version: Version): boolean {
       const usable = version.large ? !!tool.acceptsLarge?.(version.format) : tool.accepts(version.format);
-      return usable && (!!version.unchecked || version.findings.some((f) => tool.resolves.includes(f.code)));
+      return usable && version.findings.some((f) => tool.resolves.includes(f.code));
     },
 
     // 一次處理暫存區裡所有需要處理的檔案。逐一處理，一個失敗不影響其他的
