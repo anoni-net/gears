@@ -8,6 +8,7 @@
 //   送出端 → {"t":"file","i":0}、資料塊…、{"t":"end","i":0}，每個檔案依序送
 //   接收端 → {"t":"done","ok":[true,…]}，每個檔案的 SHA-256 對不對得上
 
+import { safeName } from "../../core/filename.ts";
 import { sha256 } from "@noble/hashes/sha2.js";
 
 // 每塊 64 KB：各瀏覽器的 max-message-size 都容得下（Safari 與 Chrome 是 256 KB），
@@ -59,7 +60,7 @@ export function parseMessage(text: string): Message {
         )
           throw new Error("bad-message");
       }
-      return { t: "files", files: files.map((f) => ({ name: f.name, size: f.size, type: f.type, sha256: f.sha256 })) };
+      return { t: "files", files: files.map((f) => ({ name: safeName(f.name), size: f.size, type: f.type, sha256: f.sha256 })) };
     }
     case "accept":
     case "decline":

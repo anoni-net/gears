@@ -1,4 +1,5 @@
 import { type Format, MIME, sniff } from "./bytes.ts";
+import { safeName } from "./filename.ts";
 import { type Finding, LARGE_FILE, type Report, type RunOptions, type Tool, ToolError } from "./tool.ts";
 
 // 檔案暫存區。所有工具共用，每次處理產生一個新版本、原檔保留，可以退回上一步。
@@ -136,14 +137,16 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
             const { format, findings, large } = await read(file);
             added.push({
               id: nextId++,
-              name: file.name,
+              name: safeName(file.name),
               addedAt: Date.now(),
               ...(intent ? { intent } : {}),
               ...(sample ? { sample } : {}),
-              versions: [{ id: nextId++, tool: origin, blob: file, format, findings, large }],
+              // 類型照自己判斷的格式，不用檔案或傳送的對方宣告的類型。宣告成 text/html 的 JPEG
+              // 用 blob: 網址另開分頁時，會被當成這個網站的網頁打開
+              versions: [{ id: nextId++, tool: origin, blob: new Blob([file], { type: MIME[format] }), format, findings, large }],
             });
           } catch {
-            failed.push(file.name);
+            failed.push(safeName(file.name));
           }
         }
       } finally {

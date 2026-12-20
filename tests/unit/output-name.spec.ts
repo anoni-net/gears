@@ -27,3 +27,15 @@ test("加入時就是加密檔，名稱裡有原本的副檔名才留著", () =>
   expect(outputName(file("gears-3.txt.age", [null, "age"]), 0)).toBe("gears-1.txt.age");
   expect(outputName(file("secret.age", [null, "age"]), 0)).toBe("gears-1.age");
 });
+
+test("判斷不出格式時，會被系統直接執行的副檔名不沿用", () => {
+  expect(outputName(file("invoice.hta", [null, "unknown"]), 0)).toBe("gears-1.bin");
+  expect(outputName(file("page.HTML", [null, "unknown"]), 0)).toBe("gears-1.bin");
+  expect(outputName(file("link.lnk", [null, "unknown"]), 0)).toBe("gears-1.bin");
+  expect(outputName(file("名單.csv", [null, "unknown"]), 0)).toBe("gears-1.csv");
+  // 壓縮檔沿用原本的副檔名，jar、cbz 照樣留著，會執行的換成 zip
+  expect(outputName(file("tool.jar", [null, "zip"]), 0)).toBe("gears-1.jar");
+  expect(outputName(file("evil.exe", [null, "zip"]), 0)).toBe("gears-1.zip");
+  // 加密檔裡面的副檔名也一樣
+  expect(outputName(file("x.hta.age", [null, "age"]), 0)).toBe("gears-1.bin.age");
+});
