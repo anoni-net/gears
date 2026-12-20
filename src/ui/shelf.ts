@@ -93,7 +93,8 @@ export function buildShelf(input: ShelfInput): ShelfGroup[] {
   const entries = new Map<string, ShelfEntry>();
   for (const tool of fileTools) {
     if (!usable(tool, current)) continue;
-    const actionable = tool.resolves.some((code) => found.has(code));
+    // 檢查沒有完成時不知道有沒有中繼資料，照樣可以清除
+    const actionable = !!current.unchecked || tool.resolves.some((code) => found.has(code));
     entries.set(tool.id, { id: tool.id, kind: "file", actionable, applied: applied(tool.id) });
   }
   for (const tool of editorTools) {
@@ -123,7 +124,7 @@ export function buildShelf(input: ShelfInput): ShelfGroup[] {
     [
       "strip-metadata",
       () => {
-        if (receiving || !entries.get("strip-metadata")?.actionable) return undefined;
+        if (receiving || current.unchecked || !entries.get("strip-metadata")?.actionable) return undefined;
         const named = NAMED_FINDINGS.filter((code) => found.has(code)).slice(0, 2);
         return named.length ? { key: "strip", findings: named } : { key: "strip-other" };
       },

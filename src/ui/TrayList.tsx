@@ -32,7 +32,9 @@ function Item({ file, selected, onSelect }: ItemProps) {
         ? t("tray.unsupported")
         : found
           ? t("tray.found", { n: found })
-          : t("tray.clean");
+          : current.unchecked
+            ? t("tray.unchecked")
+            : t("tray.clean");
   return (
     <li class={selected ? "item selected" : "item"}>
       <button type="button" class="pick" aria-current={selected} onClick={() => onSelect(file.id)}>

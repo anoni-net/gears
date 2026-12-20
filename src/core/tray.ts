@@ -16,6 +16,8 @@ export interface Version {
   findings: Finding[];
   report?: Report;
   large: boolean; // 太大、沒有整個讀進記憶體，只能交給支援大檔案的工具（見 LARGE_FILE）
+  // 檢查沒有完成（解析逾時或出錯，見 Inspector），findings 是空的，不代表沒有中繼資料
+  unchecked?: boolean;
 }
 
 export type Intent = "handover" | "send" | "check";
@@ -51,6 +53,59 @@ export type Verifier = (blob: Blob, format: Format) => Promise<void>;
 
 type Listener = () => void;
 
+export interface ReadResult {
+  format: Format;
+  findings: Finding[];
+  large: boolean;
+  unchecked?: boolean;
+}
+
+// 判斷格式並檢查找到的資訊。介面層傳入的版本在 Worker 裡執行（src/ui/parse-client.ts），
+// 卡住時可以結束那個 Worker，不占住頁面。檢查沒有完成時丟出 InspectIncomplete，
+// 其他錯誤代表 Worker 用不了（舊瀏覽器、腳本載入失敗），改在這裡檢查
+export type Inspector = (blob: Blob) => Promise<ReadResult>;
+
+export class InspectIncomplete extends Error {
+  constructor() {
+    super("inspect incomplete");
+    this.name = "InspectIncomplete";
+  }
+}
+
+// 只讀開頭判斷格式，大檔案只讀前 64 KB
+async function sniffBlob(blob: Blob): Promise<Format> {
+  return sniff(new Uint8Array(await (blob.size > LARGE_FILE ? blob.slice(0, 65536) : blob).arrayBuffer()));
+}
+
+// 大檔案只讀開頭判斷格式，交給支援大檔案的工具檢查。Worker 裡也用這一份（src/ui/parse-read.ts）
+export async function readBlob(tools: Tool[], blob: Blob): Promise<ReadResult> {
+  if (blob.size > LARGE_FILE) {
+    const format = await sniffBlob(blob);
+    const findings: Finding[] = [];
+    for (const tool of tools) {
+      if (!tool.acceptsLarge?.(format) || !tool.inspectLarge) continue;
+      try {
+        findings.push(...(await tool.inspectLarge(blob, format)));
+      } catch {
+        // 檢查失敗不影響加入暫存區，清除時會再遇到同樣的問題並停下來
+      }
+    }
+    return { format, findings, large: true };
+  }
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const format = sniff(bytes);
+  const findings: Finding[] = [];
+  for (const tool of tools) {
+    if (!tool.accepts(format)) continue;
+    try {
+      findings.push(...(await tool.inspect(bytes, format)));
+    } catch {
+      // 同上
+    }
+  }
+  return { format, findings, large: false };
+}
+
 // 暫存區發生的事，介面層用來記錄使用統計（src/ui/analytics.ts）。只有工具 id、格式與失敗的原因，
 // 不含檔名與內容
 export interface TrayHooks {
@@ -58,9 +113,10 @@ export interface TrayHooks {
   unreadable?(count: number): void; // 加入時就讀不了的檔案
   versioned?(toolId: string): void; // 處理完成，產生了新版本
   failed?(toolId: string, error: unknown, large: boolean): void; // 處理失敗
+  unchecked?(): void; // 檢查沒有完成
 }
 
-export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = {}) {
+export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = {}, inspector?: Inspector) {
   let state: TrayState = { files: [], selected: null, busy: false, failed: [] };
   const listeners = new Set<Listener>();
   let nextId = 1;
@@ -70,37 +126,17 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
     for (const listener of listeners) listener();
   };
 
-  const inspect = async (bytes: Uint8Array, format: Format) => {
-    const findings: Finding[] = [];
-    for (const tool of tools) {
-      if (!tool.accepts(format)) continue;
-      try {
-        findings.push(...(await tool.inspect(bytes, format)));
-      } catch {
-        // 檢查失敗不影響加入暫存區，清除時會再遇到同樣的問題並停下來
-      }
+  // 檢查沒有完成時仍然放進暫存區，只判斷格式，標成 unchecked。檔案讀不出來（被移動、刪除）時 sniffBlob 會丟出錯誤
+  const read = async (blob: Blob): Promise<ReadResult> => {
+    if (!inspector) return readBlob(tools, blob);
+    try {
+      return await inspector(blob);
+    } catch (error) {
+      if (!(error instanceof InspectIncomplete)) return readBlob(tools, blob);
+      const format = await sniffBlob(blob);
+      hooks.unchecked?.();
+      return { format, findings: [], large: blob.size > LARGE_FILE, unchecked: true };
     }
-    return findings;
-  };
-
-  // 大檔案只讀開頭判斷格式，交給支援大檔案的工具檢查
-  const read = async (blob: Blob): Promise<{ format: Format; findings: Finding[]; large: boolean }> => {
-    if (blob.size > LARGE_FILE) {
-      const format = sniff(new Uint8Array(await blob.slice(0, 65536).arrayBuffer()));
-      const findings: Finding[] = [];
-      for (const tool of tools) {
-        if (!tool.acceptsLarge?.(format) || !tool.inspectLarge) continue;
-        try {
-          findings.push(...(await tool.inspectLarge(blob, format)));
-        } catch {
-          // 同上，清除時會再遇到
-        }
-      }
-      return { format, findings, large: true };
-    }
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    const format = sniff(bytes);
-    return { format, findings: await inspect(bytes, format), large: false };
   };
 
   const updateFile = (id: number, update: (file: TrayFile) => TrayFile) => {
@@ -108,10 +144,10 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
   };
 
   const addVersion = async (fileId: number, input: Blob, toolId: string, report?: Report) => {
-    const { format, findings, large } = await read(input);
+    const { format, findings, large, unchecked } = await read(input);
     const blob = new Blob([input], { type: MIME[format] });
     if (verify && !large) await verify(blob, format);
-    const version: Version = { id: nextId++, tool: toolId, blob, format, findings, report, large };
+    const version: Version = { id: nextId++, tool: toolId, blob, format, findings, report, large, ...(unchecked ? { unchecked } : {}) };
     updateFile(fileId, (f) => ({ ...f, versions: [...f.versions, version] }));
   };
 
@@ -134,7 +170,7 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
       try {
         for (const file of files) {
           try {
-            const { format, findings, large } = await read(file);
+            const { format, findings, large, unchecked } = await read(file);
             added.push({
               id: nextId++,
               name: safeName(file.name),
@@ -143,7 +179,17 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
               ...(sample ? { sample } : {}),
               // 類型照自己判斷的格式，不用檔案或傳送的對方宣告的類型。宣告成 text/html 的 JPEG
               // 用 blob: 網址另開分頁時，會被當成這個網站的網頁打開
-              versions: [{ id: nextId++, tool: origin, blob: new Blob([file], { type: MIME[format] }), format, findings, large }],
+              versions: [
+                {
+                  id: nextId++,
+                  tool: origin,
+                  blob: new Blob([file], { type: MIME[format] }),
+                  format,
+                  findings,
+                  large,
+                  ...(unchecked ? { unchecked } : {}),
+                },
+              ],
             });
           } catch {
             failed.push(safeName(file.name));
@@ -202,7 +248,8 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
       }
     },
 
-    // 這個工具能處理目前這個版本，而且檔案裡有它能處理的資訊
+    // 這個工具能處理目前這個版本，而且檔案裡有它能處理的資訊。檢查沒有完成的不算：清除還在頁面裡執行、
+    // 沒有逾時，一次清除全部時不把可能卡住的檔案排進去
     needs(tool: Tool, version: Version): boolean {
       const usable = version.large ? !!tool.acceptsLarge?.(version.format) : tool.accepts(version.format);
       return usable && version.findings.some((f) => tool.resolves.includes(f.code));

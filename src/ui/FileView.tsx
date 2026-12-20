@@ -182,6 +182,10 @@ function Findings({ version, busy, onApply, scope = true }: { version: Version; 
     <>
       {metadata.length ? (
         <FindingList findings={metadata} />
+      ) : version.unchecked ? (
+        <p class="hint" data-testid="findings-unchecked">
+          {t("findings.unchecked")}
+        </p>
       ) : (
         <>
           <p>{t("findings.none")}</p>
@@ -294,7 +298,7 @@ function Steps({ file, busy }: { file: TrayFile; busy: boolean }) {
   // 復原放在同一行，報告接在下面
   const meta =
     at === 0 ? (
-      inspectable ? (metadata(v).length ? t("history.found", { n: metadata(v).length }) : t("tray.clean")) : null
+      inspectable ? (metadata(v).length ? t("history.found", { n: metadata(v).length }) : v.unchecked ? t("tray.unchecked") : t("tray.clean")) : null
     ) : at === last ? (
       t("history.current")
     ) : (
