@@ -19,7 +19,7 @@ test("HEIC：列出拍攝位置，清除之後下載的檔案找不到任何資�
   await expect(page.getByText("沒有找到可能透露身分的中繼資料。")).toBeVisible();
   await expect(page.getByText("影像、縮圖與旋轉方向，原封不動")).toBeVisible();
 
-  const file = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const file = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   expect(file.name).toBe("gears-1.heic");
   expect(sniff(file.data)).toBe("heic");
   expect((await stripMetadata.inspect(file.data, "heic"))).toEqual([]);

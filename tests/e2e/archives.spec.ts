@@ -12,7 +12,7 @@ async function add(page: Page, name: string, data: Uint8Array) {
 async function clean(page: Page) {
   await page.getByRole("button", { name: "清除", exact: true }).click();
   await expect(page.getByText("沒有找到可能透露身分的中繼資料。")).toBeVisible();
-  return downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  return downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
 }
 
 test("ZIP：列出系統檔與照片的位置，清除後沿用原本的副檔名", async ({ page }) => {

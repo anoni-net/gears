@@ -122,7 +122,7 @@ test("遮蔽時保留拍攝資訊：時間、地點與型號留著，縮圖拿�
   await page.getByRole("button", { name: "套用遮蔽" }).click();
   await expect(page.getByText("拍攝的時間、地點與相機型號（縮圖與相機廠商的私有資料拿掉，旋轉方向重設）")).toBeVisible();
   await expect(page.getByTestId("removed-note")).toContainText("依你的選擇保留了拍攝的時間、地點與相機型號");
-  const file = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const file = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   const info = parseExif(extractExif(file.data, "jpeg")!);
   expect(info).toMatchObject({ model: "SECRET-MODEL", gps: true, thumbnail: false, orientation: 1, dateTime: "2026:10:14 09:30:00" });
 });

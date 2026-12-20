@@ -49,7 +49,7 @@ async function addFile(page: Page, name: string, mimeType: string, data: Uint8Ar
 }
 
 async function download(page: Page): Promise<Uint8Array> {
-  const file = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const file = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   expect(file.name).toMatch(/^gears-1\.(jpg|png)$/);
   return file.data;
 }
@@ -502,7 +502,7 @@ test("下載在檔名那一列，處理前後右欄與預覽的位置不變", as
   await previewLoaded(page);
   // 下載在檔名那一列，不另外佔一塊
   const head = file.locator(".file-head");
-  await expect(head.getByRole("link", { name: "下載" })).toBeVisible();
+  await expect(head.getByRole("button", { name: "下載", exact: true })).toBeVisible();
   expect(await y(".file-head .output")).toBeLessThan(await y(".file-main"));
   // 處理之後預覽與右欄不會被往下推（檔名那一列可能因為下載多出幾 px，不能多出一整塊）
   expect(Math.abs((await y(".file-main")) - before.main)).toBeLessThan(40);

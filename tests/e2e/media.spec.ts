@@ -12,7 +12,7 @@ async function add(page: Page, name: string, data: Uint8Array) {
 async function cleanAndDownload(page: Page, format: Format) {
   await page.getByRole("button", { name: "清除", exact: true }).click();
   await expect(page.getByText("沒有找到可能透露身分的中繼資料。")).toBeVisible();
-  const file = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const file = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   expect(file.name).toBe(`gears-1.${format}`);
   expect(sniff(file.data)).toBe(format);
   expect((await stripMetadata.inspect(file.data, format)).filter((f) => f.code !== "attachments")).toEqual([]);

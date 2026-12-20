@@ -38,7 +38,7 @@ test("縮成常見尺寸：直的照片依高度縮到 1280，輸出 JPEG", asyn
   await page.getByRole("radio", { name: /1280 像素/ }).check();
   await page.getByRole("button", { name: "縮小並重新壓縮" }).click();
   await expect(page.getByText("長邊縮成 1280 像素")).toBeVisible();
-  const file = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const file = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   expect(sniff(file.data)).toBe("jpeg");
   expect(await sizeOf(page, file.data)).toEqual([960, 1280]);
 });
@@ -50,6 +50,6 @@ test("比常見尺寸小的照片不放大，只重新壓縮", async ({ page }) 
   await page.getByRole("button", { name: "縮小並重新壓縮" }).click();
   await expect(page.getByText("用一般的參數（JPEG 品質 85）重新壓縮", { exact: false })).toBeVisible();
   await expect(page.getByText("長邊縮成", { exact: false })).toHaveCount(0);
-  const file = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const file = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   expect(await sizeOf(page, file.data)).toEqual([800, 600]);
 });

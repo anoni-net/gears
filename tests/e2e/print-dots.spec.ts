@@ -50,7 +50,7 @@ test("從任務選掃描的頁面：找到淡黃色，去掉之後追蹤點變�
   await page.getByRole("button", { name: "套用" }).click();
   await expect(page.getByText("接近白色的淡黃色像素改成白色", { exact: false })).toBeVisible();
 
-  const file = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const file = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   expect(sniff(file.data)).toBe("png");
   const [dot, highlighter, text] = await colorsAt(page, file.data, [[4, 4], [60, 106], [60, 44]]);
   expect(dot).toEqual([255, 255, 255]);
@@ -65,7 +65,7 @@ test("轉成黑白：只剩黑與白", async ({ page }) => {
   await page.getByRole("radio", { name: /轉成黑白/ }).check();
   await page.getByRole("button", { name: "套用" }).click();
   await expect(page.getByText("轉成黑白，淡黃色的追蹤點", { exact: false })).toBeVisible();
-  const file = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const file = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   const colors = await colorsAt(page, file.data, [[4, 4], [60, 106], [60, 44], [200, 150]]);
   expect(colors).toEqual([[255, 255, 255], [255, 255, 255], [0, 0, 0], [255, 255, 255]]);
 });
@@ -80,7 +80,7 @@ test("掃描的 PDF：每一頁處理之後組回只有圖片的 PDF", async ({ 
   await page.getByRole("radio", { name: /轉成黑白/ }).check();
   await page.getByRole("button", { name: "套用" }).click();
   await expect(page.getByText("每一頁轉成圖片", { exact: false })).toBeVisible({ timeout: 20000 });
-  const file = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const file = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   expect(sniff(file.data)).toBe("pdf");
   expect((await PDFDocument.load(file.data)).getPageCount()).toBe(1);
 });
