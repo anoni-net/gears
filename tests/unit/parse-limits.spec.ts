@@ -2,7 +2,10 @@ import { expect, test } from "@playwright/test";
 import { concat } from "../../src/core/bytes.ts";
 import { InflateLimitError, inflate } from "../../src/core/inflate.ts";
 import { ToolError } from "../../src/core/tool.ts";
+import { sniff } from "../../src/core/bytes.ts";
 import { entryData, readZip, writeZip } from "../../src/core/zip.ts";
+import { checkDocument } from "../../src/tools/doc-check/index.ts";
+import { stripMetadata } from "../../src/tools/strip-metadata/index.ts";
 import { rebuildExif } from "../../src/tools/redact/keep-exif.ts";
 import { readBoxes } from "../../src/tools/strip-metadata/heif.ts";
 import { inspectMp4, mergeRanges, sampleRanges } from "../../src/tools/strip-metadata/mp4.ts";
@@ -48,7 +51,7 @@ test("zip：解出來比中央目錄宣告的多，當成結構有問題", async
   expect(await reason(() => entryData(zip, entry!))).toBe("broken");
 });
 
-test("zip：兩個項目指到同一段資料，或資料跟中央目錄重疊，就不讀", async () => {
+test("zip：清除時，兩個項目指到同一段資料，或資料跟中央目錄重疊，就不讀", async () => {
   const zip = await writeZip([
     { name: "a.txt", data: bytes("first"), compress: false },
     { name: "b.txt", data: bytes("second"), compress: false },
@@ -57,7 +60,31 @@ test("zip：兩個項目指到同一段資料，或資料跟中央目錄重疊�
   const overlap = zip.slice();
   const second = find(overlap, 0x02014b50, find(overlap, 0x02014b50) + 4);
   u32le(overlap, second + 42, 0);
-  expect(await reason(() => readZip(overlap))).toBe("broken");
+  expect(await reason(() => readZip(overlap, true))).toBe("broken");
+  // 判斷格式與檢查照樣讀得出檔名
+  expect(readZip(overlap).entries).toHaveLength(2);
+});
+
+test("zip：項目重疊的 docx 仍然判斷成 docx，文件開啟前檢查照樣找得到外部連結，清除時停下來", async () => {
+  const rels =
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate" Target="https://example.com/t.dotm" TargetMode="External"/></Relationships>';
+  const zip = await writeZip([
+    { name: "[Content_Types].xml", data: bytes('<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'), compress: true },
+    { name: "word/document.xml", data: bytes('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>'), compress: true },
+    { name: "word/_rels/settings.xml.rels", data: bytes(rels), compress: true },
+    { name: "copy.xml", data: bytes("x"), compress: false },
+  ]);
+  // 最後一項改成指到第一項的資料，大小與 CRC 也照抄，每一項都解得開
+  const records: number[] = [];
+  for (let at = find(zip, 0x02014b50); at >= 0; at = find(zip, 0x02014b50, at + 4)) records.push(at);
+  const [first, , , last] = records;
+  zip.copyWithin(last! + 10, first! + 10, first! + 28);
+  u32le(zip, last! + 42, 0);
+  expect(sniff(zip)).toBe("docx");
+  const check = await checkDocument(zip, "docx");
+  expect(check.partial).toBeUndefined();
+  expect(check.items.map((i) => i.code)).toContain("remote-template");
+  expect(await reason(() => stripMetadata.run(zip, "docx"))).toBe("broken");
 });
 
 test("zip：項目的數量有上限", async () => {

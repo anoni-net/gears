@@ -304,7 +304,7 @@ function excelAuthors(parts: Part[]): Set<string> {
 const isMediaPart = (part: Part) => !isXml(part.name) && !/\.rels$/.test(part.name);
 
 export async function stripOoxml(bytes: Uint8Array, inner: Inner): Promise<RunResult> {
-  const all = await readParts(bytes);
+  const all = await readParts(bytes, true);
   const tally = new Tally();
   const removed = new Set<string>();
   const { removeComments = false, acceptRevisions = false } = inner.options;
