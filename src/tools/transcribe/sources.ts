@@ -159,8 +159,9 @@ function esdsConfig(bytes: Uint8Array, esds: Box): Uint8Array | null {
   return dsi && dsi.tag === 5 ? bytes.slice(dsi.start, dsi.end) : null;
 }
 
-// moov 讀進記憶體之後（bytes 從 moov 的開頭算起），找第一條聲音軌。只支援 AAC，其他回傳 null
-export function aacTrack(bytes: Uint8Array): AacTrack | null {
+// moov 讀進記憶體之後（bytes 從 moov 的開頭算起），找第一條聲音軌。只支援 AAC，其他回傳 null。
+// fileSize 是整個檔案的長度，樣本的位置要落在檔案裡
+export function aacTrack(bytes: Uint8Array, fileSize = Number.MAX_SAFE_INTEGER): AacTrack | null {
   const moov = readBoxes(bytes, 0, bytes.length).find((b) => b.type === "moov");
   if (!moov) return null;
   for (const trak of readBoxes(bytes, payload(moov), moov.end).filter((b) => b.type === "trak")) {
@@ -193,16 +194,23 @@ export function aacTrack(bytes: Uint8Array): AacTrack | null {
     let aot = config[0]! >> 3;
     if (aot === 31 && config.length > 1) aot = 32 + (((config[0]! & 7) << 3) | (config[1]! >> 5));
 
-    // 每個樣本的時間：stts 是一串（個數, 長度）
+    // 每個樣本的時間：stts 是一串（個數, 長度）。個數可以亂寫，只算到樣本數為止
+    let ranges: [number, number][];
+    try {
+      ranges = sampleRanges(bytes, stbl, fileSize);
+    } catch {
+      return null; // 樣本表有問題時改成整個檔案一次解碼
+    }
     const times: number[] = [];
     let t = 0;
     const count = u32be(bytes, payload(stts) + 4);
-    for (let i = 0; i < count; i++) {
+    if (payload(stts) + 8 + count * 8 > stts.end) return null;
+    for (let i = 0; i < count && times.length < ranges.length; i++) {
       const n = u32be(bytes, payload(stts) + 8 + i * 8);
       const delta = u32be(bytes, payload(stts) + 12 + i * 8);
-      for (let k = 0; k < n; k++, t += delta) times.push(t / timescale);
+      for (let k = 0; k < n && times.length < ranges.length; k++, t += delta) times.push(t / timescale);
     }
-    const samples = sampleRanges(bytes, stbl).map(([at, size], i) => ({ at, size, time: times[i] ?? t / timescale }));
+    const samples = ranges.map(([at, size], i) => ({ at, size, time: times[i] ?? t / timescale }));
     return { codec: `mp4a.40.${aot}`, config, sampleRate, channels, timescale, duration: duration / timescale, samples };
   }
   return null;

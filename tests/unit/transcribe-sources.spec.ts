@@ -65,7 +65,7 @@ test("MP3：音訊框之間夾著雜訊時，往後找下一個同步字", () =>
 });
 
 // 一條 AAC 聲音軌：44.1 kHz、雙聲道，3 個樣本分在兩個 chunk
-function aacMoov(sampleEntryVersion = 0) {
+function aacMoov(sampleEntryVersion = 0, sttsCount = 3) {
   const asc = new Uint8Array([0x12, 0x10]); // AAC-LC、44.1 kHz、雙聲道
   const dsi = join(new Uint8Array([5, asc.length]), asc);
   const dc = join(new Uint8Array([4, 13 + dsi.length, 0x40, 0x15]), new Uint8Array(11), dsi);
@@ -76,7 +76,7 @@ function aacMoov(sampleEntryVersion = 0) {
   const stbl = box(
     "stbl",
     full("stsd", u32(1), mp4a),
-    full("stts", u32(1), u32(3), u32(1024)),
+    full("stts", u32(1), u32(sttsCount), u32(1024)),
     full("stsc", u32(2), u32(1), u32(2), u32(1), u32(2), u32(1), u32(1)),
     full("stsz", u32(0), u32(3), u32(100), u32(120), u32(90)),
     full("stco", u32(2), u32(1000), u32(5000)),
@@ -96,6 +96,16 @@ test("MP4：找出 AAC 聲音軌的設定、每個樣本的位置與時間", () 
     { at: 1100, size: 120, time: 1024 / 44100 },
     { at: 5000, size: 90, time: 2048 / 44100 },
   ]);
+});
+
+test("MP4：stts 宣告的個數比樣本多時，只算到樣本數", () => {
+  const track = aacTrack(aacMoov(0, 0xffffffff))!;
+  expect(track.samples.map((s) => s.time)).toEqual([0, 1024 / 44100, 2048 / 44100]);
+});
+
+test("MP4：樣本落在檔案之外時不分段讀，改成整個檔案解碼", () => {
+  expect(aacTrack(aacMoov(), 4000)).toBeNull();
+  expect(aacTrack(aacMoov(), 6000)?.samples).toHaveLength(3);
 });
 
 test("MOV：QuickTime 版本 1 的 sound description 一樣讀得到", () => {

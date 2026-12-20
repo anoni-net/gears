@@ -1,4 +1,5 @@
 import { u32le } from "../../core/bytes.ts";
+import { InflateLimitError, inflate } from "../../core/inflate.ts";
 import { type Finding, type RunResult, ToolError } from "../../core/tool.ts";
 import { type Inner, Tally } from "./package.ts";
 
@@ -31,17 +32,18 @@ function header(bytes: Uint8Array): Header {
   return { flags, mtime: u32le(bytes, 4), name, comment };
 }
 
-async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-  return new Uint8Array(await new Response(new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(stream)).arrayBuffer());
+async function gzip(data: Uint8Array): Promise<Uint8Array> {
+  return new Uint8Array(await new Response(new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
 }
 
 async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
-  // 檔尾記著解壓縮後的大小（除以 2^32 的餘數），太大的先擋下來
+  // 檔尾記著解壓縮後的大小（除以 2^32 的餘數），太大的先擋下來。這個數字可以亂寫，
+  // 解壓縮時另外以 MAX_SIZE 為上限
   if (u32le(bytes, bytes.length - 4) > MAX_SIZE) throw new ToolError("unsupported");
   try {
-    return await pipe(bytes, new DecompressionStream("gzip"));
-  } catch {
-    throw new ToolError("broken");
+    return await inflate(bytes, "gzip", MAX_SIZE);
+  } catch (error) {
+    throw new ToolError(error instanceof InflateLimitError ? "unsupported" : "broken");
   }
 }
 
@@ -52,7 +54,7 @@ export async function stripGzip(bytes: Uint8Array, inner: Inner): Promise<RunRes
   const tally = new Tally();
   if (head.name !== undefined || head.comment !== undefined || head.mtime || head.flags & 4) tally.add("archive-info");
   if (result) tally.merge(result.report.removed);
-  const out = await pipe(result ? result.data : data, new CompressionStream("gzip"));
+  const out = await gzip(result ? result.data : data);
   // 修改時間清成零，作業系統寫成「不明」，各家瀏覽器的輸出才會一致
   out.fill(0, 4, 9);
   out[9] = 255;

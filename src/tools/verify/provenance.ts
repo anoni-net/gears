@@ -1,4 +1,5 @@
 import { ascii, type Format, indexOf, startsWith, u32be, u32le } from "../../core/bytes.ts";
+import { inflate } from "../../core/inflate.ts";
 import { unescapeXml, walkXml } from "../../core/xml.ts";
 import type { C2paCheck } from "./c2pa.ts";
 
@@ -248,11 +249,10 @@ export function fromPngTexts(entries: PngText[]): { generators: Generator[]; tc2
   return { generators, tc260 };
 }
 
-async function inflate(data: Uint8Array): Promise<Uint8Array | undefined> {
+// 壓縮的文字欄位最多解出 4 MB，超過或解不開就略過
+async function inflateText(data: Uint8Array): Promise<Uint8Array | undefined> {
   try {
-    const stream = new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream("deflate"));
-    const out = new Uint8Array(await new Response(stream).arrayBuffer());
-    return out.length <= 4 * 1024 * 1024 ? out : undefined;
+    return await inflate(data, "deflate", 4 * 1024 * 1024);
   } catch {
     return undefined;
   }
@@ -278,7 +278,7 @@ export async function pngTexts(bytes: Uint8Array): Promise<PngText[]> {
     let text: string | undefined;
     if (type === "tEXt") text = latin1.decode(data.subarray(zero + 1));
     else if (type === "zTXt") {
-      const raw = await inflate(data.subarray(zero + 2));
+      const raw = await inflateText(data.subarray(zero + 2));
       text = raw && latin1.decode(raw);
     } else {
       const compressed = data[zero + 1] === 1;
@@ -293,7 +293,7 @@ export async function pngTexts(bytes: Uint8Array): Promise<PngText[]> {
       }
       if (at < 0) continue;
       const body = data.subarray(at);
-      const raw = compressed ? await inflate(body) : body;
+      const raw = compressed ? await inflateText(body) : body;
       text = raw && utf8.decode(raw);
     }
     if (text !== undefined) out.push({ keyword, text });

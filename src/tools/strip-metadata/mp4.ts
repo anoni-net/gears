@@ -81,61 +81,95 @@ function trackInfo(bytes: Uint8Array, trak: Box): Track {
   };
 }
 
-// 每一格資料在檔案裡的位置：stsc 說每個 chunk 有幾格，stco 是 chunk 的位置，stsz 是每格的長度
-export function sampleRanges(bytes: Uint8Array, stbl: Box): [number, number][] {
+// 樣本數的上限：一整天 48 kHz 的 AAC 約 405 萬格，影片與計時中繼資料都比這少
+const MAX_SAMPLES = 5_000_000;
+
+// 每一格資料在檔案裡的位置：stsc 說每個 chunk 有幾格，stco 是 chunk 的位置，stsz 是每格的長度。
+// fileSize 是整個檔案的長度，大檔案只讀進 moov，位置仍然是整個檔案裡的位置。
+// 表格的筆數要放得進自己的 box，每一格都要落在檔案裡，不然宣告的筆數可以讓這裡配置遠超過檔案大小的陣列
+export function sampleRanges(bytes: Uint8Array, stbl: Box, fileSize = bytes.length): [number, number][] {
   const boxes = readBoxes(bytes, payload(stbl), stbl.end);
   const find = (type: string) => boxes.find((b) => b.type === type);
   const stsc = find("stsc");
   const stco = find("stco") ?? find("co64");
   const stsz = find("stsz") ?? find("stz2");
   if (!stsc || !stco || !stsz) return [];
+  const fits = (box: Box, length: number) => {
+    if (payload(box) + length > box.end) throw new ToolError("broken");
+  };
 
-  const sizes: number[] = [];
   const sz = payload(stsz);
+  fits(stsz, 12);
+  const count = u32be(bytes, sz + 8);
+  if (count > MAX_SAMPLES) throw new ToolError("unsupported");
+  let sizeAt: (i: number) => number;
   if (stsz.type === "stsz") {
     const fixed = u32be(bytes, sz + 4);
-    const count = u32be(bytes, sz + 8);
-    for (let i = 0; i < count; i++) sizes.push(fixed || u32be(bytes, sz + 12 + i * 4));
+    if (fixed) {
+      if (fixed * count > fileSize) throw new ToolError("broken");
+      sizeAt = () => fixed;
+    } else {
+      fits(stsz, 12 + count * 4);
+      sizeAt = (i) => u32be(bytes, sz + 12 + i * 4);
+    }
   } else {
     const field = bytes[sz + 7]!;
-    const count = u32be(bytes, sz + 8);
-    for (let i = 0; i < count; i++) {
-      if (field === 16) sizes.push(u16be(bytes, sz + 12 + i * 2));
-      else if (field === 8) sizes.push(bytes[sz + 12 + i]!);
-      else sizes.push((bytes[sz + 12 + (i >> 1)]! >> (i & 1 ? 0 : 4)) & 0x0f);
-    }
+    if (field !== 4 && field !== 8 && field !== 16) throw new ToolError("broken");
+    fits(stsz, 12 + Math.ceil((count * field) / 8));
+    if (field === 16) sizeAt = (i) => u16be(bytes, sz + 12 + i * 2);
+    else if (field === 8) sizeAt = (i) => bytes[sz + 12 + i]!;
+    else sizeAt = (i) => (bytes[sz + 12 + (i >> 1)]! >> (i & 1 ? 0 : 4)) & 0x0f;
   }
 
   const co = payload(stco);
-  const chunks: number[] = [];
+  const wide = stco.type === "co64";
+  fits(stco, 8);
   const chunkCount = u32be(bytes, co + 4);
-  for (let i = 0; i < chunkCount; i++) {
-    chunks.push(stco.type === "co64" ? u32be(bytes, co + 8 + i * 8) * 2 ** 32 + u32be(bytes, co + 12 + i * 8) : u32be(bytes, co + 8 + i * 4));
-  }
+  fits(stco, 8 + chunkCount * (wide ? 8 : 4));
+  const chunkAt = (i: number) => (wide ? u32be(bytes, co + 8 + i * 8) * 2 ** 32 + u32be(bytes, co + 12 + i * 8) : u32be(bytes, co + 8 + i * 4));
 
   const sc = payload(stsc);
-  const runs: [number, number][] = [];
+  fits(stsc, 8);
   const runCount = u32be(bytes, sc + 4);
-  for (let i = 0; i < runCount; i++) runs.push([u32be(bytes, sc + 8 + i * 12), u32be(bytes, sc + 12 + i * 12)]);
+  fits(stsc, 8 + runCount * 12);
+  const runFirst = (i: number) => u32be(bytes, sc + 8 + i * 12);
+  const runSamples = (i: number) => u32be(bytes, sc + 12 + i * 12);
 
   const ranges: [number, number][] = [];
   let sample = 0;
-  for (let c = 0; c < chunks.length && sample < sizes.length; c++) {
-    let run: [number, number] | undefined;
-    for (const r of runs) if (r[0] <= c + 1) run = r;
-    let offset = chunks[c]!;
-    for (let k = 0; k < (run?.[1] ?? 0) && sample < sizes.length; k++) {
-      ranges.push([offset, sizes[sample]!]);
-      offset += sizes[sample++]!;
+  let total = 0;
+  // stsc 依第一個 chunk 的編號排序，往前推就好，不必每個 chunk 都從頭找
+  let run = -1;
+  for (let c = 0; c < chunkCount && sample < count; c++) {
+    while (run + 1 < runCount && runFirst(run + 1) <= c + 1) run++;
+    const perChunk = run >= 0 ? runSamples(run) : 0;
+    let offset = chunkAt(c);
+    for (let k = 0; k < perChunk && sample < count; k++) {
+      const size = sizeAt(sample++);
+      total += size;
+      if (offset + size > fileSize || total > fileSize) throw new ToolError("broken");
+      ranges.push([offset, size]);
+      offset += size;
     }
   }
   return ranges;
 }
 
+// 同一個 chunk 裡的樣本前後相接，合成一段再清掉，大檔案的每一段都是另外配置的一塊記憶體
+export function mergeRanges(ranges: [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const [offset, size] of ranges) {
+    const last = out.at(-1);
+    if (last && last[0] + last[1] === offset) last[1] += size;
+    else out.push([offset, size]);
+  }
+  return out;
+}
+
 // 計時中繼資料每一格的位置是整個檔案裡的位置，交給 zero 處理
 type Zero = (offset: number, size: number) => void;
 
-function walkStrip(bytes: Uint8Array, start: number, end: number, tally: Tally, zero: Zero) {
+function walkStrip(bytes: Uint8Array, start: number, end: number, tally: Tally, zero: Zero, fileSize: number) {
   for (const box of readBoxes(bytes, start, end)) {
     const { type } = box;
     if (type === "udta" || type === "meta" || type === "XMP_") {
@@ -157,13 +191,13 @@ function walkStrip(bytes: Uint8Array, start: number, end: number, tally: Tally, 
     } else if (type === "trak") {
       const track = trackInfo(bytes, box);
       if (TIMED_HANDLERS.has(track.handler) && track.stbl) {
-        const ranges = sampleRanges(bytes, track.stbl);
-        for (const [offset, size] of ranges) zero(offset, size);
+        const ranges = sampleRanges(bytes, track.stbl, fileSize);
+        for (const [offset, size] of mergeRanges(ranges)) zero(offset, size);
         if (ranges.length) tally.add("media-timed");
       }
-      walkStrip(bytes, payload(box), box.end, tally, zero);
+      walkStrip(bytes, payload(box), box.end, tally, zero, fileSize);
     } else if (CONTAINERS.has(type)) {
-      walkStrip(bytes, payload(box), box.end, tally, zero);
+      walkStrip(bytes, payload(box), box.end, tally, zero, fileSize);
     }
   }
 }
@@ -173,10 +207,17 @@ export function stripMp4(input: Uint8Array): RunResult {
   const top = readBoxes(bytes, 0, bytes.length);
   if (!top.some((b) => b.type === "moov")) throw new ToolError("broken");
   const tally = new Tally();
-  walkStrip(bytes, 0, bytes.length, tally, (offset, size) => {
-    if (offset + size > bytes.length) throw new ToolError("broken");
-    bytes.fill(0, offset, offset + size);
-  });
+  walkStrip(
+    bytes,
+    0,
+    bytes.length,
+    tally,
+    (offset, size) => {
+      if (offset + size > bytes.length) throw new ToolError("broken");
+      bytes.fill(0, offset, offset + size);
+    },
+    bytes.length,
+  );
   return { data: bytes, report: { removed: tally.items(), kept: [{ code: "media-stream" }] } };
 }
 
@@ -260,7 +301,7 @@ interface Timed {
   ranges: [number, number][];
 }
 
-function walkInspect(bytes: Uint8Array, start: number, end: number, findings: Finding[], timed: Timed[]) {
+function walkInspect(bytes: Uint8Array, start: number, end: number, findings: Finding[], timed: Timed[], fileSize: number) {
   for (const box of readBoxes(bytes, start, end)) {
     const { type } = box;
     if (type === "udta") findings.push(...udtaFindings(bytes, box));
@@ -279,10 +320,10 @@ function walkInspect(bytes: Uint8Array, start: number, end: number, findings: Fi
     } else if (type === "trak") {
       const track = trackInfo(bytes, box);
       if (TIMED_HANDLERS.has(track.handler) && track.stbl) {
-        timed.push({ name: track.codec.trim() || track.handler, ranges: sampleRanges(bytes, track.stbl) });
+        timed.push({ name: track.codec.trim() || track.handler, ranges: sampleRanges(bytes, track.stbl, fileSize) });
       }
-      walkInspect(bytes, payload(box), box.end, findings, timed);
-    } else if (CONTAINERS.has(type)) walkInspect(bytes, payload(box), box.end, findings, timed);
+      walkInspect(bytes, payload(box), box.end, findings, timed, fileSize);
+    } else if (CONTAINERS.has(type)) walkInspect(bytes, payload(box), box.end, findings, timed, fileSize);
   }
 }
 
@@ -290,7 +331,7 @@ export function inspectMp4(bytes: Uint8Array): Finding[] {
   const findings: Finding[] = [];
   const timed: Timed[] = [];
   try {
-    walkInspect(bytes, 0, bytes.length, findings, timed);
+    walkInspect(bytes, 0, bytes.length, findings, timed, bytes.length);
   } catch {
     return findings;
   }
@@ -347,10 +388,17 @@ export async function stripMp4Blob(blob: Blob): Promise<{ blob: Blob; report: Ru
   const tally = new Tally();
   const patches: { at: number; data: Uint8Array }[] = [];
   for (const { box, bytes } of await readParts(blob)) {
-    walkStrip(bytes, 0, bytes.length, tally, (offset, size) => {
-      if (offset + size > blob.size) throw new ToolError("broken");
-      patches.push({ at: offset, data: new Uint8Array(size) });
-    });
+    walkStrip(
+      bytes,
+      0,
+      bytes.length,
+      tally,
+      (offset, size) => {
+        if (offset + size > blob.size) throw new ToolError("broken");
+        patches.push({ at: offset, data: new Uint8Array(size) });
+      },
+      blob.size,
+    );
     patches.push({ at: box.start, data: bytes });
   }
   patches.sort((a, b) => a.at - b.at);
@@ -369,7 +417,7 @@ export async function inspectMp4Blob(blob: Blob): Promise<Finding[]> {
   const findings: Finding[] = [];
   const timed: Timed[] = [];
   try {
-    for (const { bytes } of await readParts(blob)) walkInspect(bytes, 0, bytes.length, findings, timed);
+    for (const { bytes } of await readParts(blob)) walkInspect(bytes, 0, bytes.length, findings, timed, blob.size);
   } catch {
     return findings;
   }
