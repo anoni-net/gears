@@ -14,10 +14,11 @@ const MB = 1024 * 1024;
 // 超過時當成 Worker 用不了，改在頁面裡檢查
 const LOAD_TIMEOUT = 20_000;
 
-// 依檔案大小放寬，最多 60 秒。大檔案只讀開頭與結構，也套同一個上限
+// 依檔案大小放寬，最多 120 秒。大檔案只讀開頭與結構，也套同一個上限。檢查在 Worker 裡，等待時頁面不會卡住，
+// 寧可多等，不讓較慢的手機把一般的大檔案標成沒有完成檢查。數字是推估的，收到手機的量測再調整
 export const parseTimeout = (size: number) => {
   const override = (globalThis as { __gearsParseTimeout?: number }).__gearsParseTimeout; // 瀏覽器測試用
-  return typeof override === "number" ? override : Math.min(60_000, 10_000 + (size / MB) * 250);
+  return typeof override === "number" ? override : Math.min(120_000, 10_000 + (size / MB) * 500);
 };
 
 let workers = 0;
