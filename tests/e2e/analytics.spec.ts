@@ -56,7 +56,7 @@ test("頁面瀏覽、任務、加入檔案、處理完成與下載，不含檔�
   await page.getByRole("button", { name: "清除", exact: true }).click();
   await expect(page.getByText("沒有找到可能透露身分的中繼資料。")).toBeVisible();
   const download = page.waitForEvent("download");
-  await page.getByRole("link", { name: "下載" }).click();
+  await page.getByRole("button", { name: "下載", exact: true }).click();
   await download;
 
   await expect.poll(() => sent.map((s) => s.name ?? `view ${s.url}`)).toEqual([
@@ -124,7 +124,7 @@ test("從練習頁開始之後，讀者自己的照片也不記，重新載入�
   await page.getByRole("button", { name: "清除", exact: true }).click();
   await expect(page.getByText("沒有找到可能透露身分的中繼資料。")).toBeVisible();
   const download = page.waitForEvent("download");
-  await page.getByRole("link", { name: "下載" }).click();
+  await page.getByRole("button", { name: "下載", exact: true }).click();
   await download;
 
   // 換版本或讀者重新整理之後，練習的記號從 sessionStorage 讀回來

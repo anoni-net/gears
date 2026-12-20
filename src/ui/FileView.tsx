@@ -11,7 +11,8 @@ import { FileEditorView } from "./registry.tsx";
 import { ScreenCheck } from "./ScreenCheck.tsx";
 import { Icon, IconCircle } from "./Icon.tsx";
 import { TOOL_META } from "./tool-meta.ts";
-import { useDownloadUrl, useObjectUrl } from "./hooks.ts";
+import { useObjectUrl } from "./hooks.ts";
+import { saveBlob } from "./save.ts";
 import { QrContentView } from "./QrContentView.tsx";
 import { canvasReadable } from "./canvas-access.ts";
 import { decodeImage } from "./image-decode.ts";
@@ -394,16 +395,24 @@ function NextSteps({ steps, busy, onAct }: { steps: NextStep[]; busy: boolean; o
 
 // 下載與分享，放在檔名那一列的右邊。原本是一個有「交出去」標題的區塊，處理之後才出現，放在右欄頂端
 // 或檔名旁邊的窄欄裡，把整列撐高，檔名下面空出一大塊（2026-10-22 的使用回饋）
+//
+// 下載是按鈕，按下時才建立 blob: 網址（saveBlob），不把網址留在畫面上。blob: 網址的文件屬於這個網站，
+// 連結留在畫面上的話，讀者按中鍵或右鍵另開分頁時，WebKit 會把 HTML 當成網頁打開，類型設成
+// application/octet-stream 也一樣（2026-12-20 在正式站實測）
 function Output({ version, name }: { version: Version; name: string }) {
-  const url = useDownloadUrl(version.blob);
   const file = new File([version.blob], name, { type: version.blob.type });
   const canShare = typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
   return (
     <section class="output" aria-label={t("output.title")}>
       <div class="buttons">
-        <a class="button primary" href={url} download={name} aria-describedby="output-note" onClick={() => track("save", { how: "download" })}>
+        <button
+          type="button"
+          class="primary"
+          aria-describedby="output-note"
+          onClick={() => saveBlob(new Blob([version.blob], { type: "application/octet-stream" }), name)}
+        >
           {t("output.download")}
-        </a>
+        </button>
         {canShare ? (
           <button
             type="button"

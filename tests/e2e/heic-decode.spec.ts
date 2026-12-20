@@ -54,7 +54,7 @@ test("從任務把 HEIC 轉成 JPEG，下載的 JPEG 沒有中繼資料", async 
   await expect(page.getByText("沒有找到可能透露身分的中繼資料。")).toBeVisible();
   expect(isGreen(await pixel(page, 0.2, 0.2))).toBe(true);
 
-  const file = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const file = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   expect(file.name).toBe("gears-1.jpg");
   expect(sniff(file.data)).toBe("jpeg");
   expect((await stripMetadata.inspect(file.data, "jpeg"))).toEqual([]);

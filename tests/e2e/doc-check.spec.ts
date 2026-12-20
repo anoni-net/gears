@@ -36,7 +36,7 @@ test("PDF：打開時的動作與 JavaScript，轉成安全的 PDF 之後什麼�
 
   await page.getByRole("button", { name: "轉成安全的 PDF" }).click();
   await expect(page.getByText("每一頁轉成圖片", { exact: false })).toBeVisible({ timeout: 20000 });
-  const file = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const file = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   expect(sniff(file.data)).toBe("pdf");
   const again = await checkDocument(file.data, "pdf");
   expect(again).toEqual({ items: [], partial: undefined });

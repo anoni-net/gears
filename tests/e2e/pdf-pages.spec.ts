@@ -46,7 +46,7 @@ test("從任務選 PDF，勾選第一頁與第三頁，第二頁與文件資訊�
   // 三頁共用同一個字型，提醒字型裡可能還有其他頁的字
   await expect(page.getByText(/選中的頁面跟拿掉的頁面共用字型/)).toBeVisible();
 
-  const file = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const file = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   const out = Buffer.from(file.data).toString("latin1");
   expect(out).toContain("PAGE-ONE-TEXT");
   expect(out).toContain("PAGE-THREE-TEXT");
@@ -67,7 +67,7 @@ test("轉成圖片：只留下選中的頁面，字型與文字層都不帶過�
   await expect(page.getByText("沒有選的 2 頁")).toBeVisible();
   await expect(page.getByText("每一頁轉成圖片，原檔的文字、字型、中繼資料、附件與表單都不帶過去")).toBeVisible();
 
-  const file = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const file = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   const out = Buffer.from(file.data).toString("latin1");
   for (const gone of ["PAGE-ONE-TEXT", "PAGE-TWO-SECRET", "PAGE-THREE-TEXT", "AUTHOR-SECRET", "/Font"]) expect(out).not.toContain(gone);
   expect(out).toContain("/DCTDecode");

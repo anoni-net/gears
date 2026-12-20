@@ -23,7 +23,7 @@ test("加密任何檔案：產生密語、加密、下載，再在工作台裡�
   await expect(page.getByTestId("history-current").getByText("加密", { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("用密語加密（age 格式）")).toBeVisible();
   await expect(page.locator(".tray .item")).toContainText("已加密");
-  const encrypted = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const encrypted = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   expect(encrypted.name).toBe("gears-1.pdf.age");
   // 給對方的說明：解密的網址，密語不在裡面
   const note = page.getByTestId("recipient-note").locator("blockquote");
@@ -36,7 +36,7 @@ test("加密任何檔案：產生密語、加密、下載，再在工作台裡�
   await page.getByLabel("密語或私鑰").fill(passphrase);
   await page.locator(".age").getByRole("button", { name: "解密" }).click();
   await expect(page.getByTestId("history-current").getByText("解密", { exact: true })).toBeVisible({ timeout: 60_000 });
-  const decrypted = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const decrypted = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   expect(decrypted.name).toBe("gears-1.pdf");
   expect(Buffer.from(decrypted.data)).toEqual(pdf);
 });
@@ -57,7 +57,7 @@ test("加密給公鑰，輸出成文字格式", async ({ page }) => {
   await page.getByRole("button", { name: "加密", exact: true }).click();
   await expect(page.getByText("用對方的公鑰加密（age 格式）")).toBeVisible();
 
-  const out = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const out = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   expect(out.name).toBe("gears-1.txt.age");
   expect(isArmored(out.data)).toBe(true);
   await expect(page.getByTestId("recipient-note")).toContainText("AGE-SECRET-KEY-");
@@ -81,7 +81,7 @@ test("後量子的公鑰不能跟傳統的混用，只留後量子的可以加�
   await expect(page.getByText("後量子公鑰（age1pq1 開頭）不能跟傳統公鑰")).toHaveCount(0);
   await page.getByRole("button", { name: "加密", exact: true }).click();
   await expect(page.getByText("用對方的公鑰加密（age 格式）")).toBeVisible();
-  const out = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const out = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   expect(new TextDecoder().decode(await decrypt(out.data, identity))).toBe("hello");
 
   // 工作台的解密畫面也認得 AGE-SECRET-KEY-PQ-1 開頭的私鑰
@@ -89,7 +89,7 @@ test("後量子的公鑰不能跟傳統的混用，只留後量子的可以加�
   await page.getByLabel("密語或私鑰").fill(identity);
   await page.locator(".age").getByRole("button", { name: "解密" }).click();
   await expect(page.getByText("解密成功")).toBeVisible();
-  const back = await downloadFrom(page, () => page.getByRole("link", { name: "下載" }).click());
+  const back = await downloadFrom(page, () => page.getByRole("button", { name: "下載", exact: true }).click());
   expect(Buffer.from(back.data).toString("utf8")).toBe("hello");
 });
 

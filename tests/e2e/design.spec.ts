@@ -35,7 +35,7 @@ test("檔案畫面：處理前後每個區域最多一顆實心按鈕", async ({
   await expect(page.locator("h1#file-title")).toBeVisible();
   expect(await crowded(page), "處理前").toEqual([]);
   await page.getByRole("button", { name: "清除", exact: true }).click();
-  await expect(page.locator(".file-head").getByRole("link", { name: "下載" })).toBeVisible();
+  await expect(page.locator(".file-head").getByRole("button", { name: "下載", exact: true })).toBeVisible();
   expect(await crowded(page), "處理後").toEqual([]);
 });
 

@@ -42,7 +42,7 @@ test("第一項：改用範例照片，步驟提到的「檔案裡找到的資�
   await expect(page.getByText("沒有找到可能透露身分的中繼資料。")).toBeVisible();
   await expect(page.getByRole("heading", { name: "處理紀錄" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^原檔/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: "下載" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "下載", exact: true })).toBeVisible();
 });
 
 test("第二項：改用範例截圖，用遮蔽打開，步驟提到的按鈕都找得到", async ({ page }) => {
