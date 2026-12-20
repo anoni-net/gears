@@ -1,4 +1,5 @@
-import { ToolError } from "./tool.ts";
+import { inflate } from "./inflate.ts";
+import { LARGE_FILE, ToolError } from "./tool.ts";
 import { crc32 } from "./png-encode.ts";
 
 // zip 的讀寫。Office（docx、xlsx、pptx）、ODF（odt、ods）與 EPUB 都是 zip。
@@ -30,6 +31,12 @@ export interface ZipArchive {
   commentLength: number;
 }
 
+// 檔案數的上限。Office 文件與 EPUB 通常只有幾十到幾千個
+const MAX_ENTRIES = 20000;
+
+// 單一檔案解壓縮之後的上限，跟暫存區的大檔案同一個數字
+const MAX_ENTRY = LARGE_FILE;
+
 const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
 function findEnd(bytes: Uint8Array): number {
@@ -54,6 +61,7 @@ export function readZip(bytes: Uint8Array): ZipArchive {
   const cdOffset = v.getUint32(end + 16, true);
   // ZIP64（超過 4 GB 或 65535 個檔案）先不支援
   if (count === 0xffff || cdOffset === 0xffffffff || cdSize === 0xffffffff) throw new ToolError("unsupported");
+  if (count > MAX_ENTRIES) throw new ToolError("unsupported");
   if (cdOffset + cdSize > end) throw new ToolError("broken");
   const decoder = new TextDecoder();
   const entries: ZipEntry[] = [];
@@ -85,7 +93,33 @@ export function readZip(bytes: Uint8Array): ZipArchive {
     entries.push(entry);
     i += 46 + nameLength + extraLength + commentLength;
   }
+  checkLayout(bytes, entries, cdOffset);
   return { entries, commentLength: v.getUint16(end + 20, true) };
+}
+
+// 每個檔案的資料要在中央目錄之前，彼此不重疊。好幾個項目指到同一段壓縮資料時，
+// 一份很小的 zip 可以解出好幾倍於自己的內容，正常的 zip 不會這樣寫
+function checkLayout(bytes: Uint8Array, entries: ZipEntry[], cdOffset: number) {
+  const ranges = entries.map((entry) => {
+    const start = dataStart(bytes, entry);
+    return [entry.localOffset, start + entry.compressedSize] as const;
+  });
+  ranges.sort((a, b) => a[0] - b[0]);
+  let last = 0;
+  for (const [from, to] of ranges) {
+    if (from < last || to > cdOffset) throw new ToolError("broken");
+    last = to;
+  }
+}
+
+// 本地標頭之後的資料開頭
+function dataStart(bytes: Uint8Array, entry: ZipEntry): number {
+  const v = view(bytes);
+  const at = entry.localOffset;
+  if (at + 30 > bytes.length || v.getUint32(at, true) !== 0x04034b50) throw new ToolError("broken");
+  const start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
+  if (start + entry.compressedSize > bytes.length) throw new ToolError("broken");
+  return start;
 }
 
 // 只讀中央目錄的檔名，不解壓縮，判斷格式用
@@ -99,17 +133,22 @@ export function zipNames(bytes: Uint8Array): string[] | null {
 }
 
 function rawData(bytes: Uint8Array, entry: ZipEntry): Uint8Array {
-  const v = view(bytes);
-  const at = entry.localOffset;
-  if (at + 30 > bytes.length || v.getUint32(at, true) !== 0x04034b50) throw new ToolError("broken");
-  const start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
-  if (start + entry.compressedSize > bytes.length) throw new ToolError("broken");
+  const start = dataStart(bytes, entry);
   return bytes.subarray(start, start + entry.compressedSize);
 }
 
-async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-  const out = await new Response(new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(stream)).arrayBuffer();
+async function compress(data: Uint8Array): Promise<Uint8Array> {
+  const out = await new Response(new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer();
   return new Uint8Array(out);
+}
+
+// 解不開與解出來比宣告的多，都當成結構有問題
+async function inflateEntry(raw: Uint8Array, size: number): Promise<Uint8Array> {
+  try {
+    return await inflate(raw, "deflate-raw", size);
+  } catch {
+    throw new ToolError("broken");
+  }
 }
 
 // 不壓縮的檔案直接取出，ODF 的 mimetype 判斷格式時用
@@ -117,11 +156,13 @@ export function storedData(bytes: Uint8Array, entry: ZipEntry): Uint8Array | nul
   return entry.method === 0 ? rawData(bytes, entry) : null;
 }
 
+// 解壓縮時以中央目錄宣告的大小為上限，解出來比宣告的多就停下來
 export async function entryData(bytes: Uint8Array, entry: ZipEntry): Promise<Uint8Array> {
+  if (entry.size > MAX_ENTRY) throw new ToolError("unsupported");
   const raw = rawData(bytes, entry);
   let data: Uint8Array;
   if (entry.method === 0) data = raw.slice();
-  else if (entry.method === 8) data = await pipe(raw, new DecompressionStream("deflate-raw"));
+  else if (entry.method === 8) data = await inflateEntry(raw, entry.size);
   else throw new ToolError("unsupported");
   if (data.length !== entry.size || crc32(data) !== entry.crc) throw new ToolError("broken");
   return data;
@@ -148,7 +189,7 @@ export async function writeZip(entries: NewEntry[]): Promise<Uint8Array> {
   let offset = 0;
   for (const entry of entries) {
     const name = encoder.encode(entry.name);
-    const body = entry.compress ? await pipe(entry.data, new CompressionStream("deflate-raw")) : entry.data;
+    const body = entry.compress ? await compress(entry.data) : entry.data;
     const crc = crc32(entry.data);
     const method = entry.compress ? 8 : 0;
     const local = new Uint8Array(30 + name.length);

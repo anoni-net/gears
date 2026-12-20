@@ -136,7 +136,7 @@ async function aacStream(blob: Blob): Promise<AudioStream | null> {
   if (typeof AudioDecoder === "undefined") return null;
   const moov = (await topBoxes(blob)).find((b) => b.type === "moov");
   if (!moov || moov.end - moov.start > MAX_MOOV) return null;
-  const track: AacTrack | null = aacTrack(await read(blob, moov.start, moov.end));
+  const track: AacTrack | null = aacTrack(await read(blob, moov.start, moov.end), blob.size);
   if (!track || !track.samples.length) return null;
   const config = { codec: track.codec, sampleRate: track.sampleRate, numberOfChannels: track.channels, description: track.config };
   if (!(await AudioDecoder.isConfigSupported(config)).supported) return null;

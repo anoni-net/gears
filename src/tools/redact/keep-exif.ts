@@ -46,6 +46,10 @@ export function rebuildExif(tiff: Uint8Array): Uint8Array | null {
   const view = new DataView(tiff.buffer, tiff.byteOffset, tiff.byteLength);
   if (view.getUint16(2, little) !== 42) return null;
 
+  // 每一項的資料是從原檔複製一份，好幾項指到同一段時會複製好幾次。正常的 EXIF 各項的資料
+  // 不重疊，複製的總量不會超過原檔，超過就放棄保留拍攝資訊
+  let budget = tiff.length;
+  let over = false;
   const read = (offset: number, drop: Set<number>): Entry[] | null => {
     if (offset < 8 || offset + 2 > tiff.length) return null;
     const count = view.getUint16(offset, little);
@@ -60,6 +64,10 @@ export function rebuildExif(tiff: Uint8Array): Uint8Array | null {
       if (!size || drop.has(tag)) continue;
       const at = size <= 4 ? base + 8 : view.getUint32(base + 8, little);
       if (at + size > tiff.length) continue;
+      if (size > 4 && (budget -= size) < 0) {
+        over = true;
+        return null;
+      }
       entries.push({ tag, type, count: n, data: tiff.slice(at, at + size) });
     }
     return entries;
@@ -75,6 +83,7 @@ export function rebuildExif(tiff: Uint8Array): Uint8Array | null {
   const gpsAt = pointer(GPS_IFD);
   const exif = exifAt === undefined ? null : read(exifAt, DROP_EXIF);
   const gps = gpsAt === undefined ? null : read(gpsAt, new Set());
+  if (over) return null;
 
   const orientation = ifd0.find((e) => e.tag === ORIENTATION);
   if (orientation) {
