@@ -11,7 +11,7 @@ import { FileEditorView } from "./registry.tsx";
 import { ScreenCheck } from "./ScreenCheck.tsx";
 import { Icon, IconCircle } from "./Icon.tsx";
 import { TOOL_META } from "./tool-meta.ts";
-import { useObjectUrl } from "./hooks.ts";
+import { useDownloadUrl, useObjectUrl } from "./hooks.ts";
 import { QrContentView } from "./QrContentView.tsx";
 import { canvasReadable } from "./canvas-access.ts";
 import { decodeImage } from "./image-decode.ts";
@@ -395,7 +395,7 @@ function NextSteps({ steps, busy, onAct }: { steps: NextStep[]; busy: boolean; o
 // 下載與分享，放在檔名那一列的右邊。原本是一個有「交出去」標題的區塊，處理之後才出現，放在右欄頂端
 // 或檔名旁邊的窄欄裡，把整列撐高，檔名下面空出一大塊（2026-10-22 的使用回饋）
 function Output({ version, name }: { version: Version; name: string }) {
-  const url = useObjectUrl(version.blob);
+  const url = useDownloadUrl(version.blob);
   const file = new File([version.blob], name, { type: version.blob.type });
   const canShare = typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
   return (

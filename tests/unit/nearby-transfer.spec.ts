@@ -24,6 +24,8 @@ test("檔案依序傳完，名稱、類型與內容都相同", async () => {
   expect(await sending).toEqual({ declined: false, ok: [true, true] });
   expect(received.ok).toEqual([true, true]);
   expect(received.files.map((f) => f.name)).toEqual(["gears-1.jpg", "gears-2.txt"]);
+  // 類型不採信對方宣告的，放進暫存區時依內容判斷
+  expect(received.files.map((f) => f.type)).toEqual(["", ""]);
   expect(new Uint8Array(await received.files[0]!.arrayBuffer())).toEqual(big);
   expect(received.files[1]!.size).toBe(0);
   expect(sentProgress).toEqual([CHUNK, CHUNK * 2, big.length]);

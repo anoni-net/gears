@@ -1,3 +1,4 @@
+import { safeName } from "../core/filename.ts";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Format } from "../core/bytes.ts";
 import type { Version } from "../core/tray.ts";
@@ -90,7 +91,7 @@ async function load(version: Version): Promise<Doc> {
   }
   if (format === "zip" || format === "epub") {
     const entries = readZip(new Uint8Array(await blob.arrayBuffer())).entries.filter((e) => !e.name.endsWith("/"));
-    return { kind: "entries", names: entries.slice(0, MAX_ENTRIES).map((e) => ({ name: e.name, size: e.size })), total: entries.length };
+    return { kind: "entries", names: entries.slice(0, MAX_ENTRIES).map((e) => ({ name: safeName(e.name), size: e.size })), total: entries.length };
   }
   if (format === "html" || format === "unknown") {
     const head = new Uint8Array(await blob.slice(0, MAX_CHARS * 4).arrayBuffer());

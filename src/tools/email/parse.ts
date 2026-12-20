@@ -1,3 +1,4 @@
+import { safeName } from "../../core/filename.ts";
 import { binaryToBytes, bytesToBinary } from "../../core/bytes.ts";
 import { remoteResources } from "../doc-check/index.ts";
 import { type TimeValue, emailTime } from "../verify/times.ts";
@@ -276,13 +277,13 @@ function walk(raw: string, collected: Collected, depth = 0) {
   }
   if (type.main === "message/rfc822" && depth < 8) {
     // 轉寄的信當成附件，原樣交出來
-    collected.attachments.push({ name: paramText(disposition.params, "filename") ?? "message.eml", type: type.main, data: toBytes(body) });
+    collected.attachments.push({ name: safeName(paramText(disposition.params, "filename") ?? "", "message.eml"), type: type.main, data: toBytes(body) });
     return;
   }
   const name = paramText(disposition.params, "filename") ?? paramText(type.params, "name");
   const data = decodeBody(body, get("content-transfer-encoding") ?? "7bit");
   if (name || disposition.main === "attachment" || !type.main.startsWith("text/")) {
-    collected.attachments.push({ name: name ?? `attachment-${collected.attachments.length + 1}`, type: type.main, data });
+    collected.attachments.push({ name: safeName(name ?? "", `attachment-${collected.attachments.length + 1}`), type: type.main, data });
   } else {
     const text = decodeCharset(data, type.params.charset);
     collected.texts.push(text);

@@ -108,7 +108,8 @@ export async function receiveFiles(channel: Channel): Promise<Incoming> {
         }
         const good = at === meta.size && bytesToHex(hash.digest()) === meta.sha256;
         ok.push(good);
-        if (good) out.push(new File([buffer], meta.name, { type: meta.type }));
+        // 類型不採信對方宣告的，放進暫存區時依內容判斷
+        if (good) out.push(new File([buffer], meta.name));
       }
       send(channel, { t: "done", ok });
       return { files: out, ok };
