@@ -1,1 +1,0 @@
-const e=e=>self.postMessage(e);self.onmessage=async({data:t})=>{let n;try{({read:n}=await import(`./parse-read-jA_h_F2T.js`))}catch{e({type:`unavailable`});return}e({type:`loaded`});try{e({type:`result`,result:await n(t.blob)})}catch{e({type:`error`})}},e({type:`ready`});
