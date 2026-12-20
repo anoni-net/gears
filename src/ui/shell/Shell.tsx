@@ -163,7 +163,7 @@ function FileRow({ file, current, onOpen }: { file: TrayFile; current: boolean; 
   const canInspect = fileTools.some((tool) => (version.large ? tool.acceptsLarge?.(version.format) : tool.accepts(version.format)));
   const found = version.findings.filter((f) => !CONTENT_FINDINGS.includes(f.code)).length;
   const status =
-    version.format === "age" ? t("tray.encrypted") : !canInspect ? t("tray.unsupported") : found ? t("tray.found", { n: found }) : t("tray.clean");
+    version.format === "age" ? t("tray.encrypted") : !canInspect ? t("tray.unsupported") : found ? t("tray.found", { n: found }) : version.unchecked ? t("tray.unchecked") : t("tray.clean");
   return (
     <li class="sh-row">
       <button
