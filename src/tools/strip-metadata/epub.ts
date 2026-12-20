@@ -65,7 +65,7 @@ function fontObfuscationOnly(parts: Part[]): boolean {
 const isXhtml = (name: string) => /\.x?html?$/i.test(name);
 
 export async function stripEpub(bytes: Uint8Array, inner: Inner): Promise<RunResult> {
-  const all = await readParts(bytes);
+  const all = await readParts(bytes, true);
   if (all[0]?.name !== "mimetype") throw new ToolError("broken");
   const keepIdentifier = fontObfuscationOnly(all);
   const opfPath = packagePath(all);

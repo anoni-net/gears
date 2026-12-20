@@ -13,8 +13,9 @@ export interface Part {
 // 解壓縮之後的總大小上限。正常的文件遠低於這個數字，超過的多半是刻意做成的壓縮炸彈
 const MAX_TOTAL = 512 * 1024 * 1024;
 
-export async function readParts(bytes: Uint8Array): Promise<Part[]> {
-  const { entries } = readZip(bytes);
+// strict 見 readZip，清除時傳 true
+export async function readParts(bytes: Uint8Array, strict = false): Promise<Part[]> {
+  const { entries } = readZip(bytes, strict);
   if (entries.reduce((n, e) => n + e.size, 0) > MAX_TOTAL) throw new ToolError("unsupported");
   const parts: Part[] = [];
   for (const entry of entries) {

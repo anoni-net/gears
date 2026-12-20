@@ -28,7 +28,7 @@ const SYSTEMS: Record<number, string> = { 0: "MS-DOS", 3: "Unix", 10: "NTFS", 19
 export const SYSTEM_FILE = /(^|\/)(__MACOSX\/|\._[^/]*$|\.DS_Store$|Thumbs\.db$|ehthumbs\.db$|desktop\.ini$)/i;
 
 export async function stripZipArchive(bytes: Uint8Array, inner: Inner): Promise<RunResult> {
-  const { entries, commentLength } = readZip(bytes);
+  const { entries, commentLength } = readZip(bytes, true);
   if (entries.reduce((n, e) => n + e.size, 0) > MAX_TOTAL) throw new ToolError("unsupported");
   const tally = new Tally();
   if (commentLength || entries.some((e) => e.extraLength || e.commentLength || e.madeBy !== 0 || dosDate(e))) tally.add("archive-info");

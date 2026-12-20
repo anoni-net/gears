@@ -82,7 +82,7 @@ function checkManifest(parts: Part[]) {
 }
 
 export async function stripOdf(bytes: Uint8Array, inner: Inner): Promise<RunResult> {
-  const all = await readParts(bytes);
+  const all = await readParts(bytes, true);
   if (all[0]?.name !== "mimetype") throw new ToolError("broken");
   checkManifest(all);
   const tally = new Tally();

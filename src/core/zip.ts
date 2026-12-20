@@ -52,7 +52,10 @@ export function isZip(bytes: Uint8Array): boolean {
   return bytes.length >= 22 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04 && findEnd(bytes) >= 0;
 }
 
-export function readZip(bytes: Uint8Array): ZipArchive {
+// strict 時另外檢查各項目的資料有沒有重疊（checkLayout）。判斷格式、檢查與預覽不檢查：
+// 重疊的 docx 在 Word 照樣打得開，判斷成一般的 zip 的話，文件開啟前檢查就不會被建議。
+// 解壓縮的量另外有上限（entryData 與 readParts），重疊只在清除、要交出一份新檔案時擋下
+export function readZip(bytes: Uint8Array, strict = false): ZipArchive {
   const end = findEnd(bytes);
   if (end < 0) throw new ToolError("broken");
   const v = view(bytes);
@@ -93,7 +96,7 @@ export function readZip(bytes: Uint8Array): ZipArchive {
     entries.push(entry);
     i += 46 + nameLength + extraLength + commentLength;
   }
-  checkLayout(bytes, entries, cdOffset);
+  if (strict) checkLayout(bytes, entries, cdOffset);
   return { entries, commentLength: v.getUint16(end + 20, true) };
 }
 
