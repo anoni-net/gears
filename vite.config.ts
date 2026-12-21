@@ -80,6 +80,32 @@ const HEADER_CSP = policy(
   ["frame-ancestors 'none'"],
 );
 
+// 解析用的 Worker（src/ui/parse.worker.ts）讀的是收到的檔案：檢查、清除、預覽、查證、下載的軟體驗證、
+// HEIC 與條碼的解碼。Worker 套用的是 Worker 腳本回應的標頭，不是頁面的，所以 nginx 對這個檔案另外送一份：
+// 只能載入自己網域的程式、編譯 WebAssembly（libheif、zxing-wasm）與連到自己的網域（下載 WebAssembly），
+// 不能連到模型的下載來源、使用統計與表單，也不能再建立 Worker。三種瀏覽器核心都照 Worker 腳本的標頭
+// （2026-12-21 實測）。檔名帶雜湊，nginx 用 WORKER_PATH 這種寫法比對（tools/nginx-gears.conf）
+const WORKER_CSP = ["default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "connect-src 'self'"].join("; ");
+const WORKER_PATH = /\/assets\/parse\.worker-[A-Za-z0-9_-]+\.js$/;
+
+// 預覽伺服器對解析用的 Worker 送 WORKER_CSP，跟 nginx 一樣，瀏覽器測試才會在同一份限制底下執行。
+// preview.headers 對每個回應都送 HEADER_CSP，這裡把那一次設定換掉
+function workerHeaders(): Plugin {
+  return {
+    name: "gears-worker-headers",
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (WORKER_PATH.test((req.url ?? "").split("?")[0]!)) {
+          const set = res.setHeader.bind(res);
+          res.setHeader = (name, value) => set(name, name.toLowerCase() === "content-security-policy" ? WORKER_CSP : value);
+          set("Content-Security-Policy", WORKER_CSP);
+        }
+        next();
+      });
+    },
+  };
+}
+
 function csp(): Plugin {
   return {
     name: "gears-csp",
@@ -300,7 +326,8 @@ function serviceWorker(base: string): Plugin {
 // 部署時 nginx 送的標頭（tools/nginx-gears.conf 引用），跟預覽伺服器送的是同一組。CSP 會跟著
 // 大模型的 commit 變，所以每次建置都產生一份，m6 的拉取腳本（tools/m6-pull.sh）比對有變才換上、
 // 檢查設定之後 reload。快取標頭的對照在 tools/nginx-gears.conf 的 map $gears_cache_control
-// onion 版另外一份（nginx-headers-onion.conf），快取的對照是 $gears_onion_cache_control
+// onion 版另外一份（nginx-headers-onion.conf），快取的對照是 $gears_onion_cache_control。
+// 解析用的 Worker 各另外一份（nginx-worker-headers.conf、nginx-worker-headers-onion.conf），見 WORKER_CSP
 function nginxHeaders(): Plugin {
   return {
     name: "gears-nginx-headers",
@@ -313,8 +340,12 @@ function nginxHeaders(): Plugin {
         'add_header X-Content-Type-Options "nosniff" always;',
         `add_header Cache-Control ${ONION ? "$gears_onion_cache_control" : "$gears_cache_control"} always;`,
       ];
+      // 解析用的 Worker 另外一份，只換掉 CSP，其他標頭相同（見 WORKER_CSP）
+      const worker = lines.map((line) => (line.startsWith("add_header Content-Security-Policy ") ? `add_header Content-Security-Policy "${WORKER_CSP}" always;` : line));
       mkdirSync(join(import.meta.dirname, "deploy"), { recursive: true });
-      writeFileSync(join(import.meta.dirname, ONION ? "deploy/nginx-headers-onion.conf" : "deploy/nginx-headers.conf"), `${lines.join("\n")}\n`);
+      const suffix = ONION ? "-onion" : "";
+      writeFileSync(join(import.meta.dirname, `deploy/nginx-headers${suffix}.conf`), `${lines.join("\n")}\n`);
+      writeFileSync(join(import.meta.dirname, `deploy/nginx-worker-headers${suffix}.conf`), `${worker.join("\n")}\n`);
     },
   };
 }
@@ -358,7 +389,7 @@ export default defineConfig({
   // Worker 裡用 import() 延後載入 Transformers.js 與 OpenCC，要輸出成 ES 模組
   worker: { format: "es" },
   define: { __GEARS_COMMIT__: JSON.stringify(commit()), __GEARS_VERSION__: JSON.stringify(version()), __GEARS_ONION__: JSON.stringify(ONION) },
-  plugins: [csp(), toolPages(), serviceWorker(BASE), nginxHeaders()],
+  plugins: [csp(), toolPages(), serviceWorker(BASE), nginxHeaders(), workerHeaders()],
   oxc: {
     jsx: { runtime: "automatic", importSource: "preact" },
   },

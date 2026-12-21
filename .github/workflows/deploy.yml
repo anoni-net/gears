@@ -8,7 +8,8 @@ name: deploy
 # - server/relay.mjs：遠端傳送的轉送服務（vite.server.config.ts），m6 在容器裡執行（tools/relay-compose.yml）
 # - deploy/models.txt：逐字稿的模型清單。Whisper small 的單一檔案超過 GitHub 的 100 MB，
 #   模型不進 build 分支，由 m6 照清單下載
-# - deploy/nginx-headers.conf、nginx-headers-onion.conf：nginx 送的 CSP 與其他標頭，m6 比對有變才換上
+# - deploy/nginx-headers.conf、nginx-headers-onion.conf：nginx 送的 CSP 與其他標頭，m6 比對有變才換上。
+#   nginx-worker-headers.conf、nginx-worker-headers-onion.conf 是解析用的 Worker 那一份（vite.config.ts 的 WORKER_CSP）
 #
 # 每週重建一次，更新 165 反詐騙清單（每月更新）。清單只有下載日期不同時沿用上一份，
 # 不必讓讀者為此換一次版本。下載失敗時也沿用上一份。
@@ -162,7 +163,7 @@ jobs:
           publish dist-onion ../out/onion assets-onion.txt
           mkdir -p ../out/server
           cp dist-server/relay.mjs ../out/server/relay.mjs
-          cp deploy/models.txt deploy/nginx-headers.conf deploy/nginx-headers-onion.conf ../out/deploy/
+          cp deploy/models.txt deploy/nginx-headers.conf deploy/nginx-headers-onion.conf deploy/nginx-worker-headers.conf deploy/nginx-worker-headers-onion.conf ../out/deploy/
           node scripts/check-site.mjs ../out/site
           node scripts/check-site.mjs ../out/onion / --onion
           cd ../out
