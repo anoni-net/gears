@@ -1,6 +1,7 @@
 import { ToolError } from "../core/tool.ts";
 import { InspectIncomplete, type ReadResult, type RunOutput, type RunRequest, Stopped, WorkerUnavailable } from "../core/tray.ts";
-import type { ParseReply, ParseRequest } from "./parse.worker.ts";
+import type { ParseReply, ParseRequest, SoftwareRequest } from "./parse.worker.ts";
+import type { Outcome } from "../tools/software-verify/index.ts";
 import type { Doc, PreviewRequest } from "./preview-read.ts";
 import type { Evidence } from "../tools/verify/examine.ts";
 import type { VerifyRequest } from "./verify-read.ts";
@@ -29,11 +30,11 @@ export const parseTimeout = (size: number) => {
 let workers = 0;
 const PAGE = Date.now().toString(36);
 
-type Done = Extract<ParseReply, { type: "result" | "ran" | "previewed" | "verified" }>;
+type Done = Extract<ParseReply, { type: "result" | "ran" | "previewed" | "verified" | "signed" }>;
 
 // 交給一個新的 Worker，等它回覆。解析的程式載入之前出錯或太久，丟出 WorkerUnavailable，暫存區改在頁面裡處理。
 // 之後的錯誤不在頁面裡重來一次：檢查丟出 InspectIncomplete，清除丟出 ToolError 或一般的錯誤
-function call(request: ParseRequest, { timeout, signal }: { timeout?: number; signal?: AbortSignal }): Promise<Done> {
+function call(request: ParseRequest, { timeout, signal, onProgress }: { timeout?: number; signal?: AbortSignal; onProgress?: (done: number) => void }): Promise<Done> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(new Stopped());
@@ -62,13 +63,14 @@ function call(request: ParseRequest, { timeout, signal }: { timeout?: number; si
     let timer = setTimeout(() => finish(() => reject(new WorkerUnavailable())), LOAD_TIMEOUT);
     worker.onmessage = ({ data }: MessageEvent<ParseReply>) => {
       if (data.type === "ready") return;
+      if (data.type === "progress") return onProgress?.(data.done);
       if (data.type === "loaded") {
         loaded = true;
         clearTimeout(timer);
         if (timeout !== undefined) timer = setTimeout(() => finish(() => reject(new InspectIncomplete())), timeout);
         return;
       }
-      if (data.type === "result" || data.type === "ran" || data.type === "previewed" || data.type === "verified") finish(() => resolve(data));
+      if (data.type === "result" || data.type === "ran" || data.type === "previewed" || data.type === "verified" || data.type === "signed") finish(() => resolve(data));
       else if (data.type === "unavailable") finish(() => reject(new WorkerUnavailable()));
       else finish(() => reject(failed(data.reason)));
     };
@@ -111,5 +113,23 @@ export async function verifyInWorker(request: VerifyRequest, signal?: AbortSigna
     if (!(error instanceof WorkerUnavailable)) throw error;
     const { verifyFile } = await import("./verify-read.ts");
     return verifyFile(request);
+  }
+}
+
+// 下載的軟體驗證（src/ui/SoftwareVerifyTool.tsx）。讀者選好兩個檔案才執行，幾 GB 的映像檔本來就要一段時間，
+// 不設逾時。換檔案或離開時用 signal 結束 Worker。Worker 用不了時在頁面裡驗證同一份
+export async function softwareInWorker(
+  request: SoftwareRequest,
+  onProgress: (done: number) => void,
+  signal: AbortSignal,
+): Promise<{ outcome: Outcome; sha256: string }> {
+  try {
+    const reply = await call({ kind: "software", ...request }, { signal, onProgress });
+    if (reply.type !== "signed") throw new ToolError("broken");
+    return reply.result;
+  } catch (error) {
+    if (!(error instanceof WorkerUnavailable)) throw error;
+    const { verifyDownload } = await import("../tools/software-verify/index.ts");
+    return verifyDownload(request.file, request.signature, onProgress);
   }
 }

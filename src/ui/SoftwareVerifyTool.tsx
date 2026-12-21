@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { getLocale, t, tDynamic } from "../i18n/index.ts";
-import { type Outcome, SIGNERS, groupFingerprint, looksLikeSignature, verifyDownload } from "../tools/software-verify/index.ts";
+import { type Outcome, SIGNERS, groupFingerprint, looksLikeSignature } from "../tools/software-verify/index.ts";
+import { Stopped } from "../core/tray.ts";
+import { softwareInWorker } from "./parse-client.ts";
 import { KEYS_CHECKED } from "../tools/software-verify/keys.ts";
 import { SIGNATURE_MAX, signedName } from "../tools/software-verify/signature.ts";
 import { trackFail, useDoneOnce } from "./analytics.ts";
@@ -82,15 +84,18 @@ export function SoftwareVerifyTool({ preset }: CreateToolProps) {
   useEffect(() => {
     if (!file || !signature) return;
     let alive = true;
+    // 驗證在 Worker 裡執行（openpgp 與 SHA-256），換檔案或離開時結束那個 Worker
+    const stop = new AbortController();
     setResult(null);
     setFailed(false);
     setProgress(0);
     void (async () => {
       try {
         const bytes = new Uint8Array(await signature.arrayBuffer());
-        const out = await verifyDownload(file, bytes, (done) => alive && setProgress(done));
+        const out = await softwareInWorker({ file, signature: bytes }, (done) => alive && setProgress(done), stop.signal);
         if (alive) setResult(out);
-      } catch {
+      } catch (error) {
+        if (error instanceof Stopped) return;
         trackFail("software-verify", "broken");
         if (alive) setFailed(true);
       } finally {
@@ -99,6 +104,7 @@ export function SoftwareVerifyTool({ preset }: CreateToolProps) {
     })();
     return () => {
       alive = false;
+      stop.abort();
     };
   }, [file, signature]);
 
