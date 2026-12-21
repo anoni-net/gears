@@ -364,7 +364,7 @@ PDF 的版本紀錄：每一個 `%%EOF` 是一次存檔的結尾，切到那裡�
 
 查證處理的是整個暫存區，在它的畫面加入檔案時留在原畫面（見「工具模組」的 `tray`）。
 
-讀檔案的部分在 Worker 裡執行（2026-12-21 起，`src/ui/verify-read.ts`，呼叫端是 `parse-client.ts` 的 `verifyInWorker`）：EXIF、XMP、PDF（pdf-lib 的中繼資料、舊版本、數位簽章與 pkijs 的驗證）、Office、信件與 ProofMode 的證明檔（openpgp）。查證收到的檔案是別人給的，刻意做壞的檔案讓解析卡住時，時間到（`parseTimeout`）就結束那個 Worker，只有那個檔案顯示讀不出來。版本紀錄每個版本交給一個 Worker、依序讀，比對兩個版本時的中繼資料也一樣。雜湊值、內容憑證的驗證（c2pa-web 自己有 Worker）、相近的圖片與版本比對的畫面與文字（pdf.js）不在這裡。Worker 用不了時在頁面裡讀同一份。瀏覽器測試在 `tests/e2e/parse-worker.spec.ts`。
+讀檔案的部分在 Worker 裡執行（2026-12-21 起，`src/ui/verify-read.ts`，呼叫端是 `parse-client.ts` 的 `verifyInWorker`）：EXIF、XMP、PDF（pdf-lib 的中繼資料、舊版本、數位簽章與 pkijs 的驗證）、Office、信件與 ProofMode 的證明檔（openpgp）。查證收到的檔案是別人給的，刻意做壞的檔案讓解析卡住時，時間到就結束那個 Worker，只有那個檔案顯示讀了太久、已經先停下來（`verify.timeout`，跟結構有問題的 `verify.failed` 分開寫，使用統計記成 `stalled`）。同時最多 2 個 Worker（`VERIFY_SLOTS`），其他的排隊，逾時從輪到那個檔案才開始算，時間是 `parseTimeout` 再加 30 秒（`VERIFY_LOAD`，PDF 的簽章要另外載入 pkijs）。2026-12-21 以前一次放進幾十個檔案時每個檔案各開一個 Worker，同時搶 CPU，正常的檔案也會逾時。讀不出來與逾時的結果不留在快取，離開查證再打開時重新讀。2026-12-21 用 40 張照片與 4 份簽章 PDF 量過，Chromium（CPU 降速 6 倍、程式延遲 3 秒載入）與 WebKit 都沒有檔案逾時。版本紀錄每個版本交給一個 Worker、依序讀，比對兩個版本時的中繼資料也一樣。雜湊值、內容憑證的驗證（c2pa-web 自己有 Worker）、相近的圖片與版本比對的畫面與文字（pdf.js）不在這裡。Worker 用不了時在頁面裡讀同一份。瀏覽器測試在 `tests/e2e/parse-worker.spec.ts`。
 
 照片讀 EXIF（`extractExif` 支援的格式，`parseExif` 補上了拍攝、數位化、修改三種時間與各自的時區、GPS 的 UTC 時間、縮圖的位置與 UserComment），PDF 用 pdf-lib 讀文件資訊、XMP、簽章與舊版本，Office 讀 `docProps/core.xml` 與 `app.xml`，LibreOffice 讀 `meta.xml`，XMP 在其他格式裡用 `<x:xmpmeta` 搜尋。其他格式用加入暫存區時清除中繼資料的檢查結果，MP4、MOV、M4A 的時間是 UTC。單元測試在 `tests/unit/verify.spec.ts`。本機另外用 Pillow 寫入 EXIF 的照片、python-docx 產生的 Word 與 Chromium 列印的 PDF 驗證過。
 

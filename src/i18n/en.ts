@@ -1381,6 +1381,7 @@ export const en: Record<MessageKey, string> = {
   "verify.working": "{n} files still being read…",
   "verify.reading": "Reading…",
   "verify.failed": "This file could not be read. It may be damaged, or in a format Gears doesn't recognise. You can ask the sender to send the original again.",
+  "verify.timeout": "Reading this file took too long, so it was stopped. The file may be malformed, or the device may be busy. Leave Verify files and open it again to read the file once more.",
   "verify.nothing": "No times, devices, authors or similar details were found in this file.",
   "verify.overview": "{n} files, {m} things to check.",
   "verify.overviewClean": "{n} files, and the automatic comparison found nothing to check. That does not make the files authentic, so confirm with the source as usual.",

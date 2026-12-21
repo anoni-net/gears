@@ -1382,6 +1382,7 @@ export const zhCN: Record<MessageKey, string> = {
   "verify.working": "还有 {n} 个文件在整理中…",
   "verify.reading": "整理中…",
   "verify.failed": "这个文件读不出来，可能已经损坏，或不是 Gears 认得的格式。可以请对方重新传一次原文件。",
+  "verify.timeout": "这个文件读了太久，已经先停下来。可能是文件的结构有问题，也可能是设备正忙，可以离开查证文件再打开一次，会重新读这个文件。",
   "verify.nothing": "文件里没有找到时间、设备或作者这类信息。",
   "verify.overview": "{n} 个文件，有 {m} 个地方需要留意。",
   "verify.overviewClean": "{n} 个文件，没有自动比对出需要留意的地方。这不代表文件是真的，一样请回到来源确认。",

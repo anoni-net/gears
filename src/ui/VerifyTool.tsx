@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { TrayFile } from "../core/tray.ts";
+import { InspectIncomplete, type TrayFile } from "../core/tray.ts";
 import { list, t, tDynamic } from "../i18n/index.ts";
 import { tray } from "../state.ts";
 import type { Evidence } from "../tools/verify/examine.ts";
@@ -54,6 +54,9 @@ import { callout, verdictCallout } from "./callout.ts";
 
 const inCase = (f: TrayFile) => f.versions[0]!.tool === null;
 
+// 讀不出來（broken）與讀了太久被停下來（timeout），畫面的說明不同
+type Failure = "timeout" | "broken";
+
 interface Result {
   hash: string;
   evidence: Evidence;
@@ -79,6 +82,8 @@ function analyze(file: TrayFile): Promise<Result> {
       return { hash, evidence };
     })();
     cache.set(original.blob, job);
+    // 讀不出來或逾時的不留著，離開查證再打開時重新讀一次
+    job.catch(() => cache.delete(original.blob));
   }
   return job;
 }
@@ -370,7 +375,7 @@ function EmailBlock({ email }: { email: NonNullable<Evidence["email"]> }) {
   );
 }
 
-function FileCard(props: { file: TrayFile; entry?: CaseEntry; failed: boolean; warnings: Warning[] }) {
+function FileCard(props: { file: TrayFile; entry?: CaseEntry; failed?: Failure; warnings: Warning[] }) {
   const { file, entry } = props;
   const original = file.versions[0]!;
   const ev = entry?.evidence;
@@ -384,7 +389,7 @@ function FileCard(props: { file: TrayFile; entry?: CaseEntry; failed: boolean; w
       <p class="verify-type">
         {typeLine(original.format)} · {formatSize(original.blob.size)}
       </p>
-      {props.failed ? <p class="error">{t("verify.failed")}</p> : null}
+      {props.failed ? <p class="error">{t(props.failed === "timeout" ? "verify.timeout" : "verify.failed")}</p> : null}
       {!ev && !props.failed ? <p class="hint">{t("verify.reading")}</p> : null}
       {props.warnings.length ? (
         <p class={callout("warn")}>{t("verify.cardWarnings", { list: list(props.warnings.map(warningTitle)) })}</p>
@@ -485,7 +490,7 @@ export function VerifyTool(_: CreateToolProps) {
   const state = useTray();
   const files = state.files.filter(inCase);
   const [results, setResults] = useState<Map<number, Result>>(new Map());
-  const [failed, setFailed] = useState<Set<number>>(new Set());
+  const [failed, setFailed] = useState<Map<number, Failure>>(new Map());
   const input = useRef<HTMLInputElement>(null);
   // 相近的圖片的分組，匯出的紀錄也寫進去（src/ui/SimilarImages.tsx）
   const [similar, setSimilar] = useState<SimilarReport | null>(null);
@@ -501,9 +506,11 @@ export function VerifyTool(_: CreateToolProps) {
       if (results.has(file.id)) continue;
       analyze(file)
         .then((r) => alive && setResults((prev) => new Map(prev).set(file.id, r)))
-        .catch(() => {
-          trackFail("verify", "broken");
-          if (alive) setFailed((prev) => new Set(prev).add(file.id));
+        .catch((error) => {
+          // 逾時不一定是檔案壞了：結構有問題，或裝置正忙、第一次下載查證的程式比較慢都可能
+          const why: Failure = error instanceof InspectIncomplete ? "timeout" : "broken";
+          trackFail("verify", why === "timeout" ? "stalled" : "broken");
+          if (alive) setFailed((prev) => new Map(prev).set(file.id, why));
         });
     }
     return () => {
@@ -610,7 +617,7 @@ export function VerifyTool(_: CreateToolProps) {
               key={f.id}
               file={f}
               entry={results.has(f.id) ? entries[i] : undefined}
-              failed={failed.has(f.id)}
+              failed={failed.get(f.id)}
               warnings={pending ? [] : summary.warnings.filter((w) => w.files.includes(i + 1))}
             />
           ))}
