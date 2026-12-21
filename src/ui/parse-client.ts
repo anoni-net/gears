@@ -2,6 +2,8 @@ import { ToolError } from "../core/tool.ts";
 import { InspectIncomplete, type ReadResult, type RunOutput, type RunRequest, Stopped, WorkerUnavailable } from "../core/tray.ts";
 import type { ParseReply, ParseRequest } from "./parse.worker.ts";
 import type { Doc, PreviewRequest } from "./preview-read.ts";
+import type { Evidence } from "../tools/verify/examine.ts";
+import type { VerifyRequest } from "./verify-read.ts";
 import workerUrl from "./parse.worker.ts?worker&url";
 
 // 暫存區的檢查與清除（src/core/tray.ts 的 Inspector、Runner）在 Worker 裡執行。
@@ -27,7 +29,7 @@ export const parseTimeout = (size: number) => {
 let workers = 0;
 const PAGE = Date.now().toString(36);
 
-type Done = Extract<ParseReply, { type: "result" | "ran" | "previewed" }>;
+type Done = Extract<ParseReply, { type: "result" | "ran" | "previewed" | "verified" }>;
 
 // 交給一個新的 Worker，等它回覆。解析的程式載入之前出錯或太久，丟出 WorkerUnavailable，暫存區改在頁面裡處理。
 // 之後的錯誤不在頁面裡重來一次：檢查丟出 InspectIncomplete，清除丟出 ToolError 或一般的錯誤
@@ -66,7 +68,7 @@ function call(request: ParseRequest, { timeout, signal }: { timeout?: number; si
         if (timeout !== undefined) timer = setTimeout(() => finish(() => reject(new InspectIncomplete())), timeout);
         return;
       }
-      if (data.type === "result" || data.type === "ran" || data.type === "previewed") finish(() => resolve(data));
+      if (data.type === "result" || data.type === "ran" || data.type === "previewed" || data.type === "verified") finish(() => resolve(data));
       else if (data.type === "unavailable") finish(() => reject(new WorkerUnavailable()));
       else finish(() => reject(failed(data.reason)));
     };
@@ -96,4 +98,18 @@ export async function previewInWorker(request: PreviewRequest, signal: AbortSign
   const reply = await call({ kind: "preview", ...request }, { timeout: parseTimeout(request.blob.size), signal });
   if (reply.type !== "previewed") throw new ToolError("broken");
   return reply.doc;
+}
+
+// 查證（src/ui/VerifyTool.tsx）。打開查證時自動執行，跟檢查一樣設逾時，時間到就結束 Worker、丟出錯誤，
+// 畫面把那個檔案標成讀不出來。Worker 用不了時在頁面裡讀同一份
+export async function verifyInWorker(request: VerifyRequest, signal?: AbortSignal): Promise<Evidence> {
+  try {
+    const reply = await call({ kind: "verify", ...request }, { timeout: parseTimeout(request.blob.size), signal });
+    if (reply.type !== "verified") throw new ToolError("broken");
+    return reply.evidence;
+  } catch (error) {
+    if (!(error instanceof WorkerUnavailable)) throw error;
+    const { verifyFile } = await import("./verify-read.ts");
+    return verifyFile(request);
+  }
 }

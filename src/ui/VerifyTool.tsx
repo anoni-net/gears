@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { TrayFile } from "../core/tray.ts";
 import { list, t, tDynamic } from "../i18n/index.ts";
 import { tray } from "../state.ts";
-import { type Evidence, examine } from "../tools/verify/examine.ts";
+import type { Evidence } from "../tools/verify/examine.ts";
+import { verifyInWorker } from "./parse-client.ts";
 import { type MetaChange, metaChanges } from "../tools/verify/diff.ts";
 import { sha256Blob } from "../tools/verify/hash.ts";
 import { type Warning, summarize } from "../tools/verify/summary.ts";
@@ -67,14 +68,9 @@ function analyze(file: TrayFile): Promise<Result> {
   if (!job) {
     job = (async () => {
       const hash = await sha256Blob(original.blob);
+      // 讀檔案與驗證 PDF 的數位簽章在 Worker 裡（src/ui/verify-read.ts），卡住時時間到就當成讀不出來。
       // 太大、沒有整個讀進記憶體的檔案，只用加入暫存區時的檢查結果
-      const bytes = original.large ? new Uint8Array(0) : new Uint8Array(await original.blob.arrayBuffer());
-      const evidence = await examine(bytes, original.format, original.findings);
-      // PDF 帶著數位簽章時驗證簽章與憑證鏈，pkijs 這時才下載
-      if (evidence.signatures.some((s) => s.contents)) {
-        const { checkPdfSignatures } = await import("./pdf-signature-check.ts");
-        await checkPdfSignatures(bytes, evidence.signatures, evidence.dss);
-      }
+      const evidence = await verifyInWorker({ blob: original.blob, format: original.format, findings: original.findings, large: original.large, signatures: true });
       // 有內容憑證時接著完整驗證，c2pa-web 這時才下載
       if (evidence.provenance?.c2pa && !original.large) {
         const { checkC2pa } = await import("./c2pa-check.ts");
@@ -142,7 +138,8 @@ function CompareView({ from, to, before, after }: { from: number; to: number; be
     setResult(null);
     setFailed(false);
     void (async () => {
-      const [a, b] = await Promise.all([examine(before, "pdf"), examine(after, "pdf")]);
+      const read = (bytes: Uint8Array) => verifyInWorker({ blob: new Blob([bytes as Uint8Array<ArrayBuffer>]), format: "pdf" });
+      const [a, b] = await Promise.all([read(before), read(after)]);
       if (alive) setMeta(metaChanges(a, b, { time: timeText, list }));
       const { compareVersions } = await import("./pdf-compare.ts");
       const r = await compareVersions(before, after, (done, total) => alive && setProgress([done, total]));
@@ -220,10 +217,15 @@ function VersionHistory({ file, revisions }: { file: TrayFile; revisions: number
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      const list = await Promise.all(ends.map((end) => examine(bytes.subarray(0, end), "pdf")));
+      // 一個版本一個 Worker，依序讀，版本多的 PDF 不會同時開一堆 Worker
+      const list: Evidence[] = [];
+      for (const end of ends) {
+        if (!alive) return;
+        list.push(await verifyInWorker({ blob: blob.slice(0, end), format: "pdf" }));
+      }
       if (alive) setInfo(list);
-    })();
+      // 有版本讀不出來（逾時、結構有問題）時版本照樣列出、可以下載，只是沒有頁數與時間，跟原本讀不出來時相同
+    })().catch(() => undefined);
     return () => {
       alive = false;
     };
