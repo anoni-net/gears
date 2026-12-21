@@ -229,3 +229,55 @@ test("預覽在 Worker 裡讀，卡住時換成檔案卡，其他檔案的預覽
   const replies = await page.evaluate(() => (window as unknown as { __replies: string[] }).__replies);
   expect(replies).toContain("previewed");
 });
+
+test("檢查卡住時清空暫存區：馬上不再忙碌，不必等到逾時", async ({ page }) => {
+  const stuck = html("stuck-stuck-stuck");
+  await page.addInitScript((size: number) => {
+    // 逾時設得很長，畫面在這之前就不再忙碌，代表是清空時結束了檢查
+    (window as unknown as { __gearsParseTimeout: number }).__gearsParseTimeout = 120_000;
+    const Original = window.Worker;
+    window.Worker = class extends Original {
+      stuck = false;
+      override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+        const m = message as { kind?: string; blob?: Blob } | null;
+        if (m?.kind === "inspect" && m.blob instanceof Blob && m.blob.size === size) this.stuck = true;
+        super.postMessage(message, options as StructuredSerializeOptions);
+      }
+      override set onmessage(handler: ((event: MessageEvent) => void) | null) {
+        super.onmessage = handler && ((event: MessageEvent) => (this.stuck && event.data?.type === "result" ? undefined : handler.call(this, event)));
+      }
+      override get onmessage() {
+        return super.onmessage;
+      }
+    };
+  }, stuck.length);
+  await page.goto("./");
+  // 暫存區有檔案時才有清空的按鈕
+  await page.getByTestId("file-input").setInputFiles({ name: "first.html", mimeType: "text/html", buffer: html("first") });
+  await expect(page.locator(".tray li.item")).toHaveCount(1);
+  await page.getByTestId("file-input").setInputFiles({ name: "stuck.html", mimeType: "text/html", buffer: stuck });
+  await expect(page.getByText("處理中…").first()).toBeVisible();
+  await page.getByRole("button", { name: "清空暫存區" }).click();
+  await page.getByRole("button", { name: "再按一次清空" }).click();
+  await expect(page.getByText("處理中…")).toHaveCount(0, { timeout: 5000 });
+  await page.getByTestId("file-input").setInputFiles({ name: "ok.html", mimeType: "text/html", buffer: html("ok") });
+  await expect(page.locator(".tray li.item")).toHaveCount(1);
+  await expect(page.locator(".tray li.item").first()).toContainText("ok.html");
+});
+
+test("窄螢幕上出現「停止」時，兩顆按鈕換到說明下面，說明維持原本的寬度", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const stuck = html("stuck-stuck-stuck");
+  await page.addInitScript(hangRun, stuck.length);
+  await page.goto("./");
+  await page.getByTestId("file-input").setInputFiles({ name: "stuck.html", mimeType: "text/html", buffer: stuck });
+  const card = page.locator(".shelf li.recommended").first();
+  await card.getByRole("button", { name: "清除", exact: true }).click();
+  const stop = card.getByTestId("stop");
+  await expect(stop).toBeVisible();
+  const [box, name, button] = await Promise.all([card.boundingBox(), card.locator(".shelf-name").boundingBox(), stop.boundingBox()]);
+  expect(name!.width).toBeGreaterThan(box!.width * 0.6);
+  expect(button!.y).toBeGreaterThanOrEqual(name!.y + name!.height - 1);
+  await stop.click();
+  await expect(stop).toHaveCount(0);
+});

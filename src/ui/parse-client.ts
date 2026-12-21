@@ -78,8 +78,8 @@ function call(request: ParseRequest, { timeout, signal }: { timeout?: number; si
   });
 }
 
-export async function inspectInWorker(blob: Blob): Promise<ReadResult> {
-  const reply = await call({ kind: "inspect", blob }, { timeout: parseTimeout(blob.size) });
+export async function inspectInWorker(blob: Blob, signal: AbortSignal): Promise<ReadResult> {
+  const reply = await call({ kind: "inspect", blob }, { timeout: parseTimeout(blob.size), signal });
   if (reply.type !== "result") throw new InspectIncomplete("error");
   return reply.result;
 }
