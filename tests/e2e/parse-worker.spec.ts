@@ -315,7 +315,46 @@ test("查證在 Worker 裡讀，卡住的檔案標成讀不出來，其他檔案
     { name: "stuck.html", mimeType: "text/html", buffer: stuck },
     { name: "ok.html", mimeType: "text/html", buffer: html("ok") },
   ]);
-  await expect(page.getByText("這個檔案讀不出來，可能已經損壞")).toHaveCount(1);
+  // 逾時不說成檔案損壞
+  await expect(page.getByText("這個檔案讀了太久，已經先停下來")).toHaveCount(1);
+  await expect(page.getByText("這個檔案讀不出來，可能已經損壞")).toHaveCount(0);
   const replies = await page.evaluate(() => (window as unknown as { __replies: string[] }).__replies);
   expect(replies).toContain("verified");
+});
+
+test("查證一次最多兩個 Worker，檔案多時排隊，每個檔案都讀得完", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __active: number; __max: number; __count: number };
+    w.__active = 0;
+    w.__max = 0;
+    w.__count = 0;
+    const Original = window.Worker;
+    window.Worker = class extends Original {
+      verifying = false;
+      override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+        if ((message as { kind?: string } | null)?.kind === "verify") {
+          this.verifying = true;
+          w.__count++;
+          w.__max = Math.max(w.__max, ++w.__active);
+        }
+        super.postMessage(message, options as StructuredSerializeOptions);
+      }
+      override terminate() {
+        if (this.verifying) w.__active--;
+        this.verifying = false;
+        super.terminate();
+      }
+    };
+  });
+  await page.goto("./verify/");
+  await page.getByTestId("file-input").setInputFiles(Array.from({ length: 12 }, (_, i) => ({ name: `p${i}.html`, mimeType: "text/html", buffer: html(`page-${i}`) })));
+  await expect(page.getByText("12 個檔案", { exact: false }).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("整理中…")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator("p.error")).toHaveCount(0);
+  const { max, count } = await page.evaluate(() => {
+    const w = window as unknown as { __max: number; __count: number };
+    return { max: w.__max, count: w.__count };
+  });
+  expect(count).toBe(12);
+  expect(max).toBe(2);
 });

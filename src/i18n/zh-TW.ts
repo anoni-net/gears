@@ -1404,6 +1404,7 @@ export const zhTW = {
   "verify.working": "還有 {n} 個檔案在整理中…",
   "verify.reading": "整理中…",
   "verify.failed": "這個檔案讀不出來，可能已經損壞，或不是 Gears 認得的格式。可以請對方重新傳一次原檔。",
+  "verify.timeout": "這個檔案讀了太久，已經先停下來。可能是檔案的結構有問題，也可能是裝置正忙，可以離開查證檔案再打開一次，會重新讀這個檔案。",
   "verify.nothing": "檔案裡沒有找到時間、裝置或作者這類資訊。",
   "verify.overview": "{n} 個檔案，有 {m} 個地方需要留意。",
   "verify.overviewClean": "{n} 個檔案，沒有自動比對出需要留意的地方。這不代表檔案是真的，一樣請回到來源確認。",

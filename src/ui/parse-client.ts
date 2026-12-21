@@ -22,10 +22,8 @@ const LOAD_TIMEOUT = 20_000;
 
 // 依檔案大小放寬，最多 120 秒。大檔案只讀開頭與結構，也套同一個上限。檢查在 Worker 裡，等待時頁面不會卡住，
 // 寧可多等，不讓較慢的手機把一般的大檔案標成沒有完成檢查。數字是推估的，收到手機的量測再調整
-export const parseTimeout = (size: number) => {
-  const override = (globalThis as { __gearsParseTimeout?: number }).__gearsParseTimeout; // 瀏覽器測試用
-  return typeof override === "number" ? override : Math.min(120_000, 10_000 + (size / MB) * 500);
-};
+const testTimeout = () => (globalThis as { __gearsParseTimeout?: number }).__gearsParseTimeout; // 瀏覽器測試用
+export const parseTimeout = (size: number) => testTimeout() ?? Math.min(120_000, 10_000 + (size / MB) * 500);
 
 let workers = 0;
 const PAGE = Date.now().toString(36);
@@ -102,11 +100,34 @@ export async function previewInWorker(request: PreviewRequest, signal: AbortSign
   return reply.doc;
 }
 
-// 查證（src/ui/VerifyTool.tsx）。打開查證時自動執行，跟檢查一樣設逾時，時間到就結束 Worker、丟出錯誤，
-// 畫面把那個檔案標成讀不出來。Worker 用不了時在頁面裡讀同一份
+// 查證一次最多幾個 Worker。查證打開時暫存區的每個檔案都要讀，四十張照片同時開四十個 Worker 會讓手機吃不消，
+// 每個 Worker 的逾時也會因為大家搶 CPU 而提早到。排在後面的等前面的做完才建立 Worker、才開始計時
+const VERIFY_SLOTS = 2;
+let verifyActive = 0;
+const verifyWaiting: (() => void)[] = [];
+
+async function verifySlot<T>(job: () => Promise<T>): Promise<T> {
+  if (verifyActive < VERIFY_SLOTS) verifyActive++;
+  else await new Promise<void>((resolve) => verifyWaiting.push(resolve));
+  try {
+    return await job();
+  } finally {
+    // 有人在等就直接把位置交給它，不先放掉，新來的才不會插隊多開一個
+    const next = verifyWaiting.shift();
+    if (next) next();
+    else verifyActive--;
+  }
+}
+
+// 查證的程式（pdf-lib、pkijs、內嵌的憑證、openpgp）在讀到需要的格式時才下載，這段時間在 loaded 之後，
+// 會算進逾時。第一次使用、onion 版沒有 service worker 時下載比較慢，多留這段時間
+const VERIFY_LOAD = 30_000;
+
+// 查證（src/ui/VerifyTool.tsx）。打開查證時自動執行，跟檢查一樣設逾時，時間到就結束 Worker、丟出
+// InspectIncomplete，畫面說明讀了太久。Worker 用不了時在頁面裡讀同一份
 export async function verifyInWorker(request: VerifyRequest, signal?: AbortSignal): Promise<Evidence> {
   try {
-    const reply = await call({ kind: "verify", ...request }, { timeout: parseTimeout(request.blob.size), signal });
+    const reply = await verifySlot(() => call({ kind: "verify", ...request }, { timeout: testTimeout() ?? parseTimeout(request.blob.size) + VERIFY_LOAD, signal }));
     if (reply.type !== "verified") throw new ToolError("broken");
     return reply.evidence;
   } catch (error) {
