@@ -79,6 +79,18 @@ test("Big5 編碼的電子發票拆出號碼、金額與品項，暫存區的收
 });
 
 test("登機證的 PDF417 拆出姓名、訂位代號與航班，暫存區的照片也讀得出來", async ({ page }) => {
+  // 圖片裡的條碼交給 Worker 讀（src/ui/zxing.ts）
+  await page.addInitScript(() => {
+    const kinds: string[] = [];
+    (window as unknown as { __kinds: string[] }).__kinds = kinds;
+    const Original = window.Worker;
+    window.Worker = class extends Original {
+      override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+        kinds.push((message as { kind?: string } | null)?.kind ?? "");
+        super.postMessage(message, options as StructuredSerializeOptions);
+      }
+    };
+  });
   const photo = await barcodePng(bcbp({ name: "WANG/XIAOMING MR", pnr: "ABC123", from: "TPE", to: "NRT", carrier: "CI", flight: "100", day: 293, seat: "12A" }), "PDF417");
   await page.goto("./qr-read/");
   await page.getByTestId("qr-input").setInputFiles({ name: "boarding.png", mimeType: "image/png", buffer: photo });
@@ -95,6 +107,7 @@ test("登機證的 PDF417 拆出姓名、訂位代號與航班，暫存區的照
   await page.getByTestId("file-input").setInputFiles({ name: "boarding.png", mimeType: "image/png", buffer: photo });
   await expect(page.getByRole("heading", { name: "圖片裡的條碼" })).toBeVisible();
   await expect(page.getByTestId("qr-fields")).toContainText("ABC123");
+  expect((await page.evaluate(() => (window as unknown as { __kinds: string[] }).__kinds)).filter((k) => k === "barcode").length).toBeGreaterThanOrEqual(2);
 });
 
 test("商品條碼列出申請國，暫存區的照片不列商品條碼", async ({ page }) => {

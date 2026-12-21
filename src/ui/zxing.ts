@@ -1,39 +1,29 @@
-// 條碼的解碼器 zxing-wasm（zxing-cpp 編譯成 WebAssembly，約 950 KB）。用到時才載入。
+// 條碼的讀取流程。jsQR 讀不到 QR code 時交給 zxing-wasm（src/ui/zxing-read.ts）。
 //
-// zxing-wasm 預設從 jsDelivr 下載 WebAssembly，這裡把 locateFile 換成自己網域的檔案
-// （Vite 打包到 assets/，service worker 預先存起來），頁面不連到其他網站。
-// 升級前在套件裡搜尋對外的網址，3.1.4 只有預設的 jsDelivr 這一個。
+// 暫存區的圖片與讀者選的圖片在 Worker 裡讀（src/ui/parse-client.ts 的 barcodeInWorker），相機的每一格留在頁面：
+// 相機每秒要讀好幾格，每格建一個 Worker、重新編譯 WebAssembly 太慢，畫面也是讀者自己拍的，不是收到的檔案。
 
-import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
-import type { ReadResult, ReaderOptions } from "zxing-wasm/reader";
+import { WorkerUnavailable } from "../core/tray.ts";
 import { wasmAvailable } from "./wasm.ts";
+import { type Barcode, type BarcodeFormats, readBarcodeHere } from "./zxing-read.ts";
 
-type Reader = typeof import("zxing-wasm/reader");
+export type { Barcode, BarcodeFormats };
 
-let loading: Promise<Reader> | null = null;
-
-function load(): Promise<Reader> {
-  return (loading ??= import("zxing-wasm/reader").then(async (m) => {
-    await m.prepareZXingModule({
-      overrides: { locateFile: (path: string, prefix: string) => (path.endsWith(".wasm") ? wasmUrl : prefix + path) },
-      fireImmediately: true,
-    });
-    return m;
-  }));
-}
-
-export type BarcodeFormats = NonNullable<ReaderOptions["formats"]>;
-
-// 鎖定模式關掉 WebAssembly、或載入失敗（例如離線又還沒存過）時回傳 null，只用 jsQR 讀 QR code
-export async function readBarcode(image: ImageData, formats: BarcodeFormats): Promise<ReadResult | null> {
+// 鎖定模式關掉 WebAssembly、或載入失敗（例如離線又還沒存過）時回傳 null，只用 jsQR 讀 QR code。
+// worker 是 true 時交給 Worker 讀，讀太久或出錯也回傳 null
+export async function readBarcode(image: ImageData, formats: BarcodeFormats, worker = false): Promise<Barcode | null> {
   if (!wasmAvailable()) return null;
-  let reader: Reader;
+  if (worker) {
+    const { barcodeInWorker } = await import("./parse-client.ts");
+    try {
+      return await barcodeInWorker(image, formats);
+    } catch (error) {
+      if (!(error instanceof WorkerUnavailable)) return null;
+    }
+  }
   try {
-    reader = await load();
+    return await readBarcodeHere(image, formats);
   } catch {
-    loading = null;
     return null;
   }
-  const results = await reader.readBarcodes(image, { formats, tryHarder: true, maxNumberOfSymbols: 1 });
-  return results.find((r) => r.isValid) ?? null;
 }

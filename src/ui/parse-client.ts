@@ -1,6 +1,7 @@
 import { ToolError } from "../core/tool.ts";
 import { InspectIncomplete, type ReadResult, type RunOutput, type RunRequest, Stopped, WorkerUnavailable } from "../core/tray.ts";
 import type { ParseReply, ParseRequest, SoftwareRequest } from "./parse.worker.ts";
+import type { Barcode, BarcodeFormats } from "./zxing-read.ts";
 import type { Outcome } from "../tools/software-verify/index.ts";
 import type { Doc, PreviewRequest } from "./preview-read.ts";
 import type { Evidence } from "../tools/verify/examine.ts";
@@ -28,7 +29,9 @@ export const parseTimeout = (size: number) => testTimeout() ?? Math.min(120_000,
 let workers = 0;
 const PAGE = Date.now().toString(36);
 
-type Done = Extract<ParseReply, { type: "result" | "ran" | "previewed" | "verified" | "signed" }>;
+const DONE = ["result", "ran", "previewed", "verified", "signed", "decoded", "barcode"] as const;
+type Done = Extract<ParseReply, { type: (typeof DONE)[number] }>;
+const isDone = (reply: ParseReply): reply is Done => (DONE as readonly string[]).includes(reply.type);
 
 // 交給一個新的 Worker，等它回覆。解析的程式載入之前出錯或太久，丟出 WorkerUnavailable，暫存區改在頁面裡處理。
 // 之後的錯誤不在頁面裡重來一次：檢查丟出 InspectIncomplete，清除丟出 ToolError 或一般的錯誤
@@ -68,7 +71,7 @@ function call(request: ParseRequest, { timeout, signal, onProgress }: { timeout?
         if (timeout !== undefined) timer = setTimeout(() => finish(() => reject(new InspectIncomplete())), timeout);
         return;
       }
-      if (data.type === "result" || data.type === "ran" || data.type === "previewed" || data.type === "verified" || data.type === "signed") finish(() => resolve(data));
+      if (isDone(data)) finish(() => resolve(data));
       else if (data.type === "unavailable") finish(() => reject(new WorkerUnavailable()));
       else finish(() => reject(failed(data.reason)));
     };
@@ -102,22 +105,24 @@ export async function previewInWorker(request: PreviewRequest, signal: AbortSign
 
 // 查證一次最多幾個 Worker。查證打開時暫存區的每個檔案都要讀，四十張照片同時開四十個 Worker 會讓手機吃不消，
 // 每個 Worker 的逾時也會因為大家搶 CPU 而提早到。排在後面的等前面的做完才建立 Worker、才開始計時
-const VERIFY_SLOTS = 2;
-let verifyActive = 0;
-const verifyWaiting: (() => void)[] = [];
-
-async function verifySlot<T>(job: () => Promise<T>): Promise<T> {
-  if (verifyActive < VERIFY_SLOTS) verifyActive++;
-  else await new Promise<void>((resolve) => verifyWaiting.push(resolve));
-  try {
-    return await job();
-  } finally {
-    // 有人在等就直接把位置交給它，不先放掉，新來的才不會插隊多開一個
-    const next = verifyWaiting.shift();
-    if (next) next();
-    else verifyActive--;
-  }
+function queue(slots: number) {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(job: () => Promise<T>): Promise<T> => {
+    if (active < slots) active++;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      return await job();
+    } finally {
+      // 有人在等就直接把位置交給它，不先放掉，新來的才不會插隊多開一個
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
+    }
+  };
 }
+
+const verifySlot = queue(2);
 
 // 查證的程式（pdf-lib、pkijs、內嵌的憑證、openpgp）在讀到需要的格式時才下載，這段時間在 loaded 之後，
 // 會算進逾時。第一次使用、onion 版沒有 service worker 時下載比較慢，多留這段時間
@@ -153,4 +158,36 @@ export async function softwareInWorker(
     const { verifyDownload } = await import("../tools/software-verify/index.ts");
     return verifyDownload(request.file, request.signature, onProgress);
   }
+}
+
+// HEIC 的解碼（src/ui/image-decode.ts）。一次只解一張：打開一張 HEIC 時預覽、條碼與檢查畫面內容可能同時要解碼，
+// 48 MP 的照片解出來約 192 MB，同時解好幾份手機的記憶體吃不消。逾時從 WebAssembly 載入完成、輪到這一張才開始算，
+// 不照檔案大小：同樣的像素數，壓縮得越好檔案越小，解碼的時間不會跟著變少。M5 Pro 上 48 MP 的照片約幾秒，
+// 留給較慢的手機，只用來結束真的卡住的解碼。Worker 用不了時在頁面裡解碼
+const HEIF_TIMEOUT = 120_000;
+const heifSlot = queue(1);
+
+export async function decodeHeifInWorker(blob: Blob): Promise<ImageData> {
+  try {
+    const reply = await heifSlot(() => call({ kind: "heif", blob }, { timeout: testTimeout() ?? HEIF_TIMEOUT }));
+    if (reply.type !== "decoded") throw new ToolError("broken");
+    return new ImageData(new Uint8ClampedArray(reply.data), reply.width, reply.height);
+  } catch (error) {
+    if (!(error instanceof WorkerUnavailable)) throw error;
+    const { decodeHeif } = await import("./heif-wasm.ts");
+    return decodeHeif(new Uint8Array(await blob.arrayBuffer()));
+  }
+}
+
+// 圖片裡的條碼（src/ui/zxing.ts）。像素複製一份交給 Worker，Worker 用不了時頁面還要用同一份。
+// 跟 HEIC 分開排隊，卡住的條碼不會擋住其他照片的預覽。像素最多是長邊 4096 的照片（約 64 MB）
+const BARCODE_TIMEOUT = 60_000;
+const barcodeSlot = queue(1);
+
+export async function barcodeInWorker(image: ImageData, formats: BarcodeFormats): Promise<Barcode | null> {
+  const reply = await barcodeSlot(() =>
+    call({ kind: "barcode", width: image.width, height: image.height, data: image.data, formats }, { timeout: testTimeout() ?? BARCODE_TIMEOUT }),
+  );
+  if (reply.type !== "barcode") throw new ToolError("broken");
+  return reply.result;
 }
