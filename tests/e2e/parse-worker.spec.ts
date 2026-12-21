@@ -281,3 +281,41 @@ test("窄螢幕上出現「停止」時，兩顆按鈕換到說明下面，說�
   await stop.click();
   await expect(stop).toHaveCount(0);
 });
+
+// 查證也在 Worker 裡讀（src/ui/verify-read.ts）。打開查證時自動執行，卡住時時間到就只把那個檔案標成讀不出來
+test("查證在 Worker 裡讀，卡住的檔案標成讀不出來，其他檔案照常", async ({ page }) => {
+  const stuck = html("stuck-stuck-stuck");
+  await page.addInitScript((size: number) => {
+    const w = window as unknown as { __gearsParseTimeout: number; __replies: string[] };
+    w.__gearsParseTimeout = 1500;
+    w.__replies = [];
+    const Original = window.Worker;
+    window.Worker = class extends Original {
+      stuck = false;
+      override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+        const m = message as { kind?: string; blob?: Blob } | null;
+        if (m?.kind === "verify" && m.blob instanceof Blob && m.blob.size === size) this.stuck = true;
+        super.postMessage(message, options as StructuredSerializeOptions);
+      }
+      override set onmessage(handler: ((event: MessageEvent) => void) | null) {
+        super.onmessage =
+          handler &&
+          ((event: MessageEvent) => {
+            if (event.data?.type === "verified") w.__replies.push(this.stuck ? "held" : "verified");
+            return this.stuck && event.data?.type === "verified" ? undefined : handler.call(this, event);
+          });
+      }
+      override get onmessage() {
+        return super.onmessage;
+      }
+    };
+  }, stuck.length);
+  await page.goto("./verify/");
+  await page.getByTestId("file-input").setInputFiles([
+    { name: "stuck.html", mimeType: "text/html", buffer: stuck },
+    { name: "ok.html", mimeType: "text/html", buffer: html("ok") },
+  ]);
+  await expect(page.getByText("這個檔案讀不出來，可能已經損壞")).toHaveCount(1);
+  const replies = await page.evaluate(() => (window as unknown as { __replies: string[] }).__replies);
+  expect(replies).toContain("verified");
+});

@@ -364,6 +364,8 @@ PDF 的版本紀錄：每一個 `%%EOF` 是一次存檔的結尾，切到那裡�
 
 查證處理的是整個暫存區，在它的畫面加入檔案時留在原畫面（見「工具模組」的 `tray`）。
 
+讀檔案的部分在 Worker 裡執行（2026-12-21 起，`src/ui/verify-read.ts`，呼叫端是 `parse-client.ts` 的 `verifyInWorker`）：EXIF、XMP、PDF（pdf-lib 的中繼資料、舊版本、數位簽章與 pkijs 的驗證）、Office、信件與 ProofMode 的證明檔（openpgp）。查證收到的檔案是別人給的，刻意做壞的檔案讓解析卡住時，時間到（`parseTimeout`）就結束那個 Worker，只有那個檔案顯示讀不出來。版本紀錄每個版本交給一個 Worker、依序讀，比對兩個版本時的中繼資料也一樣。雜湊值、內容憑證的驗證（c2pa-web 自己有 Worker）、相近的圖片與版本比對的畫面與文字（pdf.js）不在這裡。Worker 用不了時在頁面裡讀同一份。瀏覽器測試在 `tests/e2e/parse-worker.spec.ts`。
+
 照片讀 EXIF（`extractExif` 支援的格式，`parseExif` 補上了拍攝、數位化、修改三種時間與各自的時區、GPS 的 UTC 時間、縮圖的位置與 UserComment），PDF 用 pdf-lib 讀文件資訊、XMP、簽章與舊版本，Office 讀 `docProps/core.xml` 與 `app.xml`，LibreOffice 讀 `meta.xml`，XMP 在其他格式裡用 `<x:xmpmeta` 搜尋。其他格式用加入暫存區時清除中繼資料的檢查結果，MP4、MOV、M4A 的時間是 UTC。單元測試在 `tests/unit/verify.spec.ts`。本機另外用 Pillow 寫入 EXIF 的照片、python-docx 產生的 Word 與 Chromium 列印的 PDF 驗證過。
 
 ### 相近的圖片
@@ -419,7 +421,7 @@ pkijs 的憑證鏈引擎先拿掉重複的憑證（留前面那一張），再�
 
 信任清單第一版只有台灣政府憑證總管理中心（GRCA）的三代根憑證與下屬憑證機構（內政部、工商、政府、組織及團體憑證管理中心，含已過期的第一代，留著驗證過期之前簽的文件），建置時內嵌在 `src/tools/verify/pdf-trust/`，由 `node scripts/pdf-trust.mjs` 從 grca.nat.gov.tw 下載。根憑證的 SHA-256 指紋寫死在腳本裡：GRCA1、GRCA2 跟 CCADB 上 Microsoft 的根憑證清單相同，GRCA3 比對的是數位發展部說明文件列的 SHA-1 末碼。下屬憑證機構的憑證不鎖指紋，腳本確認它是由根憑證簽的，查證時也照樣驗。每月跟 C2PA 的信任清單一起核對（`--check`）。時間戳記服務除了 GRCA，另外採信 C2PA 正式清單裡的時間戳記服務清單（`src/tools/verify/c2pa-trust/official-tsa.pem`，見「內容憑證的驗證」），簽署者的憑證鏈不用這份。歐盟的 LOTL 之後另外評估。
 
-密碼運算用瀏覽器的 `crypto.subtle`，只在 HTTPS 這類安全的頁面才有，沒有時卡片上寫明沒有驗證。onion 版在 Tor Browser 上能不能用還沒有實測。pkijs 在 PDF 帶著簽章時才下載，打包後約 330 KB（壓縮後約 68 KB），沒有對外的網址。授權與相依套件寫在 `licenses/pkijs.txt`，`@noble/hashes` 是 1.8.0，跟工作台其他地方的 2.4.0 是不同的一份。
+密碼運算用瀏覽器的 `crypto.subtle`，只在 HTTPS 這類安全的頁面才有，沒有時卡片上寫明沒有驗證。驗證在查證的 Worker 裡執行，安全的頁面建立的 Worker 一樣有 `crypto.subtle`。onion 版在 Tor Browser 上能不能用還沒有實測。pkijs 在 PDF 帶著簽章時才下載，打包後約 330 KB（壓縮後約 68 KB），沒有對外的網址。授權與相依套件寫在 `licenses/pkijs.txt`，`@noble/hashes` 是 1.8.0，跟工作台其他地方的 2.4.0 是不同的一份。
 
 單元測試在 `tests/unit/pdf-signature.spec.ts`，測試用的 PDF 由 `tests/helpers/signed-pdf.ts` 在測試裡產生根憑證、中繼憑證、簽署者與時間戳記服務的憑證並簽署（ECDSA P-256，adbe.pkcs7.detached 與 ETSI.RFC3161），也確認內建的 GRCA 憑證鏈 pkijs 驗得過。簽完之後的增量更新在 `tests/unit/pdf-updates.spec.ts`，用 `tests/helpers/pdf-incremental.ts` 的 `appendUpdate` 在簽好的 PDF 後面接上各種更新。另外用 pyHanko（MIT）簽出 B-LT 與 B-LTA 的檔案（RSA 的時間戳記服務、`/DSS` 裡的撤銷清單），確認四層驗證都通過、簽完之後的更新只算驗證資料：`tests/global-setup.ts` 用 `uv run --with pyhanko==0.29.0` 執行 `scripts/make-test-pades.py` 產生到 `tests/.generated/`，不進版控，產生不了時略過。真實的自然人憑證簽出來的檔案沒有放進測試，憑證裡有本人的姓名。
 
@@ -1260,7 +1262,7 @@ Office 與 LibreOffice 的文件都是 zip 包著一組 XML，`src/core/zip.ts` 
 放進暫存區時的檢查（判斷格式與找中繼資料）在 Worker 裡執行（`src/ui/parse.worker.ts`，呼叫端是 `src/ui/parse-client.ts`，2026-12-20 起），一個檔案一個 Worker。逾時從解析的程式載入之後才開始算（10 秒加上每 MB 0.5 秒，最多 120 秒，2026-12-20 維護者決定放寬：等待時頁面不會卡住，寧可多等），時間到就結束那個 Worker，檔案照樣放進暫存區，只判斷格式、標成沒有完成檢查（`Version.unchecked`）。畫面上寫「沒有完成檢查」，不寫「沒有中繼資料」。單獨按「清除」照樣可以，一次清除全部時不排進去，什麼都沒找到又可能再卡住的檔案，不讓整批停在那裡。使用統計記成 `tool-fail` 的 `tray`、`stalled`。Worker 建立不了、程式載入不了，或 20 秒內還沒載入完（第一次載入、網路慢）時，改在頁面裡檢查。檢查讀不下去時也標成沒有完成檢查：`unchecked` 是 `timeout`（逾時）、`error`（結構有問題）或 `unsupported`（加密、超過能處理的大小，`ToolError("unsupported")`），三種的說明分開寫，使用統計分別記成 `stalled`、`broken`、`unsupported`。各格式最上層的檢查遇到讀不下去的結構時丟出 `InspectFailed`（`src/core/tool.ts`），帶著出錯之前找到的部分。暫存區照樣列出這些部分，狀態寫「找到 N 項，沒有完成檢查」，清單下面說明檔案裡可能還有，清除照樣建議、一次清除全部也排進去。2026-12-20 以前這些檢查回傳空的結果，壞掉的檔案顯示「沒有中繼資料」。內嵌在文件與壓縮檔裡的檔案（`strip-metadata/index.ts` 的 `inner`）照原本的做法只取找到的部分，裡面一張壞掉的圖片不會讓整份文件標成沒有完成檢查。新增格式時，檢查讀不下去要丟出 `InspectFailed`，不要回傳空陣列。有些壞掉的檔案檢查讀得下去、清除時才失敗（例如只有開頭的 PDF），這種仍然顯示「沒有中繼資料」，按「清除」時會說明檔案有問題。
 
 - Worker 擋不住記憶體用盡：在 Worker 裡用光記憶體時，Chromium 與 WebKit 的整個分頁一樣會當掉（超過上限的 ArrayBuffer 會丟出可以接住的錯誤，Firefox 則相反），所以上面的上限仍然要守
-- 清除（`run`、`runLarge`）也在 Worker 裡執行（`runInWorker`，2026-12-20 起），交回 Blob。清除不設逾時：讀者按下的，大檔案本來就要一段時間。處理超過一秒半時，發起的那一處出現「停止」（`src/ui/StopButton.tsx`，用 `tray.stop()` 結束那個 Worker）：工具列表與「接下來」的清除、文件內容的選項、一次清除全部，視窗式外殼在狀態列。停止不算失敗：不記使用統計、不顯示錯誤，檔案維持原樣，焦點回到原本的按鈕。窄螢幕上工具卡片出現停止時，兩顆按鈕一起換到說明下面靠右（`.shelf-stop`），說明不會被擠窄。一次清除全部時按停止會結束整批，畫面寫出已經清除幾個。解析的程式載入之前出錯或太久，改在頁面裡清除，之後的錯誤不在頁面裡重來一次。視窗式外殼的預覽也在同一個 Worker 裡讀（見「視窗式外殼」）。編輯畫面與查證的解析還在頁面裡執行
+- 清除（`run`、`runLarge`）也在 Worker 裡執行（`runInWorker`，2026-12-20 起），交回 Blob。清除不設逾時：讀者按下的，大檔案本來就要一段時間。處理超過一秒半時，發起的那一處出現「停止」（`src/ui/StopButton.tsx`，用 `tray.stop()` 結束那個 Worker）：工具列表與「接下來」的清除、文件內容的選項、一次清除全部，視窗式外殼在狀態列。停止不算失敗：不記使用統計、不顯示錯誤，檔案維持原樣，焦點回到原本的按鈕。窄螢幕上工具卡片出現停止時，兩顆按鈕一起換到說明下面靠右（`.shelf-stop`），說明不會被擠窄。一次清除全部時按停止會結束整批，畫面寫出已經清除幾個。解析的程式載入之前出錯或太久，改在頁面裡清除，之後的錯誤不在頁面裡重來一次。視窗式外殼的預覽與查證也在同一個 Worker 裡讀（見「視窗式外殼」與「查證」）。編輯畫面的解析還在頁面裡執行
 - 清除在 Worker 裡時頁面不會卡住，讀者可以同時做別的事，`tray.ts` 照這幾條排好順序：清除一次只做一個，再按一次清除時排在後面。清除中的檔案被移除、暫存區被清空時，結束那個 Worker，結果不放回去。檢查還沒做完就清空暫存區時，結束正在檢查的 Worker，那一批檔案丟掉（`epoch`），畫面馬上不再忙碌，不必等到逾時（2026-12-21 起，原本最多要等 120 秒）。`busy` 算的是還在進行的檢查與清除的數量，全部做完才變回 false
 - Worker 套用的是伺服器標頭的 CSP，比頁面的 meta 標籤多開了模型的下載來源，解析用不到。解析的程式是自己寫的、不執行檔案裡的程式，另外送一份只有 `'self'` 的標頭效益不大，等第三方的解析器（libheif、zxing）搬進 Worker 時再一起做（2026-12-20 決定）
 - Worker 的網址帶著頁面載入的時間與計數（`?n=`）：WebKit 在同一個分頁用同一個網址建立第二個 Worker 時會被 Cross-Origin-Embedder-Policy 擋下，重新載入頁面之後也算
