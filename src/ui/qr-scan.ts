@@ -137,8 +137,8 @@ export interface Scanned {
 export const ALL_FORMATS: BarcodeFormats = ["AllReadable"];
 export const PRIVATE_FORMATS: BarcodeFormats = ["PDF417", "Aztec", "DataMatrix", "Code128", "Code39", "QRCode", "MicroQRCode"];
 
-async function readOther(pixels: Pixels, formats: BarcodeFormats): Promise<Scanned | null> {
-  const result = await readBarcode(pixels as ImageData, formats);
+async function readOther(pixels: Pixels, formats: BarcodeFormats, worker = false): Promise<Scanned | null> {
+  const result = await readBarcode(pixels as ImageData, formats, worker);
   if (!result) return null;
   // zxing 不認得 Big5，解出替代字元時改用位元組自己解（同 qrText）
   const text = result.text.includes("\uFFFD") ? new TextDecoder("big5").decode(result.bytes) : result.text;
@@ -152,7 +152,8 @@ export async function decodeCodeFromBlob(blob: Blob, formats = ALL_FORMATS): Pro
   if (!full) return null;
   const qr = readQrFromPixels(decode, full);
   if (qr) return { text: qr, format: "QRCode" };
-  return readOther(full, formats);
+  // 圖片是收到的檔案，交給 Worker 讀（見 zxing.ts）
+  return readOther(full, formats, true);
 }
 
 // 一維條碼要比較高的解析度，zxing 用的畫面比 jsQR 大

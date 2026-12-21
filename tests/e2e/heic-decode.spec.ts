@@ -89,3 +89,65 @@ test("HEIC 裡的 QR code：檔案畫面與 QR code 讀取都讀得出來", asyn
   await page.getByTestId("qr-input").setInputFiles(heic(QR));
   await expect(page.getByTestId("qr-text")).toHaveText(QR_TEXT, { timeout: 30_000 });
 });
+
+// 解碼在 Worker 裡執行（src/ui/parse-client.ts 的 decodeHeifInWorker），一次只解一張
+async function watchWorkers(page: Page, options: { swallow?: string } = {}) {
+  await page.addInitScript((swallow: string | undefined) => {
+    const w = window as unknown as { __kinds: string[]; __active: number; __max: number; __gearsParseTimeout?: number };
+    w.__kinds = [];
+    w.__active = 0;
+    w.__max = 0;
+    if (swallow) w.__gearsParseTimeout = 1500;
+    const Original = window.Worker;
+    window.Worker = class extends Original {
+      kind = "";
+      override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+        const kind = (message as { kind?: string } | null)?.kind ?? "";
+        if (kind === "heif" || kind === "barcode") {
+          this.kind = kind;
+          w.__kinds.push(kind);
+          w.__max = Math.max(w.__max, ++w.__active);
+        }
+        super.postMessage(message, options as StructuredSerializeOptions);
+      }
+      override terminate() {
+        if (this.kind) w.__active--;
+        this.kind = "";
+        super.terminate();
+      }
+      // swallow 指定的回覆攔下來，模擬解碼卡住
+      override set onmessage(handler: ((event: MessageEvent) => void) | null) {
+        super.onmessage = handler && ((event: MessageEvent) => (swallow && event.data?.type === swallow ? undefined : handler.call(this, event)));
+      }
+      override get onmessage() {
+        return super.onmessage;
+      }
+    };
+  }, options.swallow);
+}
+
+const workerStats = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __kinds: string[]; __max: number };
+    return { kinds: w.__kinds, max: w.__max };
+  });
+
+test("瀏覽器不能顯示 HEIC 時在 Worker 裡解碼，一次只解一張", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "WebKit 能直接顯示 HEIC，不必載入 libheif");
+  await watchWorkers(page);
+  await page.goto("./");
+  await page.getByTestId("file-input").setInputFiles(heic(PHOTO));
+  expect(isGreen(await pixel(page, 0.2, 0.2))).toBe(true);
+  // 預覽與自動讀條碼同時要解碼同一張，排隊一次一個
+  await expect.poll(async () => (await workerStats(page)).kinds.filter((k) => k === "heif").length, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
+  expect((await workerStats(page)).max).toBe(1);
+});
+
+test("HEIC 解碼卡住時，時間到就結束 Worker，預覽說明打不開", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "WebKit 能直接顯示 HEIC，不必載入 libheif");
+  await watchWorkers(page, { swallow: "decoded" });
+  await page.goto("./");
+  await page.getByTestId("file-input").setInputFiles(heic(PHOTO));
+  await expect(page.getByText("沒有辦法顯示這張圖片，中繼資料照樣能檢查與清除。")).toBeVisible({ timeout: 30_000 });
+  expect((await workerStats(page)).kinds).toContain("heif");
+});
