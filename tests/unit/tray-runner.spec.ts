@@ -164,3 +164,21 @@ test("檢查途中清空暫存區：這一批檢查完也不放進去", async ()
   expect(tray.get().files).toHaveLength(0);
   expect(tray.get().busy).toBe(false);
 });
+
+test("檢查卡住時清空暫存區：結束檢查，馬上不再忙碌，不算讀不了的檔案", async () => {
+  const unreadable: number[] = [];
+  let calls = 0;
+  const tray = createTray([stripMetadata], undefined, { unreadable: (n) => unreadable.push(n) }, (_blob, signal) => {
+    calls++;
+    return new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Stopped())));
+  });
+  const adding = tray.add([jpeg("a.jpg"), jpeg("b.jpg")]);
+  await tick();
+  expect(tray.get().busy).toBe(true);
+  tray.clear();
+  await adding;
+  expect(tray.get().busy).toBe(false);
+  expect(calls).toBe(1); // 第二個檔案不再檢查
+  expect(tray.get().files).toHaveLength(0);
+  expect(unreadable).toEqual([]);
+});

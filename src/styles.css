@@ -3678,6 +3678,33 @@ footer .languages a {
   border-color: var(--accent);
 }
 
+/* 清除進行中出現「停止」時，窄螢幕上兩顆按鈕一起換到說明下面靠右，說明不會被擠成一欄窄窄的字 */
+@media (max-width: 39.99rem) {
+  .shelf li:has(> .shelf-stop) {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    grid-template-areas:
+      "icon name name name"
+      ". . act stop";
+  }
+
+  .shelf li:has(> .shelf-stop) > .ic {
+    grid-area: icon;
+  }
+
+  .shelf li:has(> .shelf-stop) > .shelf-name {
+    grid-area: name;
+  }
+
+  .shelf li:has(> .shelf-stop) > button:not(.shelf-stop) {
+    grid-area: act;
+  }
+
+  .shelf li:has(> .shelf-stop) > .shelf-stop {
+    grid-area: stop;
+  }
+}
+
 .shelf-name small.reason {
   color: var(--strong);
   font-weight: 600;

@@ -66,8 +66,9 @@ export interface ReadResult {
 
 // 判斷格式並檢查找到的資訊。介面層傳入的版本在 Worker 裡執行（src/ui/parse-client.ts），
 // 卡住時可以結束那個 Worker，不占住頁面。檢查沒有完成時丟出 InspectIncomplete，
-// 其他錯誤代表 Worker 用不了（舊瀏覽器、腳本載入失敗），改在這裡檢查
-export type Inspector = (blob: Blob) => Promise<ReadResult>;
+// 其他錯誤代表 Worker 用不了（舊瀏覽器、腳本載入失敗），改在這裡檢查。
+// 清空暫存區時 signal 中斷，結束那個 Worker、丟出 Stopped，不必等到逾時
+export type Inspector = (blob: Blob, signal: AbortSignal) => Promise<ReadResult>;
 
 // 清除交給 Worker 執行（src/ui/parse-client.ts）。讀者按「停止」時 signal 中斷，丟出 Stopped。
 // Worker 用不了時丟出 WorkerUnavailable，改在頁面裡執行
@@ -167,12 +168,14 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
   // - lock：清除一次只做一件，後到的排在後面（running 只有一格，第二件會蓋掉第一件，第一件就停不下來）
   // - epoch：清空暫存區時加一，清空之前開始的加入，做完時直接丟掉
   // - runningFile：正在清除的檔案，被移除時結束那個 Worker
+  // - checks：進行中的檢查，清空暫存區時全部結束，busy 馬上變回 false（原本要等到逾時，最多 120 秒）
   // - halt：讀者按了「停止」，一次清除全部時每個檔案開始之前看一次，頁面裡清除（Worker 用不了）時也停得下來
   let work = 0;
   let lock: Promise<void> = Promise.resolve();
   let epoch = 0;
   let runningFile: number | null = null;
   let halt = false;
+  const checks = new Set<AbortController>();
 
   // Worker 用不了時，或沒有傳入 runner 時（單元測試），在頁面裡執行
   const runHere = async (tool: Tool, version: Version, options?: RunOptions): Promise<RunOutput> => {
@@ -206,17 +209,26 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
   const end = (patch: Partial<TrayState> = {}) => set({ ...patch, busy: --work > 0 });
 
   // 檢查沒有完成時仍然放進暫存區，只判斷格式，標成 unchecked。檔案讀不出來（被移動、刪除）時 sniffBlob 會丟出錯誤
+  // 清空暫存區時丟出 Stopped
   const read = async (blob: Blob): Promise<ReadResult> => {
-    const result = await inspect(blob);
+    const control = new AbortController();
+    checks.add(control);
+    let result: ReadResult;
+    try {
+      result = await inspect(blob, control.signal);
+    } finally {
+      checks.delete(control);
+    }
     if (result.unchecked) hooks.unchecked?.(result.unchecked);
     return result;
   };
 
-  const inspect = async (blob: Blob): Promise<ReadResult> => {
+  const inspect = async (blob: Blob, signal: AbortSignal): Promise<ReadResult> => {
     if (!inspector) return readBlob(tools, blob);
     try {
-      return await inspector(blob);
+      return await inspector(blob, signal);
     } catch (error) {
+      if (error instanceof Stopped) throw error;
       if (!(error instanceof InspectIncomplete)) return readBlob(tools, blob);
       const format = await sniffBlob(blob);
       return { format, findings: [], large: blob.size > LARGE_FILE, unchecked: error.reason };
@@ -276,7 +288,9 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
                 },
               ],
             });
-          } catch {
+          } catch (error) {
+            // 清空暫存區時其他的檔案也不必檢查了
+            if (error instanceof Stopped || started !== epoch) break;
             failed.push(safeName(file.name));
           }
         }
@@ -308,6 +322,7 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
       epoch++;
       halt = true;
       running?.abort();
+      for (const check of checks) check.abort();
       set({ files: [], selected: null, failed: [] });
     },
 
@@ -394,7 +409,8 @@ export function createTray(tools: Tool[], verify?: Verifier, hooks: TrayHooks = 
       try {
         await addVersion(fileId, blob, toolId, report);
       } catch (error) {
-        hooks.failed?.(toolId, error, false);
+        // 清空暫存區時中斷的檢查不算失敗
+        if (!(error instanceof Stopped)) hooks.failed?.(toolId, error, false);
         throw error;
       }
       hooks.versioned?.(toolId);

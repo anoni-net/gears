@@ -505,7 +505,7 @@ function ShelfItem({ entry, busy, running, primary, onAct }: { entry: ShelfEntry
   const { id, kind, actionable, applied, reason } = entry;
   const ref = useRef<HTMLButtonElement>(null);
   // 清除這類直接處理的工具，處理超過一秒半時在旁邊出現「停止」
-  const stop = kind === "file" ? <StopButton active={running} focus={ref} /> : null;
+  const stop = kind === "file" ? <StopButton active={running} focus={ref} class="shelf-stop" /> : null;
   const inShell = !!useShellSlots();
   // 按鈕只寫動詞（AGENTS.md「設計語言」的動作）：直接處理的寫動作本身（清除），會打開編輯畫面或另一個工具的一律寫「打開」，
   // 同一列已經有工具名稱。讀螢幕軟體唸的名稱帶上工具名稱，一整列的「打開」才分得出來
@@ -760,7 +760,8 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
                   // 捲回檔案的開頭，下載、步驟與預覽就在眼前
                   if ((section.current?.getBoundingClientRect().top ?? 0) < 0) section.current?.scrollIntoView({ block: "start" });
                 })
-                .catch(() => setError(t("tool.error.verify")));
+                // 清空暫存區時中斷的檢查（Stopped）不算錯誤
+                .catch((e) => !(e instanceof Stopped) && setError(t("tool.error.verify")));
             }}
           />
           {error ? (
