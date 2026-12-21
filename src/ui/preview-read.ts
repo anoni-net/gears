@@ -32,6 +32,10 @@ const SHEETS = ["xlsx", "xlsm", "ods"] as const;
 type SheetFormat = (typeof SHEETS)[number];
 export const isSheet = (format: Format): format is SheetFormat => (SHEETS as readonly Format[]).includes(format);
 
+// 有預覽的格式。其他格式不必讀，畫面直接顯示檔案卡、不建立 Worker
+export const previewable = (format: Format) =>
+  isSheet(format) || OFFICE_TEXT.includes(format) || ["eml", "zip", "epub", "html", "unknown"].includes(format);
+
 // 投影片照編號排，slide10 排在 slide9 後面
 const slideNumber = (name: string) => Number(/slide(\d+)\.xml$/.exec(name)?.[1] ?? 0);
 

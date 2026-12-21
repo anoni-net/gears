@@ -6,7 +6,7 @@ import { fileIcon } from "./file-icon.ts";
 import type { PdfPages } from "./pdf-pages.ts";
 import { SHEET_COLS, SHEET_ROWS, type SheetGrid, columnName } from "../core/sheet.ts";
 import { previewInWorker } from "./parse-client.ts";
-import { type Doc, MAX_CHARS, type PreviewRequest, isSheet } from "./preview-read.ts";
+import { type Doc, MAX_CHARS, type PreviewRequest, previewable } from "./preview-read.ts";
 import { formatSize } from "./verify-report.ts";
 
 // 視窗式外殼（試做）的中間：照片與影音以外的檔案也看得到內容，像 macOS 的快速查看。
@@ -275,26 +275,31 @@ async function loadDoc(request: PreviewRequest, signal: AbortSignal): Promise<Do
 }
 
 export function FilePreview({ version }: { version: Version }) {
-  const [doc, setDoc] = useState<Doc | null>(null);
+  // 讀好的預覽跟它是哪個檔案的綁在一起：外殼換檔案時這個元件留著，不能把上一個檔案的內容顯示在這個檔案底下
+  const [loaded, setLoaded] = useState<{ blob: Blob; doc: Doc } | null>(null);
   // 讀者選的工作表，只對選的那個版本有效，換版本時回到存檔時開著的那一個
   const [pick, setPick] = useState<{ blob: Blob; index: number } | null>(null);
   const sheet = pick?.blob === version.blob ? pick.index : undefined;
   const isPdf = version.format === "pdf" && !version.large;
+  // 不必讀的（太大、沒有預覽的格式）直接顯示檔案卡，不建立 Worker
+  const direct = !isPdf && (version.large || !previewable(version.format));
+  const doc: Doc | null = direct ? { kind: "card" } : loaded?.blob === version.blob ? loaded.doc : null;
   useEffect(() => {
-    if (isPdf) return;
-    if (version.large) {
-      setDoc({ kind: "card" });
-      return;
-    }
+    if (isPdf || direct) return;
+    const { blob, format } = version;
     const stop = new AbortController();
-    // 換工作表時留著原本的清單，只有內容顯示讀取中（SheetPreview）
-    if (sheet === undefined) setDoc(null);
-    loadDoc({ blob: version.blob, format: version.format, sheet }, stop.signal)
-      .then((next) => !stop.signal.aborted && setDoc(next))
-      .catch(() => !stop.signal.aborted && setDoc(isSheet(version.format) && doc?.kind === "sheet" && sheet !== undefined ? { ...doc, index: sheet, grid: "failed" } : { kind: "card" }));
+    loadDoc({ blob, format, sheet }, stop.signal)
+      .then((next) => !stop.signal.aborted && setLoaded({ blob, doc: next }))
+      .catch(() => {
+        if (stop.signal.aborted) return;
+        // 換工作表失敗時留著工作表的清單，只說明這個工作表讀不出來
+        setLoaded((prev) =>
+          prev?.blob === blob && prev.doc.kind === "sheet" && sheet !== undefined ? { blob, doc: { ...prev.doc, index: sheet, grid: "failed" } } : { blob, doc: { kind: "card" } },
+        );
+      });
     // 換版本、換工作表或離開時結束還在讀的 Worker
     return () => stop.abort();
-  }, [version.blob, isPdf, sheet]);
+  }, [version.blob, isPdf, direct, sheet]);
   return (
     // 可以捲動的區塊要能用鍵盤捲（WCAG 2.1.1），所以可以聚焦、有名稱
     <section class="doc-preview" tabIndex={0} aria-label={t("file.preview.label")} data-testid="file-preview">

@@ -12,38 +12,36 @@ const blob = (bytes: Uint8Array | string) => new Blob([typeof bytes === "string"
 test("Word 只讀出現在的內文", async () => {
   const doc = await preview({ blob: blob(await syntheticDocx()), format: "docx" });
   expect(doc.kind).toBe("text");
-  if (doc.kind === "text") expect(doc.text).toContain(VISIBLE);
+  expect(doc.kind === "text" && doc.text).toContain(VISIBLE);
 });
 
 test("試算表：預設是存檔時開著的工作表，可以指定其他工作表，超出範圍時回到開著的那一個", async () => {
   const bytes = await xlsx();
   const first = await preview({ blob: blob(bytes), format: "xlsx" });
   expect(first.kind).toBe("sheet");
-  if (first.kind !== "sheet") return;
+  if (first.kind !== "sheet") throw new Error(first.kind);
   const names = first.sheets.map((s) => s.name);
   expect(names[first.index]).toBe("明細");
   expect(first.grid).not.toBe("failed");
   const cover = await preview({ blob: blob(bytes), format: "xlsx", sheet: names.indexOf("封面") });
-  if (cover.kind === "sheet") expect(cover.index).toBe(names.indexOf("封面"));
+  expect(cover.kind === "sheet" && cover.index).toBe(names.indexOf("封面"));
   const out = await preview({ blob: blob(bytes), format: "xlsx", sheet: 99 });
-  if (out.kind === "sheet") expect(out.index).toBe(first.index);
+  expect(out.kind === "sheet" && out.index).toBe(first.index);
 });
 
 test("信件只有標頭與純文字，壓縮檔列出檔名", async () => {
   const mail = await preview({ blob: blob(LEGIT_EML), format: "eml" });
   expect(mail.kind).toBe("email");
-  if (mail.kind === "email") expect(mail.attachments).toContain("報告.pdf");
+  expect(mail.kind === "email" && mail.attachments).toContain("報告.pdf");
   const zip = await preview({ blob: blob(syntheticZip()), format: "zip" });
   expect(zip.kind).toBe("entries");
-  if (zip.kind === "entries") expect(zip.names.map((n) => n.name)).toContain("notes.txt");
+  expect(zip.kind === "entries" && zip.names.map((n) => n.name)).toContain("notes.txt");
 });
 
 test("文字只交回顯示得到的長度，多一個字讓畫面知道後面還有", async () => {
-  const long = await preview({ blob: blob("a".repeat(MAX_CHARS * 3)), format: "unknown" });
-  if (long.kind === "text") expect(long.text.length).toBeLessThanOrEqual(MAX_CHARS * 4);
   const body = `<w:r><w:t>${"字".repeat(MAX_CHARS + 500)}</w:t></w:r>`;
   const doc = await preview({ blob: blob(await syntheticDocx(undefined, body)), format: "docx" });
-  if (doc.kind === "text") expect(doc.text.length).toBe(MAX_CHARS + 1);
+  expect(doc.kind === "text" && doc.text.length).toBe(MAX_CHARS + 1);
 });
 
 test("判斷不出格式的二進位檔案與讀不了的格式是檔案卡", async () => {

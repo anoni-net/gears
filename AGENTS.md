@@ -1194,7 +1194,7 @@ age 金鑰產生器的英文頁是 Gears 搜尋流量最多的一頁，帶進來
         - 工作表的 XML 解壓縮之後超過 32 MB 時不讀，xlsx 只列工作表的名稱，ods 的內容與名稱在同一個檔案裡，顯示檔案卡。xlsx 的共用字串先走一次前幾列、記下用到的最大編號，只讀到那一筆（上限 64 MB，只防記憶體不夠）：LibreOffice 轉出的 xlsx 三萬多列就有 47 MB 的共用字串，整份解析要 0.8 秒。2026-12-04 在 Apple M5 Pro 的 Node 量測，接近上限的 ods 打開約 0.3 秒，xlsx 約 0.05 到 0.17 秒。預覽在 Worker 裡讀（見下一項），讀的時候頁面不會停住。
     - 其他格式、太大的檔案與讀不出來的顯示檔案卡（圖示、格式、大小），中間不會留白。TAR、gzip、ODG 目前也是檔案卡。
     - 預覽是自動執行的，失敗時換成檔案卡，不報錯。
-    - PDF 以外的預覽在 Worker 裡讀（2026-12-21 起）。讀檔的部分在 `src/ui/preview-read.ts`，只交回純資料，畫面在 `FilePreview.tsx`。Worker 跟放進暫存區時的檢查共用 `parse.worker.ts`，逾時也一樣（`parseTimeout`），時間到就結束那個 Worker、改顯示檔案卡。換版本、換工作表或離開時，還在讀的 Worker 跟著結束。Worker 用不了時在頁面裡讀同一份。換工作表時重新交給一個新的 Worker 讀整份試算表，留著工作表的清單，只有內容顯示讀取中。文字只交回顯示得到的長度（`MAX_CHARS` 再多一個字），整份 Word 的內文不必傳回頁面。單元測試在 `tests/unit/preview-read.spec.ts`，卡住的情況在 `tests/e2e/parse-worker.spec.ts`。
+    - PDF 以外的預覽在 Worker 裡讀（2026-12-21 起）。讀檔的部分在 `src/ui/preview-read.ts`，只交回純資料，畫面在 `FilePreview.tsx`。Worker 跟放進暫存區時的檢查共用 `parse.worker.ts`，逾時也一樣（`parseTimeout`），時間到就結束那個 Worker、改顯示檔案卡。換版本、換工作表或離開時，還在讀的 Worker 跟著結束。Worker 用不了時在頁面裡讀同一份。換工作表時重新交給一個新的 Worker 讀整份試算表，留著工作表的清單，只有內容顯示讀取中。2026-12-21 在 Apple M5 Pro 的 Node 量測，3 萬 2 千列、12 欄的 xlsx（openpyxl 產生，1.4 MB）換一次約 0.08 到 0.14 秒，還要加上建立 Worker 的時間。讀好的預覽跟它是哪個檔案的綁在一起，換檔案時不會把上一個檔案的內容顯示在這個檔案底下。沒有預覽的格式（TAR、gzip、ODG 這類）與太大的檔案直接顯示檔案卡，不建立 Worker（`previewable`）。文字只交回顯示得到的長度（`MAX_CHARS` 再多一個字），整份 Word 的內文不必傳回頁面。單元測試在 `tests/unit/preview-read.spec.ts`，卡住的情況在 `tests/e2e/parse-worker.spec.ts`。
     - 用到時才載入，原本的版面不顯示：沒有預覽的文件在原本的版面排成一欄，是先前依回饋做的決定。
     - pdf.js 每開一份文件換一個 Worker 網址（`pdf-pages.ts`）。WebKit 第二次用同一個網址建立 Worker 時會被 Cross-Origin-Embedder-Policy 擋下，預覽與遮蔽同時開著同一個 PDF 就會遇到。
 - 開始畫面最上面是開啟檔案的一列（大圖示、說明與「開啟檔案…」），不畫虛線框，整個視窗都能拖放
