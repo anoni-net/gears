@@ -24,6 +24,9 @@ REPO=$BASE/build
 LOG=/home/ubuntu/gears-pull.log
 SNIPPET=/etc/nginx/snippets/gears-headers.conf
 ONION_SNIPPET=/etc/nginx/snippets/gears-onion-headers.conf
+# 解析用的 Worker 的標頭（vite.config.ts 的 WORKER_CSP），tools/nginx-gears.conf 的 parse.worker 那兩個 location 引用
+WORKER_SNIPPET=/etc/nginx/snippets/gears-worker-headers.conf
+ONION_WORKER_SNIPPET=/etc/nginx/snippets/gears-onion-worker-headers.conf
 
 log() { echo "$(date -Iseconds) $*" >>"$LOG"; }
 
@@ -71,11 +74,11 @@ fi
 HEADER_LINE='^(#.*|add_header [A-Za-z-]+ ("[^"\\$]*"|\$gears_(onion_)?cache_control) always;)?$'
 changed=""
 backup=$(mktemp -d)
-for pair in "nginx-headers.conf:$SNIPPET" "nginx-headers-onion.conf:$ONION_SNIPPET"; do
+for pair in "nginx-headers.conf:$SNIPPET" "nginx-headers-onion.conf:$ONION_SNIPPET" "nginx-worker-headers.conf:$WORKER_SNIPPET" "nginx-worker-headers-onion.conf:$ONION_WORKER_SNIPPET"; do
     file=${pair%%:*}
     dest=${pair#*:}
     new=$(mktemp)
-    # build 分支還沒有 onion 版時略過
+    # build 分支還沒有這一份（onion 版、Worker 的標頭）時略過
     if git -C "$REPO" show "$target:deploy/$file" >"$new" 2>/dev/null && ! cmp -s "$new" "$dest"; then
         # 這份檔案會用 sudo 裝進 nginx 的設定，內容來自 build 分支，不直接相信：
         # 只接受註解與 add_header，值是一段雙引號字串或快取的對照變數，其他指令一律不裝

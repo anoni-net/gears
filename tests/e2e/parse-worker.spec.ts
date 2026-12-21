@@ -23,7 +23,17 @@ test("檢查在 Worker 裡執行，找到的資訊照常列出", async ({ page }
   await page.getByTestId("file-input").setInputFiles({ name: "page.html", mimeType: "text/html", buffer: html("a") });
   await expect(page.getByText("找到 1 項").first()).toBeVisible();
   const urls = await page.evaluate(() => (window as unknown as { __workers: string[] }).__workers);
-  expect(urls.some((u) => u.includes("parse.worker"))).toBe(true);
+  const url = urls.find((u) => u.includes("parse.worker"));
+  expect(url).toBeTruthy();
+  // 解析用的 Worker 送自己的 CSP（vite.config.ts 的 WORKER_CSP），只能連自己的網域。頁面的標頭照舊
+  const csp = await page.evaluate(async (u) => {
+    const worker = await fetch(u);
+    const doc = await fetch(location.href);
+    return { worker: worker.headers.get("content-security-policy"), page: doc.headers.get("content-security-policy"), coep: worker.headers.get("cross-origin-embedder-policy") };
+  }, url!);
+  expect(csp.worker).toBe("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'");
+  expect(csp.coep).toBe("require-corp");
+  expect(csp.page).toContain("https://*.hf.co");
 });
 
 test("卡住的檔案標成沒有完成檢查，其他檔案照常，卡住的仍然可以清除", async ({ page }) => {
