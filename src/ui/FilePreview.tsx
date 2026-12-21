@@ -1,14 +1,12 @@
-import { safeName } from "../core/filename.ts";
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { Format } from "../core/bytes.ts";
-import type { Version } from "../core/tray.ts";
-import { readZip, entryData } from "../core/zip.ts";
+import { WorkerUnavailable, type Version } from "../core/tray.ts";
 import { list, t } from "../i18n/index.ts";
 import { Icon } from "./Icon.tsx";
 import { fileIcon } from "./file-icon.ts";
 import type { PdfPages } from "./pdf-pages.ts";
-import { SHEET_COLS, SHEET_ROWS, type SheetGrid, type Workbook, columnName, readWorkbook } from "../core/sheet.ts";
-import { looksLikeText } from "./shelf-signals.ts";
+import { SHEET_COLS, SHEET_ROWS, type SheetGrid, columnName } from "../core/sheet.ts";
+import { previewInWorker } from "./parse-client.ts";
+import { type Doc, MAX_CHARS, type PreviewRequest, isSheet } from "./preview-read.ts";
 import { formatSize } from "./verify-report.ts";
 
 // 視窗式外殼（試做）的中間：照片與影音以外的檔案也看得到內容，像 macOS 的快速查看。
@@ -16,91 +14,12 @@ import { formatSize } from "./verify-report.ts";
 // JavaScript），Word、PowerPoint 與 LibreOffice 只讀出文字，試算表畫出存檔時開著的工作表的左上角
 // （src/core/sheet.ts），信件只顯示標頭與純文字（HTML 不算繪，信裡的圖片不會被載入），網頁與純文字
 // 照原始碼顯示，壓縮檔列出裡面的檔名。其他格式、太大或讀不出來的檔案顯示檔案卡（圖示、格式、大小），
-// 中間不會留白。預覽是自動執行的，失敗時只換成說明，不報錯。
+// 中間不會留白。預覽是自動執行的，失敗時只換成說明，不報錯。PDF 以外的解析在 Worker 裡（src/ui/preview-read.ts），
+// 刻意做壞的檔案讓解析卡住時，時間到就結束那個 Worker、改顯示檔案卡，頁面不會停住。
 // 預覽是讓讀者認出這是不是要用的那份檔案，看起來合理、其實錯了的預覽比沒有預覽更糟，拿不準時少顯示
 
 const MAX_PAGES = 50; // PDF 最多預覽幾頁，捲進畫面才畫
 const PAGE_SIDE = 1600; // 頁面畫成圖的長邊，中間約 700 像素寬，高解析度螢幕上也清楚
-const MAX_CHARS = 20_000; // 文字預覽最多幾個字
-const MAX_ENTRIES = 300; // 壓縮檔最多列幾個檔名
-
-type Doc =
-  | { kind: "text"; text: string; note?: "doc" | "html"; mono?: boolean }
-  | { kind: "email"; subject?: string; from?: string; to: string[]; date?: string; text: string; attachments: string[] }
-  | { kind: "entries"; names: { name: string; size: number }[]; total: number }
-  | { kind: "card" };
-
-const OFFICE_TEXT: readonly Format[] = ["docx", "docm", "pptx", "pptm", "odt", "odp"];
-const SHEETS = ["xlsx", "xlsm", "ods"] as const;
-type SheetFormat = (typeof SHEETS)[number];
-const isSheet = (format: Format): format is SheetFormat => (SHEETS as readonly Format[]).includes(format);
-
-// 投影片照編號排，slide10 排在 slide9 後面
-const slideNumber = (name: string) => Number(/slide(\d+)\.xml$/.exec(name)?.[1] ?? 0);
-
-async function officeText(bytes: Uint8Array, format: Format): Promise<string> {
-  const zip = readZip(bytes);
-  const read = async (name: string) => {
-    const entry = zip.entries.find((e) => e.name === name);
-    return entry ? new TextDecoder().decode(await entryData(bytes, entry)) : "";
-  };
-  const { ooxmlText, odfText } = await import("../tools/strip-metadata/body-pii.ts");
-  if (format === "docx" || format === "docm") return ooxmlText(await read("word/document.xml"), { deleted: false });
-  if (format === "pptx" || format === "pptm") {
-    const slides = zip.entries.filter((e) => /^ppt\/slides\/slide\d+\.xml$/.test(e.name)).sort((a, b) => slideNumber(a.name) - slideNumber(b.name));
-    const texts: string[] = [];
-    for (const slide of slides) texts.push(ooxmlText(new TextDecoder().decode(await entryData(bytes, slide)), { deleted: false }).trim());
-    return texts.filter(Boolean).join("\n\n");
-  }
-  return odfText(await read("content.xml"));
-}
-
-// 判斷不出格式的純文字：先當成 UTF-8，錯字太多時改用 Big5（台灣常見的 CSV）
-function decodeText(bytes: Uint8Array): string {
-  const utf8 = new TextDecoder().decode(bytes);
-  const bad = utf8.split("�").length - 1;
-  if (bad > utf8.length / 100) {
-    try {
-      return new TextDecoder("big5").decode(bytes);
-    } catch {
-      // 不支援 Big5 時照 UTF-8
-    }
-  }
-  return utf8;
-}
-
-async function load(version: Version): Promise<Doc> {
-  const { format, blob } = version;
-  if (version.large) return { kind: "card" };
-  if (OFFICE_TEXT.includes(format)) {
-    return { kind: "text", text: (await officeText(new Uint8Array(await blob.arrayBuffer()), format)).trim(), note: "doc" };
-  }
-  if (format === "eml") {
-    const { parseEmail } = await import("../tools/email/parse.ts");
-    const message = parseEmail(new Uint8Array(await blob.arrayBuffer()));
-    const who = (a?: { name?: string; address: string }) => (a ? (a.name ? `${a.name} <${a.address}>` : a.address) : undefined);
-    return {
-      kind: "email",
-      subject: message.subject,
-      from: who(message.from),
-      to: message.to.map((a) => who(a)!),
-      date: message.headers.find((h) => h.name.toLowerCase() === "date")?.value,
-      text: message.text,
-      attachments: message.attachments.map((a) => a.name),
-    };
-  }
-  if (format === "zip" || format === "epub") {
-    const entries = readZip(new Uint8Array(await blob.arrayBuffer())).entries.filter((e) => !e.name.endsWith("/"));
-    return { kind: "entries", names: entries.slice(0, MAX_ENTRIES).map((e) => ({ name: safeName(e.name), size: e.size })), total: entries.length };
-  }
-  if (format === "html" || format === "unknown") {
-    const head = new Uint8Array(await blob.slice(0, MAX_CHARS * 4).arrayBuffer());
-    if (format === "unknown" && !looksLikeText(head.subarray(0, 8 * 1024))) return { kind: "card" };
-    return { kind: "text", text: decodeText(head), note: format === "html" ? "html" : undefined, mono: true };
-  }
-  return { kind: "card" };
-}
-
 function Card({ version, pdfFailed }: { version: Version; pdfFailed?: boolean }) {
   return (
     <div class="doc-card">
@@ -221,50 +140,33 @@ function SheetTable({ grid, name }: { grid: SheetGrid; name: string }) {
   );
 }
 
-function SheetPreview({ version, format }: { version: Version; format: SheetFormat }) {
-  const [book, setBook] = useState<Workbook | null | "failed">(null);
-  const [index, setIndex] = useState(0);
-  const [grid, setGrid] = useState<SheetGrid | null | "large" | "failed">(null);
-  useEffect(() => {
-    let alive = true;
-    setBook(null);
-    void (async () => {
-      const next = await readWorkbook(new Uint8Array(await version.blob.arrayBuffer()), format);
-      if (!alive) return;
-      setBook(next && next.sheets.length ? next : "failed");
-      if (next) setIndex(next.active);
-    })().catch(() => alive && setBook("failed"));
-    return () => {
-      alive = false;
-    };
-  }, [version.blob]);
-  useEffect(() => {
-    if (!book || book === "failed") return;
-    let alive = true;
-    setGrid(null);
-    book
-      .read(index)
-      .then((next) => alive && setGrid(next ?? "large"))
-      .catch(() => alive && setGrid("failed"));
-    return () => {
-      alive = false;
-    };
-  }, [book, index]);
-  if (book === "failed") return <Card version={version} />;
-  if (!book) return <p class="hint doc-loading">{t("file.preview.loading")}</p>;
-  const sheet = book.sheets[index];
+type SheetDoc = Extract<Doc, { kind: "sheet" }>;
+
+function SheetPreview({ doc, version, onSheet }: { doc: SheetDoc; version: Version; onSheet(index: number): void }) {
+  const [index, setIndex] = useState(doc.index);
+  useEffect(() => setIndex(doc.index), [doc]);
+  const sheet = doc.sheets[index];
+  const grid = index === doc.index ? doc.grid : null; // 換工作表時讀完之前顯示讀取中
   return (
     <>
       <p class="hint doc-note">
-        {book.sheets.length > 1 && book.activeKnown ? `${t("file.preview.sheetActive")} ` : ""}
+        {doc.sheets.length > 1 && doc.activeKnown ? `${t("file.preview.sheetActive")} ` : ""}
         {t("file.preview.sheetNote")}
       </p>
-      {book.sheets.length > 1 ? (
+      {doc.sheets.length > 1 ? (
         <fieldset class="segmented doc-sheet-tabs">
           <legend>{t("file.preview.sheets")}</legend>
-          {book.sheets.map((s, i) => (
+          {doc.sheets.map((s, i) => (
             <label key={i}>
-              <input type="radio" name="doc-sheet" checked={i === index} onChange={() => setIndex(i)} />
+              <input
+                type="radio"
+                name="doc-sheet"
+                checked={i === index}
+                onChange={() => {
+                  setIndex(i);
+                  onSheet(i);
+                }}
+              />
               {s.name}
               {s.hidden ? t("file.preview.sheetHidden") : ""}
             </label>
@@ -303,8 +205,9 @@ function TextBody({ text, source }: { text: string; source?: boolean }) {
   );
 }
 
-function DocView({ doc, version }: { doc: Doc; version: Version }) {
+function DocView({ doc, version, onSheet }: { doc: Doc; version: Version; onSheet(index: number): void }) {
   if (doc.kind === "card") return <Card version={version} />;
+  if (doc.kind === "sheet") return <SheetPreview doc={doc} version={version} onSheet={onSheet} />;
   if (doc.kind === "text") {
     return (
       <>
@@ -360,25 +263,42 @@ function DocView({ doc, version }: { doc: Doc; version: Version }) {
   );
 }
 
+// 交給 Worker 讀。Worker 用不了（建立不了、程式載入不了）時在頁面裡讀同一份，其他的錯誤與逾時交給畫面顯示檔案卡
+async function loadDoc(request: PreviewRequest, signal: AbortSignal): Promise<Doc> {
+  try {
+    return await previewInWorker(request, signal);
+  } catch (error) {
+    if (!(error instanceof WorkerUnavailable)) throw error;
+    const { preview } = await import("./preview-read.ts");
+    return preview(request);
+  }
+}
+
 export function FilePreview({ version }: { version: Version }) {
   const [doc, setDoc] = useState<Doc | null>(null);
+  // 讀者選的工作表，只對選的那個版本有效，換版本時回到存檔時開著的那一個
+  const [pick, setPick] = useState<{ blob: Blob; index: number } | null>(null);
+  const sheet = pick?.blob === version.blob ? pick.index : undefined;
   const isPdf = version.format === "pdf" && !version.large;
-  const sheet = isSheet(version.format) && !version.large ? version.format : null;
   useEffect(() => {
-    if (isPdf || sheet) return;
-    let alive = true;
-    setDoc(null);
-    load(version)
-      .then((next) => alive && setDoc(next))
-      .catch(() => alive && setDoc({ kind: "card" }));
-    return () => {
-      alive = false;
-    };
+    if (isPdf) return;
+    if (version.large) {
+      setDoc({ kind: "card" });
+      return;
+    }
+    const stop = new AbortController();
+    // 換工作表時留著原本的清單，只有內容顯示讀取中（SheetPreview）
+    if (sheet === undefined) setDoc(null);
+    loadDoc({ blob: version.blob, format: version.format, sheet }, stop.signal)
+      .then((next) => !stop.signal.aborted && setDoc(next))
+      .catch(() => !stop.signal.aborted && setDoc(isSheet(version.format) && doc?.kind === "sheet" && sheet !== undefined ? { ...doc, index: sheet, grid: "failed" } : { kind: "card" }));
+    // 換版本、換工作表或離開時結束還在讀的 Worker
+    return () => stop.abort();
   }, [version.blob, isPdf, sheet]);
   return (
     // 可以捲動的區塊要能用鍵盤捲（WCAG 2.1.1），所以可以聚焦、有名稱
     <section class="doc-preview" tabIndex={0} aria-label={t("file.preview.label")} data-testid="file-preview">
-      {isPdf ? <PdfPreview version={version} /> : sheet ? <SheetPreview version={version} format={sheet} /> : doc ? <DocView doc={doc} version={version} /> : <p class="hint doc-loading">{t("file.preview.loading")}</p>}
+      {isPdf ? <PdfPreview version={version} /> : doc ? <DocView doc={doc} version={version} onSheet={(index) => setPick({ blob: version.blob, index })} /> : <p class="hint doc-loading">{t("file.preview.loading")}</p>}
     </section>
   );
 }

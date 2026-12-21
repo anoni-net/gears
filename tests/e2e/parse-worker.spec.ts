@@ -189,3 +189,43 @@ test("視窗式外殼：單一檔案的停止在檢閱器，一次清除全部�
   await expect(status.getByText(/已經停止，清除了 \d 個檔案/)).toBeVisible();
   await expect(status).toBeFocused();
 });
+
+// 視窗式外殼的預覽也在 Worker 裡讀（src/ui/preview-read.ts）。預覽是自動執行的，卡住時時間到就改顯示檔案卡
+test("預覽在 Worker 裡讀，卡住時換成檔案卡，其他檔案的預覽照常", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const stuck = html("stuck-stuck-stuck");
+  await page.addInitScript((size: number) => {
+    const w = window as unknown as { __gearsParseTimeout: number; __replies: string[] };
+    w.__gearsParseTimeout = 1500;
+    w.__replies = [];
+    const Original = window.Worker;
+    window.Worker = class extends Original {
+      stuck = false;
+      override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+        const m = message as { kind?: string; blob?: Blob } | null;
+        if (m?.kind === "preview" && m.blob instanceof Blob && m.blob.size === size) this.stuck = true;
+        super.postMessage(message, options as StructuredSerializeOptions);
+      }
+      override set onmessage(handler: ((event: MessageEvent) => void) | null) {
+        super.onmessage =
+          handler &&
+          ((event: MessageEvent) => {
+            if (event.data?.type === "previewed") w.__replies.push(this.stuck ? "held" : "previewed");
+            return this.stuck && event.data?.type === "previewed" ? undefined : handler.call(this, event);
+          });
+      }
+      override get onmessage() {
+        return super.onmessage;
+      }
+    };
+  }, stuck.length);
+  await page.goto("./?shell=app");
+  await page.getByTestId("file-input").first().setInputFiles({ name: "stuck.html", mimeType: "text/html", buffer: stuck });
+  const preview = page.getByTestId("file-preview");
+  await expect(preview.locator(".doc-card")).toBeVisible();
+  await expect(preview).not.toContainText("stuck-stuck-stuck");
+  await page.getByTestId("file-input").first().setInputFiles({ name: "ok.html", mimeType: "text/html", buffer: html("ok-ok") });
+  await expect(preview).toContainText("ok-ok");
+  const replies = await page.evaluate(() => (window as unknown as { __replies: string[] }).__replies);
+  expect(replies).toContain("previewed");
+});
