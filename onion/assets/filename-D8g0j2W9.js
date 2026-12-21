@@ -1,0 +1,1 @@
+const e=/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,t=(t,n=`file`)=>t.replace(e,``).trim()||n;export{t};
