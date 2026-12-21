@@ -257,6 +257,64 @@ test("中間的預覽：試算表先顯示存檔時開著的工作表，可以�
   await audits();
 });
 
+// 外殼換檔案時預覽的元件留著。回到選過工作表的檔案、它的預覽還沒讀完時，不能顯示上一個檔案的內容
+test("中間的預覽：換到別的試算表再回來，讀完之前不顯示別的檔案的內容", async ({ page }) => {
+  const a = await xlsx();
+  await page.addInitScript((size: number) => {
+    const w = window as unknown as { __hold: boolean; __release?: () => void };
+    w.__hold = false;
+    const Original = window.Worker;
+    window.Worker = class extends Original {
+      mine = false;
+      override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+        const m = message as { kind?: string; blob?: Blob } | null;
+        if (m?.kind === "preview" && m.blob instanceof Blob && m.blob.size === size) this.mine = true;
+        super.postMessage(message, options as StructuredSerializeOptions);
+      }
+      override set onmessage(handler: ((event: MessageEvent) => void) | null) {
+        super.onmessage =
+          handler &&
+          ((event: MessageEvent) => {
+            if (this.mine && w.__hold && event.data?.type === "previewed") {
+              w.__release = () => handler.call(this, event);
+              return;
+            }
+            return handler.call(this, event);
+          });
+      }
+      override get onmessage() {
+        return super.onmessage;
+      }
+    };
+  }, a.length);
+  await openShell(page);
+  await page.getByTestId("file-input").setInputFiles([
+    { name: "a.xlsx", mimeType: "application/octet-stream", buffer: Buffer.from(a) },
+    { name: "b.ods", mimeType: "application/octet-stream", buffer: Buffer.from(await syntheticOds()) },
+  ]);
+  const sidebar = page.getByRole("complementary", { name: "側邊欄" });
+  const preview = page.getByTestId("file-preview");
+  const open = async (name: string) => {
+    await sidebar.locator(".sh-row-main").filter({ has: page.locator(".sh-row-label", { hasText: name }) }).click();
+    await expect(page.locator(".sh-toolbar h1")).toHaveText(name);
+  };
+  await open("a.xlsx");
+  await preview.locator("label", { hasText: "封面" }).click();
+  await expect(preview.getByRole("cell", { name: "封面標題" })).toBeVisible();
+  await open("b.ods");
+  await expect(preview.getByRole("cell", { name: "鉛筆" })).toBeVisible();
+  await page.evaluate(() => ((window as unknown as { __hold: boolean }).__hold = true));
+  await open("a.xlsx");
+  await page.waitForFunction(() => typeof (window as unknown as { __release?: () => void }).__release === "function");
+  await expect(preview).toContainText("正在讀取預覽");
+  await expect(preview).not.toContainText("鉛筆");
+  await expect(preview.getByRole("radio")).toHaveCount(0);
+  await page.evaluate(() => (window as unknown as { __release: () => void }).__release());
+  // 讀完之後是這個檔案自己的內容
+  await expect(preview.getByRole("cell", { name: "東京" })).toBeVisible();
+  await expect(preview).not.toContainText("鉛筆");
+});
+
 test("中間的預覽：Word 只顯示現在的內文，信件只顯示文字，壓縮檔列出檔名，認不得的格式是檔案卡", async ({ page }) => {
   await openShell(page);
   await page.getByTestId("file-input").setInputFiles([

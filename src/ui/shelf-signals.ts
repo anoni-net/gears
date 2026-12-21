@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { Version } from "../core/tray.ts";
 import { SIGNATURE_MAX, looksLikeSignature } from "../tools/software-verify/signature.ts";
 import type { Signals } from "./shelf.ts";
+import { TEXT_SAMPLE, looksLikeText } from "../core/text-sniff.ts";
 
 // 檔案畫面的工具列表要用到、需要讀檔案結構才知道的訊號（src/ui/shelf.ts）。打開檔案時算一次，
 // 依版本記住。只讀結構，不解碼影像也不載入模型：文件開啟前檢查的規則、PDF 的 %%EOF、簽章檔與純文字的開頭。
@@ -20,20 +21,7 @@ export function pdfRevisionCount(bytes: Uint8Array): number {
   return Math.max(0, eofs - (linearized ? 1 : 0) - 1);
 }
 
-// 判斷不出格式的檔案，開頭看起來是不是純文字（TXT、CSV、程式碼這類）。安裝檔、映像檔與壓縮過的資料
-// 開頭幾 KB 一定有 0 這個位元組，文字沒有。UTF-16 的文字每個英數字都帶著 0，靠開頭的 BOM 認出來。
-// 不限定 UTF-8，Big5 的 CSV 也算文字：只看 0 與換行、Tab 以外的控制字元，超過 1% 就當成二進位的資料
-export const TEXT_SAMPLE = 8 * 1024;
-export function looksLikeText(bytes: Uint8Array): boolean {
-  if (bytes.length === 0) return false;
-  if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) return true;
-  let control = 0;
-  for (const b of bytes) {
-    if (b === 0) return false;
-    if (b < 0x20 && b !== 0x09 && b !== 0x0a && b !== 0x0c && b !== 0x0d && b !== 0x1b) control++;
-  }
-  return control <= bytes.length / 100;
-}
+export { TEXT_SAMPLE, looksLikeText } from "../core/text-sniff.ts";
 
 async function compute(version: Version): Promise<Signals> {
   const signals: Signals = {};
