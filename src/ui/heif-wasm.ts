@@ -32,10 +32,14 @@ export function loadHeif(): Promise<Libheif> {
 export async function decodeHeif(data: Uint8Array): Promise<ImageData> {
   const lib = await loadHeif();
   const images = new lib.HeifDecoder().decode(data);
-  const image = images[0];
-  if (!image) throw new Error("decode");
-  const out = new ImageData(image.get_width(), image.get_height());
-  await new Promise<void>((resolve, reject) => image.display(out, (result) => (result ? resolve() : reject(new Error("display")))));
-  for (const img of images) img.free?.();
-  return out;
+  // 解不開時也要釋放：頁面裡的 libheif 會留著，沒釋放的影像一直佔著 WebAssembly 的記憶體
+  try {
+    const image = images[0];
+    if (!image) throw new Error("decode");
+    const out = new ImageData(image.get_width(), image.get_height());
+    await new Promise<void>((resolve, reject) => image.display(out, (result) => (result ? resolve() : reject(new Error("display")))));
+    return out;
+  } finally {
+    for (const img of images) img.free?.();
+  }
 }
