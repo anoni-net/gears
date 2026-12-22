@@ -1894,6 +1894,8 @@ export const en: Record<MessageKey, string> = {
   "docCheck.partial.limited": "RTF can be written in many ways. Only common objects, fields, templates and images are recognized here, so the list may be incomplete. Before opening it, follow the advice under “What next” below.",
   "docCheck.section.connect": "Connects when opened",
   "docCheck.section.code": "Code that can run",
+  "docCheck.section.replaced": "In the file, but not used by the current version",
+  "docCheck.replacedNote": "Part of this PDF is written more than once, and these actions are in an earlier copy. They are usually leftovers from editing and normally don't run, but a specially made file can make different apps read different content.",
   "docCheck.section.embedded": "Embedded files and objects",
   "docCheck.section.links": "Links that connect only when clicked ({n}, {m} domains)",
   "docCheck.times": "{n} times",

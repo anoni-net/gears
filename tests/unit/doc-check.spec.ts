@@ -464,3 +464,22 @@ test("清除中繼資料：寫成 CDATA 的作者一樣換掉", async () => {
   expect(comments).toContain("<author>Author</author>");
   expect(comments).not.toContain("SECRET");
 });
+
+test("PDF：被後面同號的物件蓋掉的動作另外列出，跟現在這一版相同的與舊的連結不列", async () => {
+  const clean = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+  // 後面再放一份同號的目錄，交互參照表指到前面那一份
+  const shadow = (catalog: string, ...more: string[]) => {
+    const text = new TextDecoder("latin1").decode(rawPdf([`<< /Type /Catalog /Pages 2 0 R ${catalog} >>`, ...PDF_PAGES, ...more]));
+    return enc.encode(text.replace("xref\n0", `${clean}xref\n0`));
+  };
+  const check = async (bytes: Uint8Array) => await checkDocument(bytes, "pdf");
+  const uri = await check(shadow("/OpenAction << /S /URI /URI (http://open.example.com/a) >>"));
+  expect(uri.items).toEqual([{ kind: "replaced", code: "open-uri", url: "http://open.example.com/a" }]);
+  expect(summarizeCheck(uri)).toEqual({ connect: 0, code: 0, incomplete: true });
+  expect(summary((await check(shadow('/OpenAction 4 0 R', '<< /S /JavaScript /JS (app.launchURL\\("http://js.example.com/a"\\)) >>'))).items)).toEqual(["code javascript [click]", "link hyperlink http://js.example.com/a", "replaced remote-other http://js.example.com/a"]);
+  // 動作沒有變的不重複列，舊的連結不列
+  const same = "/OpenAction << /S /URI /URI (http://open.example.com/a) >>";
+  const text = new TextDecoder("latin1").decode(rawPdf([`<< /Type /Catalog /Pages 2 0 R ${same} >>`, ...PDF_PAGES])).replace("xref\n0", `1 0 obj\n<< /Type /Catalog /Pages 2 0 R ${same} >>\nendobj\nxref\n0`);
+  expect(summary((await check(enc.encode(text))).items)).toEqual(["connect open-uri http://open.example.com/a"]);
+  expect((await check(shadow("/Extra << /S /URI /URI (http://old.example.com/) >>"))).items).toEqual([]);
+});

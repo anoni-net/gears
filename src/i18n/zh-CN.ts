@@ -1895,6 +1895,8 @@ export const zhCN: Record<MessageKey, string> = {
   "docCheck.partial.limited": "RTF 的写法很多，这里只认得常见的对象、域、模板与图片，列出的可能不完整。打开之前，请按下方「接下来」的建议处理。",
   "docCheck.section.connect": "打开时会联网",
   "docCheck.section.code": "会执行的程序",
+  "docCheck.section.replaced": "文件里有、但目前的版本没有用到的",
+  "docCheck.replacedNote": "这份 PDF 的同一个部分写了不止一次，这些动作在比较早的那一份里。多半是修改之后留下的旧内容，一般不会执行，但特制的文件可以让不同的软件读到不同的内容。",
   "docCheck.section.embedded": "内嵌的文件与对象",
   "docCheck.section.links": "点了才会连的链接（{n} 个，{m} 个域名）",
   "docCheck.times": "{n} 次",

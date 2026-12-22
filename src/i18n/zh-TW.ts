@@ -1917,6 +1917,8 @@ export const zhTW = {
   "docCheck.partial.limited": "RTF 的寫法很多，這裡只認得常見的物件、欄位、範本與圖片，列出的可能不完整。打開之前，請照下方「接下來」的建議處理。",
   "docCheck.section.connect": "打開時會連線",
   "docCheck.section.code": "會執行的程式",
+  "docCheck.section.replaced": "檔案裡有、但目前的版本沒有用到的",
+  "docCheck.replacedNote": "這份 PDF 的同一個部分寫了不只一次，這些動作在比較早的那一份裡。多半是修改之後留下的舊內容，一般不會執行，但特製的檔案可以讓不同的軟體讀到不同的內容。",
   "docCheck.section.embedded": "內嵌的檔案與物件",
   "docCheck.section.links": "點了才會連的連結（{n} 個，{m} 個網域）",
   "docCheck.times": "{n} 次",
