@@ -38,6 +38,7 @@ export type WarningCode =
   | "email-remote-content"
   | "doc-connects"
   | "doc-code"
+  | "doc-unchecked"
   | "proofmode-mismatch"
   | "c2pa-changed"
   | "c2pa-invalid"
@@ -83,6 +84,7 @@ const ALIASES: Partial<Record<Format, string[]>> = {
   mp4: ["mp4", "m4v"],
   ogg: ["ogg", "oga", "ogv"],
   gz: ["gz", "tgz"],
+  ole: ["doc", "dot", "xls", "xlt", "ppt", "pot", "pps", "docx", "docm", "xlsx", "xlsm", "pptx", "pptm"],
 };
 
 export function extensionMatches(name: string, format: Format): boolean {
@@ -153,6 +155,8 @@ function fileWarnings(f: CaseFile): Warning[] {
   if (ev.revisions.length) out.push({ code: "pdf-revisions", files: [f.index], value: String(ev.revisions.length + 1) });
   if (ev.docCheck?.connect) out.push({ code: "doc-connects", files: [f.index], value: String(ev.docCheck.connect) });
   else if (ev.docCheck?.code) out.push({ code: "doc-code", files: [f.index] });
+  // 檢查到的部分沒有找到，但有一部分沒有檢查到。舊版 Office 格式完全檢查不了
+  else if (ev.docCheck?.incomplete || f.format === "ole") out.push({ code: "doc-unchecked", files: [f.index] });
   // C2PA 內容憑證：簽署之後內容被改過、簽章無效、簽署者的憑證已被撤銷（只看檔案內附的資料）
   const c2pa = ev.provenance?.c2paCheck && "check" in ev.provenance.c2paCheck ? ev.provenance.c2paCheck.check : undefined;
   if (c2pa?.problems.includes("content-changed")) out.push({ code: "c2pa-changed", files: [f.index] });

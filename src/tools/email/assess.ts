@@ -37,7 +37,15 @@ const FAIL = new Set(["fail", "softfail", "permerror", "policy"]);
 const same = (a: string | undefined, b: string | undefined) => !!a && !!b && sameSite(a, b);
 
 // 會執行程式或常拿來釣魚的附件類型
-const DANGEROUS = /\.(exe|scr|com|pif|bat|cmd|js|jse|vbs|vbe|wsf|hta|lnk|msi|jar|iso|img|vhd|html?|svg|docm|xlsm|pptm|one)$/i;
+const DANGEROUS = new RegExp(
+  `\\.(${[
+    "exe|scr|com|pif|bat|cmd|ps1|js|jse|vbs|vbe|wsf|hta|cpl|msi|msix|appinstaller|jar|reg|chm", // 程式
+    "lnk|url|rdp|library-ms|search-ms|settingcontent-ms|iso|img|vhdx?", // 捷徑、遠端桌面與映像檔
+    "html?|mht|mhtml|svg", // 網頁
+    "docm?|dotm?|xlsm|xlsb|xls|xlt|xltm|xlam|xll|pptm?|potm?|ppsm?|ppam|sldm|rtf|one", // 可以帶巨集與舊版的 Office
+  ].join("|")})[. ]*$`,
+  "i",
+);
 
 // 最上面的 Received 再往上，都是收下信的那一端加的。有的服務每一項檢查各寫一筆（Proton Mail），
 // 都在那個範圍裡、由同一台伺服器記下時合在一起看，其他情況只看最上面那一筆

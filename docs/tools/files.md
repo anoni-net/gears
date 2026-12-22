@@ -174,11 +174,16 @@ pdf-lib 複製頁面時，頁面引用到的東西會一路複製過去，直接
 | LibreOffice | 連結的圖片、物件、表格、章節來源與範本，會抓網路內容的公式 | `Basic/`、`Scripts/`、綁在文件事件上的巨集，DDE | `Object N/` |
 | PDF | 打開時執行的動作（`OpenAction`、文件與頁面的 `AA`、註解在頁面打開或看得到時的觸發）裡的網址、送出表單與遠端檔案，打開時執行的 JavaScript 裡的網址 | JavaScript（文件層級的名稱樹、各種動作，以及沒有被引用、但檔案裡還有的）、開啟其他程式（`Launch`）、XFA 表單 | 附件（`EmbeddedFiles`、檔案附件註解）、多媒體 |
 | HTML、SVG | 外部的圖片、頁框、樣式、字型、CSS 的 `url()` | `script`、`on*` 屬性 | |
+| RTF（只檢查一部分） | 欄位（`fldinst`）、遠端範本（`\*\template`）、圖形的外部圖片，連結或自動更新的物件資料裡的網址 | DDE 欄位、打開時自動更新的物件（`\objupdate`、`\objautlink`）、物件裡的 VBA | `\object` |
 
 - 連結（點了才會連）另外收在可以展開的清單，依網域分組（`groupByHost`，主機名稱小寫、拿掉開頭的 `www.`），網域依出現次數排序，展開看完整網址與各自的次數。同一個連結在文件裡出現好幾次時只列一次、記下次數（`CheckItem.count`）。網路芳鄰路徑（`\\主機\分享`）另外提醒：Windows 連過去時會自動送出帳號名稱與密碼的雜湊值
 - PDF 可以轉成安全的 PDF：沿用遮蔽的 `buildRedactedPdf`，每一頁畫成圖片再組回去，做法跟 Dangerzone 相同，原檔的程式、連結、表單與內嵌的檔案都不會留下。Office 文件要轉成圖片需要 LibreOffice 的 WebAssembly 版，體積很大，先只寫說明（保護檢視、不要按啟用內容、離線打開或用 Dangerzone）
 - Office 與 LibreOffice 的外部位址由 `externalTarget` 判斷（2026-12-22 起）：會連線的寫法很多，所以只略過確定留在本機或文件裡的（相對路徑、磁碟機代號、本機的 `file:`、`mailto:` 這類），其他的都列出，不看 `TargetMode` 寫的是什麼。認不得的連線方式原樣顯示、標成 `unknown`，畫面上寫明。HTML 與 PDF 仍用 `remoteTarget`
-- 一個部件讀不下去時，其他部件照樣檢查，畫面說明列出的可能不完整。檢查的部件照 `[Content_Types].xml` 裡是 XML 的，不只看副檔名
+- `checkDocument` 不丟出例外（2026-12-22 起）：讀不下去時留著已經找到的，標成 `partial`（`encrypted` 加密、`broken` 結構有問題、`limited` 這種格式只檢查得到一部分）。壓縮檔裡的檔案逐個解開，一個部件讀不下去時其他的照樣檢查，編碼不是 UTF-8 的照 BOM 與檔案自己寫的編碼讀（`decodeLoose`）。沒有找到、又沒有完整檢查時，標題寫沒有辦法完整檢查、用留意的提示框，不寫沒有找到。工具列表（`doc-incomplete`）與查證（`doc-unchecked`）用 `summarizeCheck` 的數量，也會提醒。加密的 PDF 看得到有哪些動作，網址這類字串是亂碼、不顯示，沒有找到時工具列表與查證不提醒。物件串流也加密的 PDF（多數新的軟體這樣寫）pdf-lib 完全讀不了，結果是 `broken`
+- 檢查的部件照 `[Content_Types].xml` 裡是 XML 的，不只看副檔名
+- RTF（`src/tools/doc-check/rtf.ts`）的寫法很多變，認得的只是一部分，結果一律是 `limited`。舊版 Office（`ole`，`src/core/ole.ts`）與設了開啟密碼的 Office 文件是同一種容器，開啟前檢查不支援，檔案畫面用留意的提示框說明，建議請對方改傳 PDF 或用 Dangerzone，查證也列在需要留意的地方。`.msi`、`.msg` 也是同一種容器，照樣當成無法辨識的檔案
+- 格式判斷另外認得：檔頭出現在前 1024 個位元組裡的 PDF，以及沒有 doctype、開頭是常見標籤的網頁
+- 程式分成 `common.ts`（找到的項目、位址的判斷）、`field.ts`（Word 欄位，RTF 共用）、`markup.ts`（HTML 與 SVG）、`rtf.ts`，Office、LibreOffice 與 PDF 在 `index.ts`
 - 還沒確認的：這些寫法在 Word、Excel 與 LibreOffice 裡實際會不會連線。2026-12-22 用 LibreOffice 26.8 的命令列轉檔試過，連一般寫法的外部圖片都不會去抓，要用圖形介面或 Office 另外確認
 - 有巨集的 Office 文件判斷成 `docm`、`xlsm`、`pptm`，清除中繼資料不接受，只清外殼、巨集原樣留著不妥。`src/core/documents.ts` 只看得到檔名，`src/core/ooxml-macro.ts` 接著解開 `[Content_Types].xml` 與主要文件的關聯判斷（`refineOoxml`，放進暫存區時與處理內嵌的文件時都會執行），文件開啟前檢查與清除用同一份依據（`macroParts`）。舊版 Office 格式的部件裡有 VBA 時，開啟前檢查也列成巨集
 - 畫面上寫明「沒有找到不等於一定安全」：實際的行為要看打開的軟體與設定，程式也可能用認不出的方式連線

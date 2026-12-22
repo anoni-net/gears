@@ -48,6 +48,12 @@ test("收到的文件：打開時會連線就建議開啟前檢查，有巨集�
   expect(ids(shelf(file("a.docm", "docm")))).toEqual(["check: doc-check(doc-code) verify", "send: encrypt"]);
 });
 
+test("檢查不完整的文件也建議開啟前檢查，RTF 與舊版 Office 當成收到的", () => {
+  expect(ids(shelf(file("a.docx", "docx"), { signals: { docCheck: { connect: 0, code: 0, incomplete: true } } })).join("|")).toContain("doc-check(doc-incomplete)");
+  expect(ids(shelf(file("a.rtf", "rtf"), { signals: { docCheck: { connect: 0, code: 0, incomplete: true } } }))).toEqual(["check: doc-check(doc-incomplete) verify", "send: encrypt"]);
+  expect(ids(shelf(file("a.doc", "ole")))).toEqual(["check: verify", "send: encrypt"]);
+});
+
 test("PDF 有舊版本：檢查收到的時候建議查證", () => {
   const groups = shelf(file("a.pdf", "pdf", ["datetime"], "check"), { signals: { pdfRevisions: 2, docCheck: { connect: 0, code: 0 } } });
   expect(groups[0]!.entries[0]).toMatchObject({ id: "verify", reason: { key: "verify-revisions", n: 2 } });

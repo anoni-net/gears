@@ -167,3 +167,29 @@ export async function odtWith(body: string): Promise<Uint8Array> {
   };
   return writeZip(Object.entries(files).map(([name, data]) => ({ name, data, compress: name !== "mimetype" })));
 }
+
+// 舊版 Office 的容器：只有檔頭與目錄的項目，名稱是 UTF-16、每一項 128 個位元組
+export function oleWith(...streams: string[]): Uint8Array {
+  const data = new Uint8Array(512 + 128 * (streams.length + 1));
+  data.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+  streams.forEach((name, i) => {
+    const at = 512 + 128 * i;
+    data.set([...name].flatMap((c) => [c.charCodeAt(0), 0]), at);
+    data[at + 64] = (name.length + 1) * 2;
+  });
+  return data;
+}
+
+// 照順序寫出物件的 PDF，第一個是文件目錄。trailer 可以多放幾項
+export function rawPdf(objects: string[], trailer = "", lead = ""): Uint8Array {
+  let text = `${lead}%PDF-1.4\n`;
+  const offsets = objects.map((body, i) => {
+    const at = text.length;
+    text += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = text.length;
+  text += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
+  return enc.encode(`${text}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R ${trailer} >>\nstartxref\n${xref}\n%%EOF\n`);
+}
+export const PDF_PAGES = ["<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>"];

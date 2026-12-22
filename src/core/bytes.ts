@@ -1,4 +1,5 @@
 import { mimetypeKind, ooxmlKind } from "./documents.ts";
+import { isOleOffice } from "./ole.ts";
 import { type ArchiveFormat, archiveKind } from "./archive.ts";
 import { type MediaFormat, mediaKind } from "./media.ts";
 import { looksLikeEmail } from "./email-sniff.ts";
@@ -92,6 +93,8 @@ export type Format =
   | ArchiveFormat
   | "age"
   | "eml"
+  | "rtf"
+  | "ole" // 舊版的 Word、Excel、PowerPoint，與設了開啟密碼的 Office 文件（ole.ts）
   | "unknown";
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -123,8 +126,12 @@ export function sniff(bytes: Uint8Array): Format {
   if (looksLikeEmail(bytes)) return "eml";
   const archive = archiveKind(bytes);
   if (archive) return archive;
+  if (/^\s*\{\\rt/.test(ascii(bytes, 0, 64))) return "rtf";
+  if (isOleOffice(bytes)) return "ole";
   // age 的二進位格式與 ASCII armor 文字格式
   if (startsWith(bytes, 0, "age-encryption.org/v1\n") || startsWith(bytes, 0, "-----BEGIN AGE ENCRYPTED FILE-----")) return "age";
+  // 閱讀器容許 PDF 的檔頭前面有其他內容，在前 1024 個位元組裡就算
+  if (ascii(bytes, 0, 1024).includes("%PDF-")) return "pdf";
   return "unknown";
 }
 
@@ -212,6 +219,8 @@ export const MIME: Record<Format, string> = {
   html: "text/html",
   age: "application/octet-stream",
   eml: "message/rfc822",
+  rtf: "application/rtf",
+  ole: "application/x-ole-storage",
   unknown: "application/octet-stream",
 };
 
@@ -257,5 +266,7 @@ export const EXTENSION: Record<Format, string> = {
   html: "html",
   age: "age",
   eml: "eml",
+  rtf: "rtf",
+  ole: "doc",
   unknown: "bin",
 };

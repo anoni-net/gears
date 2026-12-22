@@ -10,6 +10,8 @@ function extension(name: string, format: Format): string {
   // 壓縮檔沿用原本的副檔名：jar、cbz 這類也是 ZIP，.tar.gz 是兩層
   if (format === "gz") return /\.(tar\.gz|tgz|svgz|gz)$/i.exec(name)?.[1]?.toLowerCase() ?? EXTENSION.gz;
   if (format === "zip") return safe(/\.([a-z0-9]{2,5})$/i.exec(name)?.[1]?.toLowerCase(), EXTENSION.zip);
+  // 舊版的 Word、Excel、PowerPoint 與設了開啟密碼的 Office 文件都是同一種容器，沿用原本的副檔名
+  if (format === "ole") return /\.((?:doc|dot|xls|xlt|ppt|pot|pps)[xm]?)$/i.exec(name)?.[1]?.toLowerCase() ?? EXTENSION.ole;
   if (format !== "unknown") return EXTENSION[format];
   return safe(/\.([a-z0-9]{1,5})$/i.exec(name.replace(/\.age$/i, ""))?.[1]?.toLowerCase(), EXTENSION.unknown);
 }

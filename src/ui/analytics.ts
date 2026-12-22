@@ -47,6 +47,8 @@ const KINDS: Record<string, FileKind> = {
   odg: "document",
   epub: "document",
   html: "document",
+  rtf: "document",
+  ole: "document",
   pdf: "pdf",
   mp3: "media",
   m4a: "media",

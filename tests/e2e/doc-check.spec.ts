@@ -1,6 +1,6 @@
 import { sniff } from "../../src/core/bytes.ts";
 import { checkDocument } from "../../src/tools/doc-check/index.ts";
-import { cleanPdf, trackedDocx, trackedEmail, trackedPdf } from "../helpers/tracked-docs.ts";
+import { cleanPdf, docxWith, oleWith, relationship, trackedDocx, trackedEmail, trackedPdf } from "../helpers/tracked-docs.ts";
 import { downloadFrom, expect, test } from "./guard.ts";
 
 test("從任務選有巨集的 Word：列出打開時會連到的位址、網路芳鄰、巨集與連結", async ({ page }) => {
@@ -100,4 +100,36 @@ test("點了才會連的連結依網域分組，標出次數，展開看完整�
   await hosts.nth(0).locator("summary").click();
   await expect(hosts.nth(0).getByText("https://www.news.example.org/story")).toBeVisible();
   await expect(hosts.nth(0).locator("li").first()).toContainText("4 次");
+});
+
+test("結構有問題的文件：不停在檢查中，標題寫沒有辦法完整檢查，找到的照樣列出", async ({ page }) => {
+  await page.goto("./doc-check/");
+  await page.getByTestId("file-input").setInputFiles({ name: "broken.docx", mimeType: "application/octet-stream", buffer: Buffer.from(await docxWith("", { "zz.xml": new TextEncoder().encode("<a b=c>") })) });
+  const verdict = page.getByTestId("doc-check-verdict");
+  await expect(verdict).toContainText("沒有辦法完整檢查");
+  await expect(verdict).toHaveClass(/warn/);
+  await expect(page.getByText("檔案的結構有問題", { exact: false })).toBeVisible();
+
+  await page.goto("./doc-check/");
+  const bytes = await docxWith(relationship("image", "https://img.example.com/a.png"), { "zz.xml": new TextEncoder().encode("<a b=c>") });
+  await page.getByTestId("file-input").setInputFiles({ name: "both.docx", mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
+  await expect(page.getByTestId("doc-check-verdict")).toContainText("打開時會連到外面");
+  await expect(page.getByText("檔案的結構有問題", { exact: false })).toBeVisible();
+});
+
+test("RTF 與舊版 Office：RTF 建議開啟前檢查，舊版 Office 說明檢查不了、建議改用 PDF", async ({ page }) => {
+  await page.goto("./");
+  const rtf = String.raw`{\rtf1\ansi {\*\template http://tmpl.example.com/a.dotm}Hello}`;
+  await page.getByTestId("file-input").setInputFiles({ name: "letter.doc", mimeType: "application/msword", buffer: Buffer.from(rtf) });
+  await expect(page.getByText("RTF 常被用來夾帶打開時會執行的內容", { exact: false })).toBeVisible();
+  await expect(page.getByText("打開時會連到 1 個外部位址")).toBeVisible();
+  await page.getByRole("button", { name: "打開文件開啟前檢查" }).click();
+  await expect(page.getByTestId("doc-check-verdict")).toContainText("打開時會連到外面");
+  await expect(page.getByText("tmpl.example.com", { exact: true })).toBeVisible();
+  await expect(page.getByText("RTF 的寫法很多", { exact: false })).toBeVisible();
+
+  await page.goto("./");
+  await page.getByTestId("file-input").setInputFiles({ name: "report.xls", mimeType: "application/vnd.ms-excel", buffer: Buffer.from(oleWith("Root Entry", "Workbook")) });
+  const note = page.locator(".callout.warn", { hasText: "這是舊版 Office 的格式" });
+  await expect(note).toContainText("請對方改傳 PDF");
 });
