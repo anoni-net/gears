@@ -134,6 +134,7 @@ export interface SignOptions {
   // CMS 自己帶著內容（eContent）：sha1 是 adbe.pkcs7.sha1 的寫法（簽署範圍的 SHA-1），給位元組就是另一份內容
   attach?: "sha1" | Uint8Array;
   document?: boolean; // 整份文件的時間戳記：signer 是時間戳記服務，時間取 timestamp.at
+  prepare?: (doc: PDFDocument) => void; // 簽署之前改動文件
   // 撤銷資料放在簽章裡（adbe-revocationInfoArchival）或文件的 /DSS
   revocation?: { where: "cms" | "dss"; ocsps?: Uint8Array[]; crls?: Uint8Array[]; certs?: Uint8Array[] };
 }
@@ -156,6 +157,7 @@ export async function signedPdf(signer: TestCert, opts: SignOptions = {}): Promi
     const streams = (list: Uint8Array[] = []) => doc.context.obj(list.map((b) => doc.context.register(doc.context.stream(b))));
     doc.catalog.set(PDFName.of("DSS"), doc.context.obj({ Certs: streams(rev.certs), OCSPs: streams(rev.ocsps), CRLs: streams(rev.crls) }));
   }
+  opts.prepare?.(doc);
   const bytes = await doc.save({ useObjectStreams: false });
 
   const text = new TextDecoder("latin1").decode(bytes);
@@ -224,3 +226,24 @@ async function cmsOf(signer: TestCert, digest: ArrayBuffer, opts: SignOptions, c
   }
   return new Uint8Array(new pkijs.ContentInfo({ contentType: "1.2.840.113549.1.7.2", content: signed.toSchema(true) }).toSchema().toBER(false));
 }
+
+// 增量更新裡的文件時間戳記：先用 STAMP_DICT 當簽章字典接上更新，再填進簽署的範圍與 TimeStampToken
+export const STAMP_DICT = `<< /Type /DocTimeStamp /Filter /Adobe.PPKLite /SubFilter /ETSI.RFC3161 /ByteRange [0 ${PLACEHOLDER} ${PLACEHOLDER} ${PLACEHOLDER}] /Contents <${"0".repeat(CONTENTS_SIZE * 2)}> >>`;
+
+export async function fillTimestamp(bytes: Uint8Array, tsa: TestCert, opts: { wrong?: boolean } = {}): Promise<Uint8Array> {
+  const text = new TextDecoder("latin1").decode(bytes);
+  const rangeText = `[0 ${PLACEHOLDER} ${PLACEHOLDER} ${PLACEHOLDER}]`;
+  const rangeAt = text.lastIndexOf(rangeText);
+  const from = text.indexOf("<", rangeAt);
+  const to = text.indexOf(">", from) + 1;
+  const out = new Uint8Array(bytes);
+  out.set(new TextEncoder().encode(`[0 ${from} ${to} ${bytes.length - to}]`.padEnd(rangeText.length, " ")), rangeAt);
+  const data = new Uint8Array(from + bytes.length - to);
+  data.set(out.subarray(0, from), 0);
+  data.set(out.subarray(to), from);
+  const cms = new Uint8Array((await timestampToken(tsa, data, new Date(), opts.wrong ? { imprint: new Uint8Array(32) } : {})).toBER(false));
+  out.set(new TextEncoder().encode([...cms].map((b) => b.toString(16).padStart(2, "0")).join("")), from + 1);
+  return out;
+}
+
+export const TIME_STAMPING = "1.3.6.1.5.5.7.3.8";

@@ -44,6 +44,7 @@ export interface TimestampCheck {
   imprint: "match" | "mismatch"; // 時間戳記裡的雜湊值跟它證明的資料一不一樣
   signature: "valid" | "invalid";
   chain: "trusted" | "untrusted";
+  purpose?: "other"; // 簽時間戳記的憑證不是給時間戳記服務用的，不採信，也不檢查憑證鏈
   root?: string;
   revocation?: RevocationCheck; // 時間戳記服務的憑證，憑證鏈接到內建的根憑證時才有
   chainRevocation?: { subject: string; check: RevocationCheck }[]; // 時間戳記服務憑證鏈上的中繼憑證（#229）
@@ -202,6 +203,13 @@ const parseCert = (lib: Lib, der: Uint8Array) => {
 const certsOf = (lib: Lib, list: Uint8Array[] = []) => list.map((d) => parseCert(lib, d)).filter((c): c is Pkijs.Certificate => !!c);
 const embeddedOf = (lib: Lib, signed: Pkijs.SignedData) => (signed.certificates ?? []).filter((c): c is Pkijs.Certificate => c instanceof lib.Certificate);
 
+// 時間戳記服務的憑證只能有時間戳記這一個用途（RFC 3161 2.3 節，GPKI 的憑證格式剖繪也這樣規定）。
+// 不檢查的話，同一個根憑證底下簽發給個人或公司的憑證，也能簽出被採信的時間
+function forTimestamps(cert: Pkijs.Certificate): boolean {
+  const uses = (cert.extensions ?? []).filter((e) => e.extnID === "2.5.29.37").flatMap((e) => (e.parsedValue as { keyPurposes?: string[] } | undefined)?.keyPurposes ?? []);
+  return uses.length === 1 && uses[0] === "1.3.6.1.5.5.7.3.8";
+}
+
 // 時間戳記（TimeStampToken）是一份 CMS，內容是 TSTInfo：雜湊演算法、它證明的資料的雜湊值與時間。
 // pkijs 驗簽章時一併比對雜湊值（data 是它證明的資料）
 interface TokenResult {
@@ -233,6 +241,10 @@ async function verifyToken(lib: Lib, token: Pkijs.SignedData, covered: Uint8Arra
   if (!tsaCert) return { check, at };
   check.tsa = nameText(tsaCert.subject);
   if (check.signature !== "valid" || check.imprint !== "match") return { check, at };
+  if (!forTimestamps(tsaCert)) {
+    check.purpose = "other";
+    return { check, at };
+  }
   const roots = [...certsOf(lib, trust.roots), ...certsOf(lib, trust.tsaRoots)];
   const cas = [...embeddedOf(lib, token), ...certsOf(lib, trust.intermediates)];
   // 時間戳記服務的憑證也可能已經過期，看它簽發當時

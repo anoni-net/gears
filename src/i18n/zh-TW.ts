@@ -1503,6 +1503,7 @@ export const zhTW = {
   "verify.pdfsig.document": "整份文件的時間戳記，證明簽署的範圍在 {time} 已經存在（時間戳記是第三方服務簽發的時間證明）",
   "verify.pdfsig.timestamp.trusted": "時間戳記（第三方服務證明簽章在這個時間已經存在）：{time}，由 {tsa} 簽署，接到內建的根憑證 {root}，這個時間可以採信",
   "verify.pdfsig.timestamp.untrusted": "時間戳記：{time}，由 {tsa} 簽署。這個時間戳記服務不在內建的信任清單裡（台灣政府憑證總管理中心與 C2PA 的時間戳記服務清單），無法確認這個時間是否正確",
+  "verify.pdfsig.timestamp.purpose": "時間戳記：{time}，由 {tsa} 簽署。這張憑證的用途不是時間戳記服務，這個時間不能採信",
   "verify.pdfsig.timestamp.mismatch": "時間戳記證明的不是這份簽章，時間戳記或簽章可能被換過，它的時間不能用來確認簽署時間",
   "verify.pdfsig.timestamp.invalid": "時間戳記的簽章驗證沒有通過，它證明的時間不能採信",
   "verify.pdfsig.revocation.source.ocsp": "簽發單位的 OCSP 線上查詢回應",
