@@ -80,7 +80,11 @@ export function DocCheckEditor({ blob, format, onDone, onCancel }: FileEditorPro
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const check = await checkDocument(new Uint8Array(await blob.arrayBuffer()), format);
+      // 檔案讀不出來時也要有結果，不能停在檢查中
+      const check = await blob.arrayBuffer().then(
+        (data) => checkDocument(new Uint8Array(data), format),
+        (): DocCheck => ({ items: [], partial: "broken" }),
+      );
       if (!alive) return;
       setResult(check);
       if (check.partial === "broken") trackFail("doc-check", "broken");
@@ -119,10 +123,10 @@ export function DocCheckEditor({ blob, format, onDone, onCancel }: FileEditorPro
   const linkGroups = groupByHost(links);
   const linkCount = links.reduce((sum, i) => sum + (i.count ?? 1), 0);
   const embedded = of("embedded");
-  const verdict = connect.length ? "connect" : code.length ? "code" : "clean";
+  const verdict = connect.length ? "connect" : code.length ? "code" : result.partial ? "incomplete" : "clean";
   const unc = [...connect, ...links].some((i) => i.url && isUnc(i.url));
   const pdf = format === "pdf";
-  const office = ["docx", "xlsx", "pptx", "docm", "xlsm", "pptm", "odt", "ods", "odp", "odg"].includes(format);
+  const office = ["docx", "xlsx", "pptx", "docm", "xlsm", "pptm", "odt", "ods", "odp", "odg", "rtf"].includes(format);
 
   return (
     <ShellSplit

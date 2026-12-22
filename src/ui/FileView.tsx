@@ -476,6 +476,8 @@ function noInspectMessage(version: Version, signature: boolean) {
   if (version.format === "age") return "file.encrypted" as const;
   if (["docm", "xlsm", "pptm"].includes(version.format)) return "file.macro" as const;
   if (version.format === "eml") return "file.email" as const;
+  if (version.format === "rtf") return "file.rtf" as const;
+  if (version.format === "ole") return "file.ole" as const;
   if (signature) return "file.signature" as const;
   return "file.unsupported" as const;
 }
@@ -795,7 +797,7 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
               />
             </>
           ) : (
-            <p class="callout">{t(noInspectMessage(current, !!signals.signature))}</p>
+            <p class={callout(["rtf", "ole"].includes(current.format) ? "warn" : "info")}>{t(noInspectMessage(current, !!signals.signature))}</p>
           )}
 
 

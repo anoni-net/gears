@@ -11,7 +11,7 @@ export interface Part {
 }
 
 // 解壓縮之後的總大小上限。正常的文件遠低於這個數字，超過的多半是刻意做成的壓縮炸彈
-const MAX_TOTAL = 512 * 1024 * 1024;
+export const MAX_TOTAL = 512 * 1024 * 1024;
 
 // strict 見 readZip，清除時傳 true
 export async function readParts(bytes: Uint8Array, strict = false): Promise<Part[]> {

@@ -6,7 +6,7 @@ import { TEXT_SAMPLE, looksLikeText } from "../core/text-sniff.ts";
 
 // 檔案畫面的工具列表要用到、需要讀檔案結構才知道的訊號（src/ui/shelf.ts）。打開檔案時算一次，
 // 依版本記住。只讀結構，不解碼影像也不載入模型：文件開啟前檢查的規則、PDF 的 %%EOF、簽章檔與純文字的開頭。
-// 讀不了或太大的檔案就沒有訊號，工具列表照樣列出工具，只是不建議
+// 太大的檔案沒有訊號，工具列表照樣列出工具，只是不建議
 
 const cache = new Map<number, Signals>();
 const DOC_MAX = 64 * 1024 * 1024;
@@ -34,15 +34,10 @@ async function compute(version: Version): Promise<Signals> {
     return signals;
   }
   if (version.large) return signals;
-  const { CHECK_FORMATS, checkDocument } = await import("../tools/doc-check/index.ts");
+  const { CHECK_FORMATS, checkDocument, summarizeCheck } = await import("../tools/doc-check/index.ts");
   if (!CHECK_FORMATS.includes(format) || blob.size > DOC_MAX) return signals;
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  try {
-    const { items } = await checkDocument(bytes, format);
-    signals.docCheck = { connect: items.filter((i) => i.kind === "connect").length, code: items.filter((i) => i.kind === "code").length };
-  } catch {
-    // 讀不了的文件沒有訊號
-  }
+  signals.docCheck = summarizeCheck(await checkDocument(bytes, format));
   if (format === "pdf") signals.pdfRevisions = pdfRevisionCount(bytes);
   return signals;
 }

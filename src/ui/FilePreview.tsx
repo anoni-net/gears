@@ -25,7 +25,7 @@ function Card({ version, pdfFailed }: { version: Version; pdfFailed?: boolean })
     <div class="doc-card">
       <Icon name={fileIcon(version.format, false)} />
       <p class="doc-card-name">
-        {version.format === "unknown" ? t("file.preview.unknown") : version.format.toUpperCase()} · {formatSize(version.blob.size)}
+        {version.format === "unknown" ? t("file.preview.unknown") : version.format === "ole" ? t("file.format.ole") : version.format.toUpperCase()} · {formatSize(version.blob.size)}
       </p>
       <p class="hint">{t(version.large ? "file.preview.large" : pdfFailed ? "file.preview.pdfFailed" : "file.preview.none")}</p>
     </div>

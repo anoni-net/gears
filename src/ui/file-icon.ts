@@ -10,6 +10,8 @@ const ICONS: Partial<Record<Format, IconName>> = {
   xlsm: "file-excel-box",
   pptm: "file-powerpoint-box",
   odt: "file-document-outline",
+  rtf: "file-document-outline",
+  ole: "file-document-outline",
   ods: "file-table-outline",
   odp: "file-presentation-box",
   odg: "file-image-outline",

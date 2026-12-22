@@ -142,3 +142,9 @@ test("驗證結果的註解與引號裡的分號不會被當成另一項結果",
   // 沒有結束的括號：後面的都不看
   expect(parseAuth("mx.example.net; spf=fail (oops; dmarc=pass").results.map((x) => x.method)).toEqual(["spf"]);
 });
+
+test("常拿來夾帶程式的附件類型", () => {
+  const attach = (name: string) => assess(parseEmail(["From: a@example.org", 'Content-Type: application/octet-stream; name="x"', `Content-Disposition: attachment; filename="${name}"`, "", "x"].join("\r\n"))).notes.some((n) => n.code === "dangerous-attachment");
+  for (const name of ["a.exe", "a.doc", "a.XLS", "a.ppt", "a.rtf", "a.xlsb", "a.dotm", "a.xlam", "a.ppam", "a.chm", "a.url", "a.rdp", "a.ps1", "a.xll", "a.mht", "a.htm", "a.docm", "a.exe. "]) expect(attach(name), name).toBe(true);
+  for (const name of ["a.docx", "a.xlsx", "a.pdf", "a.jpg", "a.txt", "document"]) expect(attach(name), name).toBe(false);
+});
