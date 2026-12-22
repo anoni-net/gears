@@ -344,6 +344,41 @@ test("同一個來源同時開著的房間有上限，關掉一間就能再開�
   });
 });
 
+test("兩端都斷線、等人接回來的房間不占名額，接回來照樣能用", async () => {
+  await withRelay({ roomsPerClient: 1, maxRooms: 100, graceMs: 2000 }, async (relay) => {
+    const { a, b } = await pairRaw(relay.url, "127.0.0.1");
+    expect(await openAs(relay.url, "127.0.0.1").reply).toMatchObject({ code: "rate-limited" });
+    // 只有一端不在時還占著
+    a.close(1001);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await openAs(relay.url, "127.0.0.1").reply).toMatchObject({ code: "rate-limited" });
+    b.close(1001);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(relay.rooms()).toBe(1);
+    const next = await RelayLink.open(relay.url);
+    expect(relay.rooms()).toBe(2);
+    (next as unknown as { ws: WebSocket }).ws.close(4001);
+    await until(() => !(next as unknown as { ws: WebSocket | null }).ws);
+    const other = openAs(relay.url, "127.0.0.1");
+    expect((await other.reply).t).toBe("room");
+    await next.resume();
+    expect(await openAs(relay.url, "127.0.0.1").reply).toMatchObject({ code: "rate-limited" });
+    // 接回來的與後來開的都結束之後，名額歸零
+    next.close();
+    other.ws.close(1000);
+    await until(() => relay.rooms() === 1);
+    expect((await openAs(relay.url, "127.0.0.1").reply).t).toBe("room");
+  });
+  // onion 共用一個鍵，兩端都不在的照樣算
+  await withRelay({ roomsOnion: 1, maxRooms: 100, graceMs: 2000 }, async (relay) => {
+    const first = openAs(relay.url, "onion");
+    await first.reply;
+    first.ws.close(1001);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await openAs(relay.url, "onion").reply).toMatchObject({ code: "busy" });
+  });
+});
+
 test("配對之後兩端都沒有送東西就關閉，有在送的留著", async () => {
   await withRelay({ idleMs: 250, pingMs: 50 }, async (relay) => {
     const a = await RelayLink.open(relay.url);
@@ -416,7 +451,7 @@ test("完全不讀資料的一端照樣當成斷線", async () => {
 });
 
 test("申請不到 TURN 的帳密時當成沒有 TURN，照樣配對與轉送", async () => {
-  await withRelay({ ice: () => Promise.reject(new Error("offline")) }, async (relay) => {
+  await withRelay({ turn: "relay", ice: () => Promise.reject(new Error("offline")) }, async (relay) => {
     const a = await RelayLink.open(relay.url);
     const b = await RelayLink.join(relay.url, a.room);
     await a.paired;

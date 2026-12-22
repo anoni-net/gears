@@ -28,15 +28,20 @@ const options: RelayOptions = {
 // A 版的 TURN：自架的 coturn（TURN_SECRET 與 TURN_URLS，逗號分隔）優先，其次是 Cloudflare Realtime
 // 的 TURN key，都沒有就不發。RELAY_TEST_ICE=all 只給瀏覽器測試用，不發 TURN、允許區網的位址，
 // 同一台機器上的兩個分頁也能建立資料通道
-const ttl = Math.round(DEFAULTS.maxAgeMs / 1000);
+// 帳密 30 分鐘到期，通話中每 20 分鐘換一組（src/tools/remote/call.ts 的 RENEW）
+const ttl = 30 * 60;
 const turnSecret = env("TURN_SECRET");
 const turnUrls = (env("TURN_URLS") ?? "").split(",").map((u) => u.trim()).filter(Boolean);
 const keyId = env("CF_TURN_KEY_ID");
 const token = env("CF_TURN_KEY_TOKEN");
 const turn = turnSecret && turnUrls.length ? "coturn" : keyId && token ? "Cloudflare" : "";
+if (turn) options.turn = "relay";
 if (turn === "coturn") options.ice = coturnIce(turnSecret!, turnUrls, ttl);
 else if (turn === "Cloudflare") options.ice = cloudflareIce(keyId!, token!, ttl);
-else if (env("RELAY_TEST_ICE") === "all") options.ice = async () => ({ policy: "all", servers: [] });
+else if (env("RELAY_TEST_ICE") === "all") {
+  options.turn = "all";
+  options.ice = async () => ({ policy: "all", servers: [] });
+}
 
 const relay = await startRelay(options);
 console.log(`gears relay listening on ${relay.url}${turn ? ` (TURN: ${turn})` : ""}`);

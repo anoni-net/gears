@@ -4,6 +4,9 @@
 // SDP 與候選都走轉送服務上已經加密的信令那一條（direct.ts 的 Signals）。DTLS 的指紋經過兩端之間的
 // 加密送達，畫面與聲音的 SRTP 金鑰由兩端協商，轉送服務與 Cloudflare 都看不到內容。
 //
+// - TURN 的帳密在邀請送出、按下接聽時才向伺服器要，30 分鐘到期。到期之後 Cloudflare 與 coturn 都會中斷
+//   還在使用的連線，所以通話中每 20 分鐘兩端各換一組，重新蒐集候選（ICE restart），換好之前沿用原本的線路，
+//   畫面不會中斷
 // - policy 是 relay：只經過 TURN，兩端看不到彼此的 IP，Cloudflare 看得到兩端的 IP、時間與資料量
 // - onion 版、沒有 WebRTC 或相機 API 的瀏覽器、伺服器沒有發 TURN 時不能打，收到邀請時回 bye 加上
 //   unsupported，對方的畫面上才說得清楚
@@ -19,6 +22,10 @@ export const CONNECT_TIMEOUT = 20_000;
 // 影音不經過轉送服務，通話中轉送服務看不到任何訊息，一小時後會把房間當成閒置關掉
 // （server/relay.ts 的 idleMs）。通話中兩端各自隔這麼久送一則
 export const KEEP_ALIVE = 10 * 60_000;
+// 通話中多久換一組 TURN 的帳密，要比帳密的效期（server/main.ts 的 ttl）短。換不到時隔 RENEW_RETRY 再試
+export const RENEW = 20 * 60_000;
+const RENEW_RETRY = 60_000;
+const testRenew = () => (globalThis as { __gearsCallRenew?: number }).__gearsCallRenew; // 瀏覽器測試用
 
 export type CallEnd = "self" | "peer" | "declined" | "cancelled" | "noAnswer" | "unsupported" | "media" | "failed";
 
@@ -46,6 +53,8 @@ export function callSupported(ice: Ice): boolean {
   );
 }
 
+const config = (ice: Ice): RTCConfiguration => ({ iceServers: ice.servers, iceTransportPolicy: ice.policy === "relay" ? "relay" : "all" });
+
 interface Active {
   n: string;
   mine: boolean;
@@ -57,6 +66,8 @@ interface Active {
   pending: RTCIceCandidateInit[];
   timer: ReturnType<typeof setTimeout> | null;
   beat?: ReturnType<typeof setInterval>;
+  renew?: ReturnType<typeof setTimeout>;
+  ice?: Promise<Ice>; // 這一通的 TURN 帳密
 }
 
 // 一個連線上的通話。onChange 收到目前的狀態，結束時 view 是 null、附上原因
@@ -68,10 +79,13 @@ export class CallDesk {
 
   constructor(
     private readonly signals: Signals,
-    private readonly ice: Ice,
+    // 有沒有 TURN 可以用，不帶帳密
+    turn: Ice,
+    // 要一組新的帳密，要不到時是 off
+    private readonly askIce: () => Promise<Ice> = () => Promise.resolve(turn),
     private readonly getMedia: GetMedia = (c) => navigator.mediaDevices.getUserMedia(c),
   ) {
-    this.supported = callSupported(ice);
+    this.supported = callSupported(turn);
     this.stop = signals.listen((s) => this.receive(s));
   }
 
@@ -98,22 +112,24 @@ export class CallDesk {
     if (!local) return this.end("media", !c.mine);
     c.local = local;
     if (c.mine) {
+      c.ice = this.askIce();
       this.signals.send({ t: "ring", n: c.n });
       this.arm(RING_TIMEOUT, "noAnswer");
       this.emit();
-    } else this.pick(c);
+    } else void this.pick(c);
   }
 
   async accept(): Promise<void> {
     const c = this.call;
     if (!c || c.state !== "incoming") return;
     c.state = "connecting";
+    c.ice = this.askIce();
     this.emit();
     const local = await this.media();
     if (this.call !== c) return local?.getTracks().forEach((t) => t.stop());
     if (!local) return this.end("media", true);
     c.local = local;
-    this.pick(c);
+    await this.pick(c);
   }
 
   decline() {
@@ -158,7 +174,7 @@ export class CallDesk {
           // 兩端同時打：改接對方那一通，自己的那一通對方會丟掉。還在等相機的話，拿到之後再接
           c.n = s.n;
           c.mine = false;
-          if (c.local) this.pick(c);
+          if (c.local) void this.pick(c);
         }
         return true;
       case "pick":
@@ -170,7 +186,7 @@ export class CallDesk {
       case "on":
         return true;
       case "coffer":
-        if (c?.n === s.n && !c.mine && c.pc) void this.answer(c, s.sdp);
+        if (c?.n === s.n && !c.mine && c.pc) void this.answer(c, s.sdp, c.state === "live");
         return true;
       case "canswer":
         if (c?.n === s.n && c.mine && c.pc) void this.setRemote(c, { type: "answer", sdp: s.sdp }).catch(() => this.end("failed", true));
@@ -200,16 +216,22 @@ export class CallDesk {
   }
 
   // 接聽：先建好連線等 offer，送出 pick 之後對方才送
-  private pick(c: Active) {
+  private async pick(c: Active) {
     c.state = "connecting";
-    this.peer(c);
-    this.signals.send({ t: "pick", n: c.n });
     this.arm(CONNECT_TIMEOUT, "failed");
     this.emit();
+    if (await this.peer(c)) this.signals.send({ t: "pick", n: c.n });
   }
 
-  private peer(c: Active) {
-    const pc = new RTCPeerConnection({ iceServers: this.ice.servers, iceTransportPolicy: this.ice.policy === "relay" ? "relay" : "all" });
+  // 等到 TURN 的帳密再建立連線。要不到，或等待的時候通話已經結束，回傳 false
+  private async peer(c: Active): Promise<boolean> {
+    const ice = await (c.ice ??= this.askIce());
+    if (this.call !== c) return false;
+    if (ice.policy === "off") {
+      this.end("failed", true);
+      return false;
+    }
+    const pc = new RTCPeerConnection(config(ice));
     c.pc = pc;
     for (const track of c.local!.getTracks()) pc.addTrack(track, c.local!);
     pc.addEventListener("icecandidate", (e) => {
@@ -226,17 +248,46 @@ export class CallDesk {
       if (pc.connectionState === "connected" && c.state !== "live") {
         c.state = "live";
         c.beat = setInterval(() => this.signals.send({ t: "on", n: c.n }), KEEP_ALIVE);
+        if (c.mine) this.renewLater(c, testRenew() ?? RENEW);
         this.disarm();
         this.emit();
       } else if (pc.connectionState === "failed") this.end("failed", true);
     });
+    return true;
+  }
+
+  // 換一組新的帳密。發起的一端重新蒐集候選、送新的 offer，另一端收到之後也換一組再回應（answer）
+  private renewLater(c: Active, ms: number) {
+    c.renew = setTimeout(() => {
+      void (async () => {
+        const done = await this.renew(c).catch(() => false);
+        if (this.call === c) this.renewLater(c, done ? (testRenew() ?? RENEW) : RENEW_RETRY);
+      })();
+    }, ms);
+  }
+
+  private async renew(c: Active): Promise<boolean> {
+    if (!(await this.reconfigure(c))) return false;
+    c.pc!.restartIce();
+    // 對方的候選等它的回應套上之後再加
+    c.remoteSet = false;
+    await c.pc!.setLocalDescription();
+    if (this.call === c) this.signals.send({ t: "coffer", n: c.n, sdp: c.pc!.localDescription!.sdp });
+    return true;
+  }
+
+  private async reconfigure(c: Active): Promise<boolean> {
+    const ice = await this.askIce();
+    if (this.call !== c || ice.policy === "off") return false;
+    c.pc!.setConfiguration(config(ice));
+    return true;
   }
 
   private async offer(c: Active) {
     c.state = "connecting";
-    this.peer(c);
     this.arm(CONNECT_TIMEOUT, "failed");
     this.emit();
+    if (!(await this.peer(c))) return;
     try {
       await c.pc!.setLocalDescription();
       if (this.call === c) this.signals.send({ t: "coffer", n: c.n, sdp: c.pc!.localDescription!.sdp });
@@ -245,7 +296,13 @@ export class CallDesk {
     }
   }
 
-  private async answer(c: Active, sdp: string) {
+  // again：通話中對方換了帳密，這一端也換一組
+  private async answer(c: Active, sdp: string, again = false) {
+    if (again) {
+      c.remoteSet = false;
+      await this.reconfigure(c).catch(() => false);
+      if (this.call !== c) return;
+    }
     try {
       await this.setRemote(c, { type: "offer", sdp });
       await c.pc!.setLocalDescription();
@@ -279,6 +336,7 @@ export class CallDesk {
     if (!c) return;
     this.disarm();
     clearInterval(c.beat);
+    clearTimeout(c.renew);
     this.call = null;
     if (notify) this.signals.send({ t: "bye", n: c.n });
     c.local?.getTracks().forEach((t) => t.stop());

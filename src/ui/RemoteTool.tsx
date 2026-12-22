@@ -169,11 +169,11 @@ export function RemoteTool(_props: CreateToolProps) {
     lanes.current = l;
     const sig = new Signals(l.signals);
     signals.current = sig;
-    // 伺服器配對之後才發 TURN 設定。送出端在產生連結時就呼叫這裡，對方可能幾分鐘後才加入，
+    // 伺服器配對之後才說有沒有 TURN。送出端在產生連結時就呼叫這裡，對方可能幾分鐘後才加入，
     // 要等配對完成才開始計時，否則 5 秒一到就被當成不能視訊
     void link.paired.then(() => iceOf(link)).then((ice) => {
       if (lanes.current !== l) return;
-      const d = new CallDesk(sig, ice);
+      const d = new CallDesk(sig, ice, () => link.askIce());
       desk.current = d;
       setCanCall(d.supported);
       d.onChange((view, end) => {
@@ -218,9 +218,12 @@ export function RemoteTool(_props: CreateToolProps) {
     direct.current = null;
   };
 
-  // 伺服器配對之後發的 TURN 設定。onion 版不用：TURN 走 UDP、不經過 Tor
+  // 伺服器配對之後說有沒有 TURN 可以用。onion 版不用：TURN 走 UDP、不經過 Tor
   const iceOf = (link: RelayLink): Promise<Ice> =>
     IS_ONION ? Promise.resolve(NO_ICE) : Promise.race([link.ice, new Promise<Ice>((r) => setTimeout(() => r(NO_ICE), 5000))]);
+
+  // 建立資料通道用的帳密，要用時才要
+  const credentialsOf = (link: RelayLink): Promise<Ice> => (IS_ONION ? Promise.resolve(NO_ICE) : link.askIce());
 
   const closeCall = () => {
     desk.current?.close();
@@ -267,7 +270,7 @@ export function RemoteTool(_props: CreateToolProps) {
       }
       // 送出端決定檔案走哪一條，用 via 告訴接收端。檔案預設走轉送服務，不建立資料通道，
       // 雙方的 IP 只在開始視訊時才交給 TURN
-      const d = FILES_OVER_DIRECT ? await connectDirect(signals.current!, await iceOf(link), "opener") : null;
+      const d = FILES_OVER_DIRECT ? await connectDirect(signals.current!, await credentialsOf(link), "opener") : null;
       direct.current = d;
       signals.current!.send({ t: "via", rtc: !!d });
       setVia(d ? "direct" : "relay");
@@ -300,7 +303,7 @@ export function RemoteTool(_props: CreateToolProps) {
       const s = new RemoteSession(link, invite.key, "joiner");
       const files = watch(s, link);
       await s.confirm;
-      const d = FILES_OVER_DIRECT ? await connectDirect(signals.current!, await iceOf(link), "joiner") : null;
+      const d = FILES_OVER_DIRECT ? await connectDirect(signals.current!, await credentialsOf(link), "joiner") : null;
       const v = await signals.current!.next((m) => m.t === "via", 30_000);
       if (v?.t !== "via" || (v.rtc && !d)) throw new Error("failed");
       if (v.files === false) {

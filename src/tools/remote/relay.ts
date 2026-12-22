@@ -14,7 +14,9 @@
 // 暫時離開，對方收到 away，在 GRACE 之內用房間代碼與自己的 token 接回來，對方收到 back（就算它沒收到 away）。伺服器不替不在的那一端
 // 留著訊息，對方不在時送的會被丟掉，要靠上層的續傳補回來（anoni-net/gears#104）。
 //
-// 配對之後伺服器另外送一則 ice：經過 TURN 建立 WebRTC 資料通道用的伺服器與帳密（A 版，direct.ts）。
+// 配對之後伺服器另外送一則 ice，說明有沒有 TURN 可以用（servers 是空的）。要開始視訊時才送
+// {"t":"ice"} 要帳密，伺服器回一則帶著 asked 的 ice，帳密的效期短，通話中定時再要一組。這是配對之後
+// 瀏覽器唯一會送的文字。2026-12-23 以前的頁面不會要，配對時直接發給它（開房時寫 ice: true）。
 // policy 是 relay 時只能經過 TURN，兩端看不到彼此的 IP。沒有設定 TURN 時是 off。all 只給測試用，
 // 允許區網的位址，在沒有 TURN 的機器上也能建立資料通道。
 //
@@ -37,11 +39,24 @@ export function randomId(): string {
   return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-// ice：這一端認得伺服器發的 ice 控制訊息。舊版的頁面不帶，伺服器就不發，免得當成不合格的訊息斷線
+// ice：這一端認得伺服器發的 ice 控制訊息。ask 是需要時自己會要帳密，true 是更早的頁面，要在配對時發給它。
+// 更舊的不帶，伺服器就不發，免得當成不合格的訊息斷線
+export type IceSupport = true | "ask";
+
 export type ClientControl =
-  | { t: "open"; v: number; ice?: boolean }
-  | { t: "join"; v: number; room: string; ice?: boolean }
-  | { t: "resume"; v: number; room: string; token: string; ice?: boolean };
+  | { t: "open"; v: number; ice?: IceSupport }
+  | { t: "join"; v: number; room: string; ice?: IceSupport }
+  | { t: "resume"; v: number; room: string; token: string; ice?: IceSupport };
+
+// 配對之後要 TURN 的帳密
+export const ASK_ICE = JSON.stringify({ t: "ice" });
+export function isAskIce(text: string): boolean {
+  try {
+    return parseJson(text).t === "ice";
+  } catch {
+    return false;
+  }
+}
 
 export type RelayErrorCode =
   | "version" // 協定版本對不上，請讀者重新整理
@@ -72,7 +87,7 @@ export type ServerControl =
   | { t: "away" }
   | { t: "back"; epoch: number }
   | { t: "gone" }
-  | ({ t: "ice" } & Ice)
+  | ({ t: "ice"; asked?: true } & Ice)
   | { t: "error"; code: RelayErrorCode };
 
 // TURN 的網址只收 turn: 與 turns:，帳密是短字串
@@ -112,7 +127,7 @@ export function parseClientControl(text: string): ClientControl {
   const m = parseJson(text);
   if (m.t !== "open" && m.t !== "join" && m.t !== "resume") throw new Error("bad-message");
   if (m.v !== RELAY_VERSION) throw new Error("version");
-  const ice = m.ice === true ? { ice: true } : {};
+  const ice: { ice?: IceSupport } = m.ice === true || m.ice === "ask" ? { ice: m.ice } : {};
   if (m.t === "open") return { t: "open", v: RELAY_VERSION, ...ice };
   if (!isId(m.room)) throw new Error("bad-message");
   if (m.t === "join") return { t: "join", v: RELAY_VERSION, room: m.room, ...ice };
@@ -140,7 +155,7 @@ export function parseServerControl(text: string): ServerControl {
     case "gone":
       return { t: m.t };
     case "ice":
-      return { t: "ice", ...parseIce(m) };
+      return { t: "ice", ...(m.asked === true ? { asked: true } : {}), ...parseIce(m) };
     case "error":
       if (!ERRORS.includes(m.code as RelayErrorCode)) throw new Error("bad-message");
       return { t: "error", code: m.code as RelayErrorCode };
