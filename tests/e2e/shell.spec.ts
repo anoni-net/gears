@@ -109,7 +109,8 @@ test("原本的版面從頁首的入口換到視窗版面，再從說明選單�
   await addPhotos(page, ["a.jpg"]);
   await page.evaluate(() => ((window as unknown as { marker: number }).marker = 1));
   await page.getByRole("button", { name: "試用視窗版面" }).click();
-  expect(await page.evaluate(() => sessionStorage.getItem("gears-shell"))).toBe("1");
+  // Firefox 忙的時候，點擊回來時頁面可能還沒處理完
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("gears-shell"))).toBe("1");
   const sidebar = page.getByRole("complementary", { name: "側邊欄" });
   await expect(sidebar.getByRole("button", { name: /^a\.jpg/ })).toBeVisible();
 
@@ -120,7 +121,7 @@ test("原本的版面從頁首的入口換到視窗版面，再從說明選單�
   await expect(page.getByText("a.jpg").first()).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1);
   // 選擇記在分頁裡，重新整理之後仍是原本的版面
-  expect(await page.evaluate(() => sessionStorage.getItem("gears-shell"))).toBeNull();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("gears-shell"))).toBeNull();
 });
 
 test("打開照片：檔名在工具列，找到的資訊與工具在檢閱器；遮蔽的畫布在中間、套用在檢閱器", async ({ page }) => {
