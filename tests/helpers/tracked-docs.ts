@@ -130,3 +130,40 @@ export async function trackedEmail(): Promise<string> {
     "",
   ].join("\r\n");
 }
+
+const MAIN = "application/vnd.openxmlformats-officedocument.";
+const types = (inner: string) =>
+  xml(`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${inner}</Types>`);
+
+// 有外部關聯的 Word。rels 是放進 document.xml.rels 的關聯，files 另外加入或蓋掉部件
+export async function docxWith(rels: string, files: Record<string, Uint8Array> = {}, overrides = ""): Promise<Uint8Array> {
+  return zip({
+    "[Content_Types].xml": types(`<Override PartName="/word/document.xml" ContentType="${MAIN}wordprocessingml.document.main+xml"/>${overrides}`),
+    "_rels/.rels": xml(`<Relationships ${RELS}><Relationship Id="rId1" Type="${T}/officeDocument" Target="word/document.xml"/></Relationships>`),
+    "word/document.xml": xml(`<w:document ${W}><w:body><w:p><w:r><w:t>VISIBLE</w:t></w:r></w:p></w:body></w:document>`),
+    "word/_rels/document.xml.rels": xml(`<Relationships ${RELS}>${rels}</Relationships>`),
+    ...files,
+  });
+}
+
+export const relationship = (type: string, target: string, mode = "External") =>
+  `<Relationship Id="r${Math.abs([...type, ...target].reduce((n, c) => (n * 31 + c.charCodeAt(0)) | 0, 7))}" Type="${type.includes(":") ? type : `${T}/${type}`}" Target="${target.replace(/&/g, "&amp;")}"${mode ? ` TargetMode="${mode}"` : ""}/>`;
+
+export async function xlsxWith(files: Record<string, Uint8Array | string>, overrides = ""): Promise<Uint8Array> {
+  return zip({
+    "[Content_Types].xml": types(`<Override PartName="/xl/workbook.xml" ContentType="${MAIN}spreadsheetml.sheet.main+xml"/>${overrides}`),
+    "_rels/.rels": xml(`<Relationships ${RELS}><Relationship Id="rId1" Type="${T}/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
+    "xl/workbook.xml": xml('<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets/></workbook>'),
+    ...Object.fromEntries(Object.entries(files).map(([name, data]) => [name, typeof data === "string" ? xml(data) : data])),
+  });
+}
+
+export async function odtWith(body: string): Promise<Uint8Array> {
+  const files: Record<string, Uint8Array> = {
+    mimetype: enc.encode("application/vnd.oasis.opendocument.text"),
+    "content.xml": xml(
+      `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body>${body}</office:body></office:document-content>`,
+    ),
+  };
+  return writeZip(Object.entries(files).map(([name, data]) => ({ name, data, compress: name !== "mimetype" })));
+}

@@ -24,12 +24,13 @@ function Items({ items }: { items: CheckItem[] }) {
           {item.url ? (
             <>
               {" "}
-              <span class="doc-check-host">{hostOf(item.url)}</span>
+              {hostOf(item.url) !== item.url ? <span class="doc-check-host">{hostOf(item.url)}</span> : null}
               <code>{item.url}</code>
             </>
           ) : item.name && item.code !== "javascript" ? (
             <code>{item.name}</code>
           ) : null}
+          {item.unknown ? <small class="hint">{t("docCheck.unknown")}</small> : null}
         </li>
       ))}
     </ul>
