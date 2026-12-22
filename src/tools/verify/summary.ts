@@ -30,6 +30,7 @@ export type WarningCode =
   | "signed-then-modified"
   | "pdf-revisions"
   | "email-auth-failed"
+  | "email-multiple-from"
   | "email-reply-to"
   | "email-display-name"
   | "email-date-skew"
@@ -165,6 +166,7 @@ function fileWarnings(f: CaseFile): Warning[] {
     if (ev.email.verdict === "fail") out.push({ code: "email-auth-failed", files: [f.index], value: ev.email.domain });
     for (const n of ev.email.notes) {
       if (n.code === "reply-to") out.push({ code: "email-reply-to", files: [f.index], value: n.value, other: n.other });
+      else if (n.code === "multiple-from") out.push({ code: "email-multiple-from", files: [f.index], value: n.value, other: n.other });
       else if (n.code === "display-name") out.push({ code: "email-display-name", files: [f.index], value: n.value, other: n.other });
       else if (n.code === "date-skew") out.push({ code: "email-date-skew", files: [f.index], times: n.times });
       else if (n.code === "dangerous-attachment") out.push({ code: "email-attachment", files: [f.index], value: n.value });

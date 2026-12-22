@@ -39,7 +39,7 @@ test("開啟正常的 .eml：驗證通過、主旨、附件加入暫存區", asy
   await page.getByTestId("email-file").setInputFiles({ name: "newsletter.eml", mimeType: "message/rfc822", buffer: Buffer.from(LEGIT_EML) });
   await expect(page.getByText("已開啟 newsletter.eml")).toBeVisible();
   await expect(page.getByTestId("email-verdict")).toContainText("寄件驗證通過");
-  await expect(page.getByTestId("email-verdict")).toContainText("收件的伺服器確認這封信確實從 news.example.org 寄出");
+  await expect(page.getByTestId("email-verdict")).toContainText("mx.example.net 收到信時記下的結果是通過，這封信確實從 news.example.org 寄出");
   // 標頭的全文收在「所有標頭」裡，限定在寄件人的區塊
   const sender = page.locator(".email-result section").first();
   await expect(sender.getByText("十月活動通知")).toBeVisible();
@@ -52,6 +52,15 @@ test("開啟正常的 .eml：驗證通過、主旨、附件加入暫存區", asy
   await page.locator(".email-attachments li", { hasText: "報告.pdf" }).getByRole("button", { name: "放進暫存區" }).click();
   await expect(page.getByRole("button", { name: "已放進暫存區" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "從暫存區移除：報告.pdf" })).toBeVisible();
+});
+
+test("記下結果的伺服器跟收下信的對不上：結果不寫通過，列出兩個名稱", async ({ page }) => {
+  await page.goto("./email-check/");
+  await page.getByTestId("email-input").fill(LEGIT_EML.replaceAll("Authentication-Results: mx.example.net", "Authentication-Results: mx.other.example"));
+  const verdict = page.getByTestId("email-verdict");
+  await expect(verdict).toContainText("無法確認是誰記下寄件驗證的結果");
+  await expect(verdict).toContainText("記下它的是 mx.other.example，跟收下這封信的伺服器（store.example.net）對不上");
+  await expect(verdict).toHaveClass(/warn/);
 });
 
 test("查證裡的 .eml：寄件驗證、寄件人、時間線，附件可以一起查證", async ({ page }) => {

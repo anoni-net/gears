@@ -118,6 +118,18 @@ export function registrableDomain(host: string): string {
   return labels.slice(-Math.min(take, labels.length)).join(".");
 }
 
+// 兩個網域是不是同一個註冊人的。後綴表不完整，國碼網域（co.il 這類）的第二層可能是開放註冊的後綴，
+// 表裡沒有時不猜，只有完全相同、或其中一個是另一個的子網域才算
+export function sameSite(a: string, b: string): boolean {
+  const x = a.toLowerCase().replace(/\.$/, "");
+  const y = b.toLowerCase().replace(/\.$/, "");
+  if (x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`)) return true;
+  const site = registrableDomain(x);
+  if (site !== registrableDomain(y)) return false;
+  const labels = site.split(".");
+  return labels.length > 2 || labels.at(-1)!.length > 2;
+}
+
 export function hostFacts(url: URL): HostFacts {
   const host = url.hostname;
   const facts: HostFacts = { host, display: host, registrable: host, registrableDisplay: host, warnings: [] };

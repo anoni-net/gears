@@ -1,17 +1,19 @@
-import { registrableDomain } from "../url-check/host.ts";
+import { registrableDomain, sameSite } from "../url-check/host.ts";
 import type { TimeValue } from "../verify/times.ts";
 import type { AuthRecord, Message } from "./parse.ts";
 
 // 這封信是不是真的從它說的地方寄來。只看收件伺服器記在信裡的寄件驗證結果（SPF、DKIM、
 // DMARC），跟寄件人的網域對不對得上。
 //
-// 只相信最上面那一筆 Authentication-Results：它是收件的伺服器寫的。下面的標頭可能是寄件的
-// 人自己寫進去的，寫成 pass 也不能信。驗證通過只代表信確實來自那個網域，網域本身可不可信
-// （例如長得很像銀行的網域）要另外看。
+// 只看標頭裡最上面那一筆 Authentication-Results，它沒有結果時不往下找。寄件的人也可以自己
+// 寫這種標頭，所以再比對記下結果的伺服器是不是收下這封信的那一台（最上面的 Received），對得上
+// 才算通過，對不上時結果是 unconfirmed，把兩個名稱都列出來讓讀者判斷。名稱對得上也不是證明，
+// 畫面上寫出伺服器的名稱請讀者確認。轉寄時保留的 ARC 不當成依據。
+// 驗證通過只代表信確實來自那個網域，網域本身可不可信（例如長得很像銀行的網域）要另外看。
 
-export type Verdict = "pass" | "fail" | "unclear" | "unrecorded";
+export type Verdict = "pass" | "unconfirmed" | "fail" | "unclear" | "unrecorded";
 
-export type NoteCode = "reply-to" | "display-name" | "return-path" | "date-skew" | "headers-only" | "body-only" | "dangerous-attachment" | "remote-content";
+export type NoteCode = "multiple-from" | "reply-to" | "display-name" | "return-path" | "date-skew" | "headers-only" | "body-only" | "dangerous-attachment" | "remote-content";
 
 export interface Note {
   code: NoteCode;
@@ -24,6 +26,7 @@ export interface Assessment {
   verdict: Verdict;
   domain?: string; // 寄件人的網域
   authserv?: string; // 記下驗證結果的伺服器
+  receiver?: string; // 收下這封信的伺服器（最上面的 Received）
   checks: { method: "spf" | "dkim" | "dmarc"; result: string; domain?: string; aligned: boolean }[];
   notes: Note[];
 }
@@ -31,18 +34,34 @@ export interface Assessment {
 const PASS = new Set(["pass"]);
 const FAIL = new Set(["fail", "softfail", "permerror", "policy"]);
 
-const same = (a: string | undefined, b: string | undefined) => !!a && !!b && registrableDomain(a) === registrableDomain(b);
+const same = (a: string | undefined, b: string | undefined) => !!a && !!b && sameSite(a, b);
 
 // 會執行程式或常拿來釣魚的附件類型
 const DANGEROUS = /\.(exe|scr|com|pif|bat|cmd|js|jse|vbs|vbe|wsf|hta|lnk|msi|jar|iso|img|vhd|html?|svg|docm|xlsm|pptm|one)$/i;
 
-function pickRecord(msg: Message): AuthRecord | undefined {
-  return msg.auth.find((r) => !r.arc && r.results.length) ?? msg.auth.find((r) => r.results.length);
+// 最上面的 Received 再往上，都是收下信的那一端加的。有的服務每一項檢查各寫一筆（Proton Mail），
+// 都在那個範圍裡、由同一台伺服器記下時合在一起看，其他情況只看最上面那一筆
+function topRecord(msg: Message): AuthRecord | undefined {
+  const first = msg.auth[0];
+  if (!first || first.hops > 0 || !msg.received.length) return first;
+  return { ...first, results: msg.auth.filter((r) => r.hops === 0 && r.authserv === first.authserv).flatMap((r) => r.results) };
+}
+
+// 收下信的伺服器的名稱，與記下結果的伺服器是不是同一個機構的。兩種大型服務的寫法不同：
+// - Gmail 最上面的 Received 是內部位址（2002:a05: 開頭的 IPv6），結果由 mx.google.com 記下
+// - 微軟的郵件服務不寫記下結果的伺服器名稱，收下信時一定會加上自己的一筆
+function recorder(record: AuthRecord, msg: Message): { authserv?: string; receiver?: string; confirmed: boolean } {
+  let receiver = msg.received[0]?.by?.toLowerCase().replace(/\.$/, "");
+  if (receiver && /^2002:a05:/.test(receiver)) receiver = "google.com";
+  const authserv = record.authserv ?? (receiver?.endsWith(".outlook.com") ? "outlook.com" : undefined);
+  const site = (host: string | undefined) => (host && /[a-z]$/.test(host) && host.includes(".") ? registrableDomain(host) : undefined);
+  return { authserv, receiver, confirmed: !!site(authserv) && site(authserv) === site(receiver) };
 }
 
 export function assess(msg: Message): Assessment {
   const domain = msg.from?.domain;
-  const record = pickRecord(msg);
+  const record = topRecord(msg);
+  const { authserv, receiver, confirmed } = record ? recorder(record, msg) : { authserv: undefined, receiver: undefined, confirmed: false };
   const checks: Assessment["checks"] = [];
   for (const r of record?.results ?? []) {
     if (r.method !== "spf" && r.method !== "dkim" && r.method !== "dmarc") continue;
@@ -59,16 +78,19 @@ export function assess(msg: Message): Assessment {
   if (checks.length) {
     const dmarc = checks.find((c) => c.method === "dmarc");
     const alignedPass = checks.some((c) => c.method !== "dmarc" && c.aligned && PASS.has(c.result));
-    if (dmarc && PASS.has(dmarc.result)) verdict = "pass";
+    // dmarc 的結果是別的網域的，不能拿來說這個寄件人通過
+    if (dmarc && dmarc.aligned && PASS.has(dmarc.result)) verdict = "pass";
     else if (dmarc && FAIL.has(dmarc.result)) verdict = "fail";
     else if (alignedPass) verdict = "pass";
     else if (checks.some((c) => FAIL.has(c.result))) verdict = "fail";
     else verdict = "unclear";
+    if (verdict === "pass" && !confirmed) verdict = "unconfirmed";
   }
 
   const notes: Note[] = [];
   if (!msg.from && !msg.received.length) notes.push({ code: "body-only" });
   else if (!msg.hasBody) notes.push({ code: "headers-only" });
+  if (msg.from && msg.otherFrom.length) notes.push({ code: "multiple-from", value: msg.otherFrom.map((f) => f.address).join(" "), other: msg.from.address });
   const reply = msg.replyTo.find((r) => !same(r.domain, domain));
   if (reply && msg.from) notes.push({ code: "reply-to", value: reply.address, other: msg.from.address });
   const shown = msg.from?.name && /[^\s<>"]+@[^\s<>"]+\.[a-z]{2,}/i.exec(msg.from.name)?.[0];
@@ -84,5 +106,5 @@ export function assess(msg: Message): Assessment {
   // 內文的外部圖片：郵件軟體顯示圖片時就會去抓，寄件的人就知道信被打開了
   if (msg.remote.length) notes.push({ code: "remote-content", value: String(msg.remote.length) });
 
-  return { verdict, domain, authserv: record?.authserv, checks, notes };
+  return { verdict, domain, authserv, receiver, checks, notes };
 }

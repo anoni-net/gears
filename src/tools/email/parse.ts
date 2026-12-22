@@ -35,9 +35,9 @@ export interface AuthResult {
 }
 
 export interface AuthRecord {
-  authserv: string; // 記下結果的伺服器
+  authserv?: string; // 記下結果的伺服器。微軟的郵件服務不寫這一段
   results: AuthResult[];
-  arc: boolean; // 來自 ARC-Authentication-Results（轉寄時保留的前一站結果）
+  hops: number; // 標頭裡這一筆的上面有幾個 Received
 }
 
 export interface Attachment {
@@ -49,6 +49,7 @@ export interface Attachment {
 export interface Message {
   headers: Header[];
   from?: Address;
+  otherFrom: Address[]; // 第一個以外的寄件人，正常的信只有一個
   replyTo: Address[];
   to: Address[];
   returnPath?: string;
@@ -163,28 +164,55 @@ export function parseAddress(text: string): Address | undefined {
 
 const addresses = (value: string | undefined) => (value ? splitList(value).map(parseAddress).filter((a): a is Address => !!a) : []);
 
-// 拿掉括號裡的註解，Authentication-Results 與 Received 都會用
+// 拿掉括號裡的註解
 const stripComments = (text: string) => {
   let out = text;
   for (let i = 0; i < 3; i++) out = out.replace(/\([^()]*\)/g, " ");
   return out.replace(/\s+/g, " ").trim();
 };
 
-export function parseAuth(value: string, arc = false): AuthRecord {
-  const segments = value.split(";").map((s) => s.trim());
-  // ARC 的開頭多一段 i=1
-  if (arc && /^i=\d+$/.test(segments[0] ?? "")) segments.shift();
-  const authserv = stripComments(segments.shift() ?? "").split(" ")[0] ?? "";
+// 依分號分開，引號與括號（註解）裡的分號不算。註解裡會照錄寄件端給的字串，要先拿掉再看結果
+function authSegments(value: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let quote = false;
+  let depth = 0;
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]!;
+    if (c === "\\" && (quote || depth)) {
+      if (!depth) cur += c + (value[i + 1] ?? "");
+      i++;
+    } else if (c === '"' && !depth) {
+      quote = !quote;
+      cur += c;
+    } else if (c === "(" && !quote) depth++;
+    else if (c === ")" && !quote && depth) {
+      depth--;
+      cur += " ";
+    } else if (depth) continue;
+    else if (c === ";" && !quote) {
+      out.push(cur);
+      cur = "";
+    } else cur += c;
+  }
+  out.push(cur);
+  return out.map((s) => s.replace(/\s+/g, " ").trim());
+}
+
+const RESULT = /^([a-z0-9-]+)(?:\/\d+)?\s*=\s*([a-z]+)(?:\s+(.*))?$/i;
+
+export function parseAuth(value: string, hops = 0): AuthRecord {
+  const segments = authSegments(value);
+  const authserv = RESULT.test(segments[0] ?? "") ? undefined : segments.shift()?.split(" ")[0]?.toLowerCase() || undefined;
   const results: AuthResult[] = [];
   for (const seg of segments) {
-    const clean = stripComments(seg);
-    const m = /^([a-z0-9-]+)\s*=\s*([a-z]+)\s*(.*)$/i.exec(clean);
+    const m = RESULT.exec(seg);
     if (!m) continue;
     const props: Record<string, string> = {};
-    for (const p of m[3]!.matchAll(/([a-z0-9.-]+)=("[^"]*"|\S+)/gi)) props[p[1]!.toLowerCase()] = p[2]!.replace(/^"|"$/g, "");
+    for (const p of (m[3] ?? "").matchAll(/([a-z0-9.-]+)=("(?:[^"\\]|\\.)*"|[^\s"]\S*)/gi)) props[p[1]!.toLowerCase()] ??= p[2]!.replace(/^"|"$/g, "");
     results.push({ method: m[1]!.toLowerCase(), result: m[2]!.toLowerCase(), props });
   }
-  return { authserv, results, arc };
+  return { authserv, results, hops };
 }
 
 export function parseReceived(value: string): Hop {
@@ -349,9 +377,19 @@ export function parseEmail(input: Uint8Array | string): Message {
     .map((v) => /(?:^|;)\s*d=([^;\s]+)/i.exec(v)?.[1]?.toLowerCase())
     .filter((d): d is string => !!d);
 
+  const auth: AuthRecord[] = [];
+  let hops = 0;
+  for (const h of headers) {
+    const name = h.name.toLowerCase();
+    if (name === "received") hops++;
+    else if (name === "authentication-results") auth.push(parseAuth(h.value, hops));
+  }
+  const senders = all("from").flatMap(addresses);
+
   return {
     headers,
-    from: addresses(get("from"))[0],
+    from: senders[0],
+    otherFrom: senders.slice(1),
     replyTo: addresses(get("reply-to")),
     to: addresses(get("to")),
     returnPath: /<([^<>]*)>/.exec(get("return-path") ?? "")?.[1] ?? get("return-path"),
@@ -360,7 +398,7 @@ export function parseEmail(input: Uint8Array | string): Message {
     messageId: get("message-id"),
     mailer: get("x-mailer") ?? get("user-agent"),
     received: all("received").map(parseReceived),
-    auth: [...all("authentication-results").map((v) => parseAuth(v)), ...all("arc-authentication-results").map((v) => parseAuth(v, true))],
+    auth,
     dkimDomains: [...new Set(dkimDomains)],
     attachments: collected.attachments,
     links: [...links],
