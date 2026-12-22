@@ -11,7 +11,7 @@
 import { type IncomingMessage, type Server, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type RawData, type WebSocket, WebSocketServer } from "ws";
-import { type Ice, MAX_FRAME, NO_ICE, type RelayErrorCode, type ServerControl, parseClientControl, randomId } from "../src/tools/remote/relay.ts";
+import { type Ice, type IceSupport, MAX_FRAME, NO_ICE, type RelayErrorCode, type ServerControl, isAskIce, parseClientControl, randomId } from "../src/tools/remote/relay.ts";
 
 export interface RelayOptions {
   host: string;
@@ -32,8 +32,11 @@ export interface RelayOptions {
   // 從 onion 開的房間同時最多幾個。onion 共用一個鍵，不另外限制的話，一個人就能把 maxRooms 佔滿，
   // clearnet 的讀者也開不了房
   roomsOnion: number;
-  // 配對之後發給兩端的 TURN 伺服器與帳密（server/turn.ts）。沒有設定時是 off，兩端只用這裡轉送
+  // 有沒有 TURN 可以用，配對時告訴兩端。沒有設定時是 off，兩端只用這裡轉送
+  turn: Ice["policy"];
+  // 一組新的 TURN 伺服器與短效帳密（server/turn.ts），開始視訊的一端來要才申請
   ice: () => Promise<Ice>;
+  asksPerRoom: number; // 一個房間最多要幾次帳密，兩端合計
 }
 
 export const DEFAULTS: RelayOptions = {
@@ -55,7 +58,10 @@ export const DEFAULTS: RelayOptions = {
   roomsPerClient: 10,
   bufferBytes: 128 * 1024 * 1024,
   roomsOnion: 100,
+  turn: "off",
   ice: async () => NO_ICE,
+  // 房間最長 6 小時，通話中兩端每 20 分鐘各要一次（call.ts 的 RENEW）是 36 次，其餘留給重新撥打
+  asksPerRoom: 60,
 };
 
 // 對方的緩衝超過這個量就暫停讀送出端，降下來再繼續。作業系統的 socket 另外有自己的緩衝，
@@ -71,8 +77,9 @@ const MISSES_BUSY = 6;
 interface Side {
   ws: WebSocket | null;
   token: string;
-  // 這一端的頁面認得 ice 控制訊息（舊版的頁面不認得，不發）
-  ice?: boolean;
+  told?: boolean; // 已經告訴這一端有沒有 TURN
+  // 這一端的頁面怎麼取得 TURN 的帳密（relay.ts 的 IceSupport），不認得 ice 控制訊息的沒有
+  ice?: IceSupport;
   away?: NodeJS.Timeout;
 }
 
@@ -81,7 +88,8 @@ interface Room {
   sides: [Side, Side | null];
   bytes: number;
   epoch: number;
-  ice?: Ice;
+  asks: number; // 要過幾次 TURN 的帳密
+  held: boolean; // 占著開房那個鍵的名額
   key: string; // 開房的鍵，關閉時把名額還回去
   last: number; // 最後一次有訊息經過的時間
   timer: NodeJS.Timeout;
@@ -139,13 +147,38 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
   };
   const peerOf = (seat: Seat) => seat.room.sides[seat.index === 0 ? 1 : 0];
 
+  // 占用或還回開房那個鍵的名額
+  function hold(room: Room, held: boolean) {
+    if (room.held === held) return;
+    room.held = held;
+    const n = (open.get(room.key) ?? 0) + (held ? 1 : -1);
+    if (n > 0) open.set(room.key, n);
+    else open.delete(room.key);
+  }
+
+  // 告訴這一端有沒有 TURN。更早的頁面不會自己要，直接發一組帳密
+  function tellIce(room: Room, side: Side) {
+    if (!side.ws) return;
+    side.told = true;
+    if (side.ice === "ask") control(side.ws, { t: "ice", policy: o.turn, servers: [] });
+    else if (side.ice) void credentials(room).then((ice) => control(side.ws, { t: "ice", ...ice }));
+  }
+
+  async function credentials(room: Room): Promise<Ice> {
+    if (o.turn === "off" || room.closed || ++room.asks > o.asksPerRoom) return NO_ICE;
+    try {
+      return await o.ice();
+    } catch (error) {
+      console.error("TURN 的帳密申請失敗", error instanceof Error ? error.message : "");
+      return NO_ICE;
+    }
+  }
+
   function closeRoom(room: Room, notify: ServerControl | null) {
     if (room.closed) return;
     room.closed = true;
     rooms.delete(room.id);
-    const left = (open.get(room.key) ?? 1) - 1;
-    if (left > 0) open.set(room.key, left);
-    else open.delete(room.key);
+    hold(room, false);
     clearTimeout(room.timer);
     for (const side of room.sides) {
       if (!side) continue;
@@ -167,6 +200,7 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
     side.away = undefined;
     side.ws = ws;
     seats.set(ws, { room, index });
+    hold(room, true);
   }
 
   function allowOpen(key: string): boolean {
@@ -192,12 +226,13 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
       const mine = open.get(key) ?? 0;
       if (rooms.size >= o.maxRooms || (key === "onion" && mine >= o.roomsOnion)) return refuse(ws, "busy");
       if (key !== "onion" && mine >= o.roomsPerClient) return refuse(ws, "rate-limited");
-      open.set(key, mine + 1);
       const room: Room = {
         id: randomId(),
         sides: [{ ws: null, token: randomId(), ice: m.ice }, null],
         bytes: 0,
         epoch: 0,
+        asks: 0,
+        held: false,
         key,
         last: Date.now(),
         timer: setTimeout(() => closeRoom(room, { t: "gone" }), o.waitMs),
@@ -219,16 +254,7 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
       control(ws, { t: "paired", token: room.sides[1].token });
       control(room.sides[0].ws, { t: "paired" });
       if (!room.sides[0].ws) control(ws, { t: "away" });
-      // TURN 的帳密兩端共用一組，效期跟房間配對之後的上限相同
-      const ice = o.ice().catch((error: unknown) => {
-        console.error("TURN 的帳密申請失敗", error instanceof Error ? error.message : "");
-        return NO_ICE;
-      });
-      void ice.then((ice) => {
-        if (room.closed) return;
-        room.ice = ice;
-        for (const side of room.sides) if (side?.ice) control(side.ws, { t: "ice", ...ice });
-      });
+      for (const side of room.sides) if (side) tellIce(room, side);
       return;
     }
     const index = room.sides.findIndex((s) => s?.token === m.token);
@@ -245,8 +271,8 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
     const peer = room.sides[index === 0 ? 1 : 0];
     const epoch = ++room.epoch;
     control(ws, { t: "resumed", paired: !!peer, epoch });
-    // 配對時不在的一端接回來時補上 TURN 的帳密
-    if (room.ice && side.ice) control(ws, { t: "ice", ...room.ice });
+    // 配對時不在的一端接回來時才知道有沒有 TURN。更早的頁面在配對時拿過了，不再發
+    if (peer && (side.ice === "ask" || !side.told)) tellIce(room, side);
     // 對方一律收到 back，就算它沒發現這一端斷過：接回來的一端會重新握手，對方也要跟著換
     if (peer?.ws) control(peer.ws, { t: "back", epoch });
     else if (peer) control(ws, { t: "away" });
@@ -298,7 +324,13 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
         clearTimeout(helloTimer);
         return hello(ws, data.toString(), key);
       }
-      // 配對之後只收二進位
+      const mine = seated.room.sides[seated.index]!;
+      if (!isBinary && peerOf(seated) && mine.ice === "ask" && isAskIce(data.toString())) {
+        state.missed = 0;
+        void credentials(seated.room).then((ice) => control(mine.ws, { t: "ice", asked: true, ...ice }));
+        return;
+      }
+      // 其他時候配對之後只收二進位
       if (!isBinary || !peerOf(seated)) {
         seats.delete(ws);
         seated.room.sides[seated.index]!.ws = null;
@@ -321,6 +353,9 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
       // 1000 是讀者按了結束或傳完，房間跟著關閉。其他的先當成暫時離開
       if (code === 1000) return closeRoom(room, { t: "gone" });
       control(peerOf(seated)?.ws ?? null, { t: "away" });
+      // 兩端都不在的房間留著等人接回來，但不占名額：直接關掉分頁的很多，多人共用一個 IP 時會不夠用。
+      // 開房的頻率另有上限，這種房間累積不了多少。onion 共用一個鍵、開房的上限寬，照樣算
+      if (room.key !== "onion" && !room.sides.some((x) => x?.ws)) hold(room, false);
       side.away = setTimeout(() => closeRoom(room, { t: "gone" }), o.graceMs);
     });
   });

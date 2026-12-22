@@ -78,3 +78,39 @@ test("兩端同時按下視訊通話，只接通一通", async ({ browser, baseU
   await expect(receiver.getByTestId("remote-call-ended")).toHaveText("對方已經掛斷，通話結束。");
   await close();
 });
+
+test("通話中換 TURN 的帳密：兩端重新接上線路，畫面不中斷", async ({ browser, baseURL }) => {
+  const { sender, receiver, close } = await connected(browser, baseURL!);
+  for (const page of [sender, receiver])
+    await page.evaluate(() => {
+      const w = window as unknown as { __gearsCallRenew: number; configured: number; restarts: number; states: string[] };
+      Object.assign(w, { __gearsCallRenew: 1500, configured: 0, restarts: 0, states: [] });
+      const proto = RTCPeerConnection.prototype;
+      const { setConfiguration, setRemoteDescription } = proto;
+      proto.setConfiguration = function (c) {
+        w.configured++;
+        return setConfiguration.call(this, c);
+      };
+      proto.setRemoteDescription = function (this: RTCPeerConnection, d: RTCSessionDescriptionInit) {
+        w.restarts++;
+        if (w.restarts === 1) this.addEventListener("connectionstatechange", () => w.states.push(this.connectionState));
+        return (setRemoteDescription as (d: RTCSessionDescriptionInit) => Promise<void>).call(this, d);
+      } as typeof setRemoteDescription;
+    });
+  await sender.getByTestId("remote-call-start").click();
+  await receiver.getByTestId("remote-call-accept").click();
+  const counts = (page: Page) => page.evaluate(() => (({ configured, restarts, states }) => ({ configured, restarts, states }))(window as unknown as { configured: number; restarts: number; states: string[] }));
+  for (const page of [sender, receiver]) {
+    await expect.poll(async () => (await counts(page)).configured, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+    // 換過之後又套上新的一份描述，連線沒有斷過，畫面繼續往前
+    await expect.poll(async () => (await counts(page)).restarts).toBeGreaterThanOrEqual(3);
+    expect((await counts(page)).states).not.toContain("failed");
+    await expect(page.getByTestId("remote-call-status")).toHaveAttribute("data-state", "live");
+    const at = () => page.getByTestId("remote-video-peer").evaluate((v: HTMLVideoElement) => v.getVideoPlaybackQuality().totalVideoFrames);
+    const before = await at();
+    await expect.poll(at).toBeGreaterThan(before + 10);
+  }
+  await sender.getByTestId("remote-call-hangup").click();
+  await expect(receiver.getByTestId("remote-call-ended")).toHaveText("對方已經掛斷，通話結束。");
+  await close();
+});
