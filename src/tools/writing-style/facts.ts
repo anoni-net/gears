@@ -1,3 +1,4 @@
+import { Taken } from "../../core/ranges.ts";
 import { findPiiInText } from "../redact/pii.ts";
 
 // 改寫前後必須一樣的事實：數字、引號裡的原話、網址與 Email 這類個資。
@@ -37,18 +38,19 @@ const halfwidth = (text: string) => text.replace(/[０-９]/g, (c) => String.fro
 const normalize = (text: string) => halfwidth(text).replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase();
 
 // 量詞前面的中文數字才算，「一直」、「一起」裡的「一」不算
-const COUNTED = /[零〇一二兩三四五六七八九十百千萬]+(?=年|個|月|天|日|週|周|次|人|位|萬|元|塊|小時|分鐘|分|歲|家|間|份|頁|封|張|件|筆|台|部|名|條|項|層|樓|號)/g;
+const COUNTED = /(?<![零〇一二兩三四五六七八九十百千萬])[零〇一二兩三四五六七八九十百千萬]+(?=年|個|月|天|日|週|周|次|人|位|萬|元|塊|小時|分鐘|分|歲|家|間|份|頁|封|張|件|筆|台|部|名|條|項|層|樓|號)/g;
 
 // 列舉（「一、」）與序數（「第三」）。只在判斷改寫後多出的數字時算進原文，改寫成「1.」、「第 3」不算多出來
-const LISTED = /[零〇一二兩三四五六七八九十百千萬]+(?=、)|(?<=第)[零〇一二兩三四五六七八九十百千萬]+/g;
+const LISTED = /(?<![零〇一二兩三四五六七八九十百千萬])[零〇一二兩三四五六七八九十百千萬]+(?=、)|(?<=第)[零〇一二兩三四五六七八九十百千萬]+/g;
 
 // lenient：「一個」的「一」、列舉與序數也算，用在原文那一邊
 function numbersOf(text: string, pii: { start: number; end: number }[], lenient = false): Fact[] {
   const facts: Fact[] = [];
-  const inPii = (start: number, end: number) => pii.some((p) => p.start < end && p.end > start);
+  const inPii = new Taken(text.length);
+  for (const p of pii) inPii.add(p.start, p.end);
   const source = halfwidth(text);
   for (const m of source.matchAll(/\d+(?:[.:,／/-]\d+)*/g)) {
-    if (inPii(m.index, m.index + m[0].length)) continue;
+    if (inPii.overlaps(m.index, m.index + m[0].length)) continue;
     facts.push({ kind: "number", text: text.slice(m.index, m.index + m[0].length), key: m[0].replace(/,/g, "") });
   }
   for (const m of [...text.matchAll(COUNTED), ...(lenient ? text.matchAll(LISTED) : [])]) {
@@ -60,13 +62,38 @@ function numbersOf(text: string, pii: { start: number; end: number }[], lenient 
   return facts;
 }
 
+// 引號裡的內容，「」與『』可以跨行，"" 與 “” 不行。結尾的位置記下來，
+// 一長串沒有結尾的引號不會每一個都重新找到底
+const CLOSE: Record<string, string> = { "「": "」", "『": "』", '"': '"', "“": "”" };
+
+function quotedIn(text: string): string[] {
+  const found: string[] = [];
+  const known: Record<string, number> = {};
+  const next = (c: string, from: number) => {
+    if (known[c] === undefined || known[c]! < from) {
+      const at = text.indexOf(c, from);
+      known[c] = at < 0 ? Infinity : at;
+    }
+    return known[c]!;
+  };
+  for (let i = 0; i < text.length; i++) {
+    const open = text[i]!;
+    const close = CLOSE[open];
+    if (!close) continue;
+    const end = next(close, i + 1);
+    if (end === Infinity || end === i + 1 || ((open === '"' || open === "“") && next("\n", i + 1) < end)) continue;
+    found.push(text.slice(i + 1, end));
+    i = end;
+  }
+  return found;
+}
+
 export function factsOf(text: string): Fact[] {
   const facts: Fact[] = [];
   const pii = findPiiInText(text);
   for (const p of pii) facts.push({ kind: "pii", text: p.text, key: normalize(p.text) });
   facts.push(...numbersOf(text, pii));
-  for (const m of text.matchAll(/「([^」]+)」|『([^』]+)』|"([^"\n]+)"|“([^”\n]+)”/g)) {
-    const inner = m[1] ?? m[2] ?? m[3] ?? m[4] ?? "";
+  for (const inner of quotedIn(text)) {
     if (normalize(inner)) facts.push({ kind: "quote", text: inner, key: normalize(inner) });
   }
   return facts;
