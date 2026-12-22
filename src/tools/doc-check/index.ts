@@ -53,7 +53,8 @@ export interface DocCheckSummary {
 
 export function summarizeCheck({ items, partial }: DocCheck): DocCheckSummary {
   const count = (kind: CheckItem["kind"]) => items.filter((i) => i.kind === kind).length;
-  return { connect: count("connect"), code: count("code"), ...(partial && partial !== "encrypted" ? { incomplete: true as const } : {}) };
+  // 被蓋掉的物件裡有動作時，看不出打開的軟體會用哪一份，也算沒有完整檢查
+  return { connect: count("connect"), code: count("code"), ...((partial && partial !== "encrypted") || count("replaced") ? { incomplete: true as const } : {}) };
 }
 
 // 逐個解開，解不開的略過，其他的照樣檢查
@@ -248,14 +249,31 @@ const ACTIONS = new Set(["JavaScript", "URI", "Launch", "SubmitForm", "ImportDat
 // 頁面與註解的觸發時機：O 是打開頁面、PO/PV 是頁面打開或看得到時，這些不需要讀者操作
 const AUTO_TRIGGERS = new Set(["O", "PO", "PV", "WC", "WS", "DS", "WP", "DP"]);
 
+// 同一個編號的物件可以出現好幾次（每次存檔接在後面的增量更新就是這樣），pdf-lib 照檔案的順序讀，只留最後
+// 一份，閱讀器照交互參照表找，用的可能是前面的那一份。跟 PDFDocument.load 一樣載入，另外留下被蓋掉的
+async function loadPdf(lib: Lib, bytes: Uint8Array): Promise<{ doc: PdfLib.PDFDocument; replaced: [PdfLib.PDFRef, PdfLib.PDFObject][] }> {
+  const parser = lib.PDFParser.forBytesWithOptions(bytes, 100);
+  const { context } = parser as unknown as { context: PdfLib.PDFContext };
+  const replaced: [PdfLib.PDFRef, PdfLib.PDFObject][] = [];
+  const assign = context.assign.bind(context);
+  context.assign = (ref, object) => {
+    const before = context.lookup(ref);
+    if (before) replaced.push([ref, before]);
+    assign(ref, object);
+  };
+  await parser.parseDocument();
+  const Doc = lib.PDFDocument as unknown as new (context: PdfLib.PDFContext, ignoreEncryption: boolean, updateMetadata: boolean) => PdfLib.PDFDocument;
+  return { doc: new Doc(context, true, false), replaced };
+}
+
 // 名稱裡的字可以寫成 #xx（/#4fpenAction），pdf-lib 只解開大寫的十六進位。小寫的換成解開之後的名稱，
 // 後面才找得到
-function normalizeNames(lib: Lib, context: PdfLib.PDFContext) {
+function normalizeNames(lib: Lib, context: PdfLib.PDFContext, replaced: [PdfLib.PDFRef, PdfLib.PDFObject][]) {
   const plain = (name: PdfLib.PDFName) => {
     if (!name.asString().includes("#")) return name;
     return lib.PDFName.of(name.decodeText().replace(/#([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))));
   };
-  const pending: PdfLib.PDFObject[] = context.enumerateIndirectObjects().map(([, obj]) => obj);
+  const pending: PdfLib.PDFObject[] = [...context.enumerateIndirectObjects(), ...replaced].map(([, obj]) => obj);
   while (pending.length) {
     const obj = pending.pop()!;
     const dict = obj instanceof lib.PDFStream ? obj.dict : obj;
@@ -280,10 +298,11 @@ function normalizeNames(lib: Lib, context: PdfLib.PDFContext) {
 // 加密的 PDF 結構看得到，字串（網址、程式、檔名）是亂碼，只列出有哪些動作
 async function checkPdf(out: Collector, bytes: Uint8Array): Promise<Partial> {
   const lib = await import("../strip-metadata/pdf-lib.ts");
-  const doc = await lib.PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+  const { doc, replaced } = await loadPdf(lib, bytes);
   const encrypted = doc.isEncrypted;
   const { context } = doc;
-  normalizeNames(lib, context);
+  normalizeNames(lib, context, replaced);
+  let sink = out; // 找到的動作放進哪裡
   const N = (name: string) => lib.PDFName.of(name);
   const seenActions = new Set<unknown>();
 
@@ -317,24 +336,24 @@ async function checkPdf(out: Collector, bytes: Uint8Array): Promise<Partial> {
     if (type === "JavaScript") {
       const code = text(dict.lookup(N("JS")));
       const urls = urlsIn(code);
-      out.add({ kind: "code", code: "javascript", name: auto ? "open" : "click" });
-      for (const url of urls) out.add({ kind: auto ? "connect" : "link", code: auto ? "remote-other" : "hyperlink", url });
+      sink.add({ kind: "code", code: "javascript", name: auto ? "open" : "click" });
+      for (const url of urls) sink.add({ kind: auto ? "connect" : "link", code: auto ? "remote-other" : "hyperlink", url });
     } else if (type === "URI") {
       const url = text(dict.lookup(N("URI")));
-      if (url || (encrypted && auto)) out.add(auto ? { kind: "connect", code: "open-uri", url: url || undefined } : { kind: "link", code: "hyperlink", url });
+      if (url || (encrypted && auto)) sink.add(auto ? { kind: "connect", code: "open-uri", url: url || undefined } : { kind: "link", code: "hyperlink", url });
     } else if (type === "Launch") {
       const win = dictOf(dict.lookup(N("Win")));
-      out.add({ kind: "code", code: "launch", name: text(dict.lookup(N("F"))) || text(win?.lookup(N("F"))) || undefined });
+      sink.add({ kind: "code", code: "launch", name: text(dict.lookup(N("F"))) || text(win?.lookup(N("F"))) || undefined });
     } else if (type === "SubmitForm") {
       const url = text(dict.lookup(N("F")));
-      out.add(auto ? { kind: "connect", code: "remote-data", url: url || undefined } : { kind: "link", code: "submit-form", url: url || undefined });
+      sink.add(auto ? { kind: "connect", code: "remote-data", url: url || undefined } : { kind: "link", code: "submit-form", url: url || undefined });
     } else if (type === "ImportData" || type === "GoToR" || type === "GoToE") {
       const target = text(dict.lookup(N("F")));
       const remote = externalTarget(target);
-      if (remote) out.add(auto ? { kind: "connect", code: "remote-data", ...remote } : { kind: "link", code: "hyperlink", ...remote });
-      else if (type === "GoToE" || target) out.add({ kind: "embedded", code: "embedded-file", name: target || undefined });
+      if (remote) sink.add(auto ? { kind: "connect", code: "remote-data", ...remote } : { kind: "link", code: "hyperlink", ...remote });
+      else if (type === "GoToE" || target) sink.add({ kind: "embedded", code: "embedded-file", name: target || undefined });
     } else if (type === "Rendition" || type === "Movie" || type === "Sound") {
-      out.add({ kind: "embedded", code: "embedded-object", name: type });
+      sink.add({ kind: "embedded", code: "embedded-object", name: type });
     }
     const next = dict.lookup(N("Next"));
     if (next instanceof lib.PDFArray) for (let i = 0; i < next.size(); i++) action(next.get(i), trigger, depth + 1);
@@ -418,6 +437,31 @@ async function checkPdf(out: Collector, bytes: Uint8Array): Promise<Partial> {
     const type = dict.lookup(N("S"));
     if (type instanceof lib.PDFName && ACTIONS.has(type.decodeText()) && !seenActions.has(dict)) action(dict, "click");
     pending.push(...dict.values());
+  }
+
+  // 被後面同號的物件蓋掉的：從這些物件裡找打開時的動作與程式，跟現在這一版不同的另外列出。連結不列，
+  // 改過幾次的檔案常留著舊的連結
+  sink = new Collector();
+  seenActions.clear();
+  const versions = (obj: PdfLib.PDFObject | undefined) => (obj instanceof lib.PDFRef ? [obj, ...replaced.filter(([ref]) => ref === obj).map(([, old]) => old)] : [obj]);
+  const old = replaced.map(([, obj]) => obj);
+  const seenOld = new Set<unknown>();
+  while (old.length) {
+    const obj = old.pop()!;
+    if (seenOld.has(obj)) continue;
+    seenOld.add(obj);
+    if (obj instanceof lib.PDFArray) old.push(...obj.asArray());
+    const dict = obj instanceof lib.PDFStream ? obj.dict : obj;
+    if (!(dict instanceof lib.PDFDict)) continue;
+    for (const open of versions(dict.get(N("OpenAction")))) action(open, "open");
+    for (const aa of versions(dict.get(N("AA")))) triggers(aa, () => true);
+    const type = dict.lookup(N("S"));
+    if (type instanceof lib.PDFName && type.decodeText() !== "URI" && ACTIONS.has(type.decodeText())) action(dict, "click");
+    old.push(...dict.values());
+  }
+  const known = new Set(out.items.map((item) => `${item.code}|${item.url ?? ""}`));
+  for (const item of sink.items) {
+    if ((item.kind === "connect" || item.kind === "code") && !known.has(`${item.code}|${item.url ?? ""}`)) out.add({ ...item, kind: "replaced" });
   }
 
   return encrypted ? "encrypted" : undefined;

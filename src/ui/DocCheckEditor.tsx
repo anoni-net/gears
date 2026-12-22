@@ -123,7 +123,8 @@ export function DocCheckEditor({ blob, format, onDone, onCancel }: FileEditorPro
   const linkGroups = groupByHost(links);
   const linkCount = links.reduce((sum, i) => sum + (i.count ?? 1), 0);
   const embedded = of("embedded");
-  const verdict = connect.length ? "connect" : code.length ? "code" : result.partial ? "incomplete" : "clean";
+  const replaced = of("replaced");
+  const verdict = connect.length ? "connect" : code.length ? "code" : result.partial || replaced.length ? "incomplete" : "clean";
   const unc = [...connect, ...links].some((i) => i.url && isUnc(i.url));
   const pdf = format === "pdf";
   const office = ["docx", "xlsx", "pptx", "docm", "xlsm", "pptm", "odt", "ods", "odp", "odg", "rtf"].includes(format);
@@ -156,6 +157,13 @@ export function DocCheckEditor({ blob, format, onDone, onCancel }: FileEditorPro
         <section aria-labelledby="doc-check-code">
           <h3 id="doc-check-code">{t("docCheck.section.code")}</h3>
           <Items items={code} />
+        </section>
+      ) : null}
+      {replaced.length ? (
+        <section aria-labelledby="doc-check-replaced">
+          <h3 id="doc-check-replaced">{t("docCheck.section.replaced")}</h3>
+          <p class="hint">{t("docCheck.replacedNote")}</p>
+          <Items items={replaced} />
         </section>
       ) : null}
       {embedded.length ? (

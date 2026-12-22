@@ -4,7 +4,8 @@ export type CheckKind =
   | "connect" // 打開時就會連線（或要讀者確認之後連線）
   | "code" // 會執行的程式：巨集、JavaScript、DDE、ActiveX、開啟其他程式
   | "link" // 點了才會連的連結
-  | "embedded"; // 內嵌的檔案與物件
+  | "embedded" // 內嵌的檔案與物件
+  | "replaced"; // PDF 裡被後面同號的物件蓋掉的動作
 
 export type CheckCode =
   | "remote-template"
