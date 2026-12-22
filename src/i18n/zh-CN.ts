@@ -637,6 +637,7 @@ export const zhCN: Record<MessageKey, string> = {
   "remote.call.decline": "拒绝",
   "remote.call.connecting": "正在建立通话…",
   "remote.call.live": "通话中",
+  "remote.call.lost": "连接中断，正在重新接上…",
   "remote.call.hangUp": "挂断",
   "remote.call.micOff": "关闭麦克风",
   "remote.call.micOn": "开启麦克风",

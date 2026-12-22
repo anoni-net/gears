@@ -114,3 +114,32 @@ test("通話中換 TURN 的帳密：兩端重新接上線路，畫面不中斷",
   await expect(receiver.getByTestId("remote-call-ended")).toHaveText("對方已經掛斷，通話結束。");
   await close();
 });
+
+test("通話中線路斷掉：顯示正在重新接上，恢復之後畫面繼續，通話不結束", async ({ browser, baseURL }) => {
+  test.setTimeout(120_000);
+  const { sender, receiver, close } = await connected(browser, baseURL!);
+  // 影音的封包全部丟掉，轉送服務的連線不受影響。網路的模擬要在建立連線之前打開，之後才改得動
+  const sessions = await Promise.all([sender, receiver].map((page) => page.context().newCDPSession(page)));
+  const cut = async (packetLoss: number) => {
+    for (const cdp of sessions) await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 1, downloadThroughput: -1, uploadThroughput: -1, packetLoss });
+  };
+  for (const cdp of sessions) await cdp.send("Network.enable");
+  await cut(0);
+  await sender.getByTestId("remote-call-start").click();
+  await receiver.getByTestId("remote-call-accept").click();
+  const status = (page: Page) => page.getByTestId("remote-call-status");
+  for (const page of [sender, receiver]) await expect(status(page)).toHaveAttribute("data-state", "live", { timeout: 20_000 });
+  await playing(sender, "remote-video-peer");
+  await cut(100);
+  for (const page of [sender, receiver]) await expect(status(page)).toHaveText("連線中斷，正在重新接上…", { timeout: 20_000 });
+  // 比瀏覽器判定線路失敗的時間久，原本這時通話已經結束
+  await sender.waitForTimeout(14_000);
+  await cut(0);
+  for (const page of [sender, receiver]) {
+    await expect(status(page)).toHaveText("通話中", { timeout: 30_000 });
+    const at = () => page.getByTestId("remote-video-peer").evaluate((v: HTMLVideoElement) => v.getVideoPlaybackQuality().totalVideoFrames);
+    const before = await at();
+    await expect.poll(at).toBeGreaterThan(before + 10);
+  }
+  await close();
+});
