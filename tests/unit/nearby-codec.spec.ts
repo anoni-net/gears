@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { CodecError, buildSdp, decode, encode, fromText, offerTag, parseSdp, toText, usable } from "../../src/tools/nearby/codec.ts";
+import { CodecError, MAX_CANDIDATES, buildSdp, decode, encode, fromText, offerTag, parseSdp, toText, usable } from "../../src/tools/nearby/codec.ts";
 import { SDP } from "../helpers/sdp.ts";
 
 for (const [browser, sdp] of Object.entries(SDP)) {
@@ -29,7 +29,7 @@ for (const [browser, sdp] of Object.entries(SDP)) {
 test("候選只交出區網連得到的位址", () => {
   for (const ok of ["3f368813-82f5-4604-97ba-3dee44e5a6b1.local", "192.168.1.20", "10.0.0.5", "fd00:1234::1", "2001:db8::5"]) expect(usable(ok), ok).toBe(true);
   // loopback、link-local、CGNAT 與 Tailscale
-  for (const no of ["127.0.0.1", "169.254.3.4", "100.64.0.1", "100.127.255.254", "::1", "fe80::1", "fd7a:115c:a1e0::5", "not-an-ip"]) expect(usable(no), no).toBe(false);
+  for (const no of ["127.0.0.1", "169.254.3.4", "100.64.0.1", "100.127.255.254", "::1", "fe80::1", "fd7a:115c:a1e0::5", "::ffff:127.0.0.1", "::ffff:c0a8:114", "224.0.0.251", "255.255.255.255", "ff02::fb", "not-an-ip"]) expect(usable(no), no).toBe(false);
   expect(usable("100.128.0.1")).toBe(true);
 });
 
@@ -52,6 +52,23 @@ test("認得出不是工作台的連線描述", () => {
   expect(() => decode(Uint8Array.of(0x47, 0x52, 9, 0))).toThrow(/版本/);
   const bytes = encode(parseSdp(SDP.chromium.offer, false));
   expect(() => decode(bytes.subarray(0, bytes.length - 1))).toThrow(CodecError);
+});
+
+test("收到的描述內容不合規格時整份不收", () => {
+  const good = parseSdp(SDP.chromium.offer, false);
+  const read = (change: Partial<typeof good>) => () => decode(encode({ ...good, ...change }));
+  expect(read({})).not.toThrow();
+  // 帳密只能是 ICE 規格允許的字元與長度，換行與空白不能混進組回的 SDP
+  for (const bad of ["abcd\r\na=x", "ab cd", "abc", "abcd-", ""]) expect(read({ ufrag: bad }), JSON.stringify(bad)).toThrow(/帳密/);
+  for (const bad of [`${"a".repeat(24)}\r\na=x`, "a".repeat(21), `${"a".repeat(24)}\0`]) expect(read({ pwd: bad }), JSON.stringify(bad)).toThrow(/帳密/);
+  // 候選的數量、位址與 port
+  const at = (address: string, port = 50000) => ({ address, port });
+  expect(read({ candidates: Array.from({ length: MAX_CANDIDATES }, (_, i) => at(`192.168.1.${i + 1}`)) })).not.toThrow();
+  expect(read({ candidates: Array.from({ length: MAX_CANDIDATES + 1 }, (_, i) => at(`192.168.1.${i + 1}`)) })).toThrow(/數量/);
+  expect(read({ candidates: [] })).toThrow(/數量/);
+  for (const bad of [at("127.0.0.1"), at("::1"), at("169.254.169.254"), at("224.0.0.251", 5353), at("192.168.1.1", 53), at("192.168.1.1", 0)]) {
+    expect(read({ candidates: [at("192.168.1.20"), bad] }), JSON.stringify(bad)).toThrow(/位址/);
+  }
 });
 
 test("網址的 # 後面也讀得出來", () => {

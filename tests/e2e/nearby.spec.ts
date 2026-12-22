@@ -1,4 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
+import { encode, parseSdp, toText } from "../../src/tools/nearby/codec.ts";
+import { SDP } from "../helpers/sdp.ts";
 import { expect, test } from "./guard.ts";
 
 // 面對面傳送：同一個瀏覽器開兩個分頁，一個送、一個收。分頁之間解析得到彼此的 mDNS 名稱，
@@ -20,6 +22,13 @@ async function startSender(page: Page): Promise<string> {
   await expect(page.getByTestId("nearby-status")).toContainText("掃這個 QR code");
   await page.getByText("沒有相機時").click();
   return page.getByTestId("nearby-code").inputValue();
+}
+
+// 接收端打開送出端的網址：先問要不要配對，按下「配對」才回應
+async function openLink(receiver: Page, offer: string) {
+  await receiver.goto(offer);
+  await expect(receiver.getByTestId("nearby-invite")).toContainText("有人想用面對面傳送跟你配對");
+  await receiver.getByRole("button", { name: "配對", exact: true }).click();
 }
 
 async function finish(sender: Page, receiver: Page, answer: string) {
@@ -88,7 +97,7 @@ test("接收端直接打開送出端的網址，自動帶入連線描述，網�
   const { sender, receiver, context } = await pair(browser, baseURL!);
   const offer = await startSender(sender);
   await receiver.bringToFront();
-  await receiver.goto(offer);
+  await openLink(receiver, offer);
   await expect(receiver.getByTestId("nearby-status")).toContainText("讓送出端的鏡頭掃這個 QR code");
   expect(new URL(receiver.url()).hash).toBe("");
   await receiver.getByText("沒有相機時").click();
@@ -96,11 +105,48 @@ test("接收端直接打開送出端的網址，自動帶入連線描述，網�
   await context.close();
 });
 
+test("從連結進來先問過讀者：按「配對」之前不建立連線，按「取消」就回到開頭", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { made: number };
+    w.made = 0;
+    const Original = RTCPeerConnection;
+    window.RTCPeerConnection = class extends Original {
+      constructor(config?: RTCConfiguration) {
+        super(config);
+        w.made++;
+      }
+    };
+  });
+  const made = () => page.evaluate(() => (window as unknown as { made: number }).made);
+  const offer = toText(encode(parseSdp(SDP.chromium.offer, false)));
+  await page.goto(`./nearby/#${offer}`);
+  // 手機上也不必往下捲，按鈕就在畫面裡
+  await expect(page.getByRole("button", { name: "配對", exact: true })).toBeInViewport();
+  expect(new URL(page.url()).hash).toBe("");
+  await page.waitForTimeout(500);
+  expect(await made()).toBe(0);
+  await page.getByRole("button", { name: "取消" }).click();
+  await expect(page.getByTestId("nearby-invite")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "接收檔案" })).toBeVisible();
+  expect(await made()).toBe(0);
+
+  // 頁面開著時換成另一個連結，一樣先問。按下「配對」才建立連線
+  await page.goto(`./nearby/#${offer}`);
+  await page.getByRole("button", { name: "配對", exact: true }).click();
+  await expect.poll(made).toBe(1);
+});
+
+test("連結裡的代碼讀不出來時說明，不建立連線", async ({ page }) => {
+  await page.goto("./nearby/#not-a-code");
+  await expect(page.getByText("掃到的不是本次配對的代碼")).toBeVisible();
+  await expect(page.getByTestId("nearby-invite")).toHaveCount(0);
+});
+
 test("接收端可以拒絕，送出端說明這次沒有傳任何檔案", async ({ browser, baseURL }) => {
   const { sender, receiver, context } = await pair(browser, baseURL!);
   const offer = await startSender(sender);
   await receiver.bringToFront();
-  await receiver.goto(offer);
+  await openLink(receiver, offer);
   await receiver.getByText("沒有相機時").click();
   const answer = await receiver.getByTestId("nearby-code").inputValue();
   await sender.bringToFront();
@@ -164,7 +210,7 @@ test("在面對面傳送的畫面加入檔案，留在原畫面並預設勾選�
   await sender.getByText("沒有相機時").click();
   const offer = await sender.getByTestId("nearby-code").inputValue();
   await receiver.bringToFront();
-  await receiver.goto(offer);
+  await openLink(receiver, offer);
   await receiver.getByText("沒有相機時").click();
   const answer = await receiver.getByTestId("nearby-code").inputValue();
   await sender.bringToFront();
@@ -180,7 +226,7 @@ test("接收端的頁面已經開著，打開送出端的網址（只有 # 後�
   const offer = await startSender(sender);
   await receiver.bringToFront();
   await receiver.goto("./nearby/");
-  await receiver.goto(offer);
+  await openLink(receiver, offer);
   await expect(receiver.getByTestId("nearby-status")).toContainText("讓送出端的鏡頭掃這個 QR code");
   await context.close();
 });
