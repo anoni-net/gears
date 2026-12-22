@@ -12,7 +12,9 @@ import { other } from "./preview.ts";
 // - 註解的作者與時間
 // - 增量更新：修改 PDF 時常把新內容接在檔尾，舊的版本仍然留在檔案裡。重新寫出時只保留
 //   從文件目錄走得到的物件，沒有用到的一律不寫
-// - 數位簽章：裡面有簽署人的憑證，修改之後簽章本來就會失效
+// - 數位簽章：裡面有簽署人的憑證，修改之後簽章本來就會失效。長期驗證的資料（文件目錄的 /DSS）存著
+//   簽署者與簽發單位的憑證，一起拿掉
+// - 頁面的縮圖（/Thumb）：可能是修改之前的樣子
 // - 內嵌的 JPEG 自己的 EXIF
 //
 // 附加檔案（PDF 裡夾帶的其他檔案）是內容，保留下來，檢查時另外提醒讀者。
@@ -40,7 +42,8 @@ const MARKUP = new Set([
   "Redact",
 ]);
 
-const REMOVED_KEYS = ["Metadata", "PieceInfo", "LastModified"];
+const REMOVED_KEYS = ["Metadata", "PieceInfo", "LastModified", "Thumb"];
+const KEY_SEGMENT: Record<string, "xmp" | "doc-thumbnail"> = { Metadata: "xmp", Thumb: "doc-thumbnail" };
 
 async function load(lib: Lib, bytes: Uint8Array) {
   try {
@@ -99,6 +102,36 @@ function isJpeg(lib: Lib, stream: PdfLib.PDFRawStream) {
 const dictOf = (lib: Lib, obj: PdfLib.PDFObject) =>
   obj instanceof lib.PDFDict ? obj : obj instanceof lib.PDFStream ? obj.dict : undefined;
 
+// 檔案裡的每一個字典，連同直接寫在其他物件裡面、沒有自己編號的
+function allDicts(lib: Lib, doc: PdfLib.PDFDocument): PdfLib.PDFDict[] {
+  const out: PdfLib.PDFDict[] = [];
+  const stack: PdfLib.PDFObject[] = doc.context.enumerateIndirectObjects().map(([, obj]) => obj);
+  while (stack.length) {
+    const obj = stack.pop()!;
+    if (obj instanceof lib.PDFArray) stack.push(...obj.asArray());
+    const dict = dictOf(lib, obj);
+    if (!dict) continue;
+    out.push(dict);
+    stack.push(...dict.values());
+  }
+  return out;
+}
+
+// 簽章字典。/Type 可以省略，靠它記下的簽署範圍與內容認出來
+const isSignature = (lib: Lib, dict: PdfLib.PDFDict) =>
+  ["Sig", "DocTimeStamp"].includes(nameOf(lib, dict, "Type") ?? "") || (dict.has(lib.PDFName.of("ByteRange")) && dict.has(lib.PDFName.of("Contents")));
+
+// 簽章欄位：自己或上層的欄位寫著 /FT /Sig
+function isSignatureField(lib: Lib, dict: PdfLib.PDFDict): boolean {
+  let field: PdfLib.PDFObject | undefined = dict;
+  for (let depth = 0; depth < 32 && field instanceof lib.PDFDict; depth++) {
+    const type = nameOf(lib, field, "FT");
+    if (type) return type === "Sig";
+    field = field.lookup(lib.PDFName.of("Parent"));
+  }
+  return false;
+}
+
 export async function stripPdf(bytes: Uint8Array, inner: Inner): Promise<RunResult> {
   const lib = await import("./pdf-lib.ts");
   const doc = await load(lib, bytes);
@@ -130,27 +163,31 @@ export async function stripPdf(bytes: Uint8Array, inner: Inner): Promise<RunResu
 
   // 簽章：拿掉欄位的值，簽章的權限設定（/Perms）也一併拿掉
   let signatures = 0;
-  for (const [, obj] of context.enumerateIndirectObjects()) {
-    const dict = dictOf(lib, obj);
-    const value = dict?.lookup(lib.PDFName.of("V"));
-    if (dict && value instanceof lib.PDFDict && nameOf(lib, value, "Type") === "Sig") {
+  for (const dict of allDicts(lib, doc)) {
+    const value = dict.lookup(lib.PDFName.of("V"));
+    if (value instanceof lib.PDFDict && (isSignature(lib, value) || isSignatureField(lib, dict))) {
       dict.delete(lib.PDFName.of("V"));
       signatures++;
     }
   }
+  for (const key of ["Perms", "DSS"]) {
+    if (!doc.catalog.has(lib.PDFName.of(key))) continue;
+    doc.catalog.delete(lib.PDFName.of(key));
+    signatures++;
+  }
   if (signatures) {
-    doc.catalog.delete(lib.PDFName.of("Perms"));
+    // 表單寫著「文件有簽章」的旗標，留著的話閱讀器會提醒簽章有問題
+    const form = doc.catalog.lookup(lib.PDFName.of("AcroForm"));
+    if (form instanceof lib.PDFDict) form.delete(lib.PDFName.of("SigFlags"));
     tally.add("doc-signature");
   }
 
   let images = 0;
-  for (const [ref, obj] of context.enumerateIndirectObjects()) {
-    const dict = dictOf(lib, obj);
-    if (!dict) continue;
+  for (const dict of allDicts(lib, doc)) {
     for (const key of REMOVED_KEYS) {
       if (!dict.has(lib.PDFName.of(key))) continue;
       dict.delete(lib.PDFName.of(key));
-      tally.add(key === "Metadata" ? "xmp" : "doc-ids");
+      tally.add(KEY_SEGMENT[key] ?? "doc-ids");
     }
     if (isAnnot(lib, dict)) {
       if (MARKUP.has(nameOf(lib, dict, "Subtype")!) && dict.has(lib.PDFName.of("T"))) {
@@ -170,6 +207,8 @@ export async function stripPdf(bytes: Uint8Array, inner: Inner): Promise<RunResu
         params.delete(lib.PDFName.of("ModDate"));
       }
     }
+  }
+  for (const [ref, obj] of context.enumerateIndirectObjects()) {
     if (obj instanceof lib.PDFRawStream && isJpeg(lib, obj)) {
       const result = await inner.strip(obj.contents);
       if (result?.report.removed.length) {
@@ -234,9 +273,12 @@ export async function inspectPdf(bytes: Uint8Array, inner: Inner): Promise<Findi
   }
   if (context.trailerInfo.ID) findings.push(other("ID", context.trailerInfo.ID.toString()));
 
+  if (doc.catalog.has(lib.PDFName.of("DSS"))) findings.push({ code: "signature" });
   for (const [, obj] of context.enumerateIndirectObjects()) {
-    const dict = dictOf(lib, obj);
-    if (!dict) continue;
+    if (obj instanceof lib.PDFRawStream && isJpeg(lib, obj)) findings.push(...((await inner.inspect(obj.contents)) ?? []));
+  }
+  for (const dict of allDicts(lib, doc)) {
+    if (dict.has(lib.PDFName.of("Thumb"))) findings.push({ code: "thumbnail" });
     if (dict.has(lib.PDFName.of("Metadata"))) findings.push({ code: "xmp" });
     if (dict.has(lib.PDFName.of("PieceInfo"))) findings.push(other("PieceInfo", dict.get(lib.PDFName.of("PieceInfo"))!.toString()));
     if (isAnnot(lib, dict) && MARKUP.has(nameOf(lib, dict, "Subtype")!)) {
@@ -244,13 +286,12 @@ export async function inspectPdf(bytes: Uint8Array, inner: Inner): Promise<Findi
       const author = textOf(lib, dict, "T");
       if (author) names.add(author);
     }
-    if (nameOf(lib, dict, "Type") === "Sig") {
+    if (isSignature(lib, dict)) {
       findings.push({ code: "signature", value: textOf(lib, dict, "Name") });
     }
     if (nameOf(lib, dict, "Type") === "Filespec" && dict.has(lib.PDFName.of("EF"))) {
       attachments.push(textOf(lib, dict, "UF") ?? textOf(lib, dict, "F") ?? "");
     }
-    if (obj instanceof lib.PDFRawStream && isJpeg(lib, obj)) findings.push(...((await inner.inspect(obj.contents)) ?? []));
   }
 
   names.delete(NEUTRAL_AUTHOR);

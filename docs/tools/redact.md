@@ -4,10 +4,11 @@
 
 ## 遮蔽時保留拍攝資訊
 
-遮蔽會重新編碼整張圖，原檔的 EXIF 不會帶過去。照片要當成證據時，讀者可以勾選保留拍攝的時間、地點與相機型號（原檔有時間、地點或型號才顯示選項，預設不勾）。`src/tools/redact/keep-exif.ts` 從原檔（JPEG、PNG、WebP、HEIC、AVIF）取出 EXIF，重組一份只有 IFD0、Exif IFD 與 GPS IFD 的 TIFF，抽查塗黑通過之後才寫回輸出的檔案：
+遮蔽會重新編碼整張圖，原檔的 EXIF 不會帶過去。照片要當成證據時，讀者可以勾選保留拍攝的時間、地點與相機型號（原檔有時間、地點或型號才顯示選項，預設不勾）。`src/tools/redact/keep-exif.ts` 從原檔（JPEG、PNG、WebP、HEIC、AVIF）取出 EXIF，重組一份只有 IFD0、Exif IFD 與 GPS IFD 的 TIFF，抽查塗黑通過之後才寫回輸出的檔案。留下的欄位用白名單（`KEEP_IFD0`、`KEEP_EXIF`、`KEEP_GPS`，2026-12-22 起）：時間與時區、位置、相機與鏡頭的型號、曝光的設定，單一欄位最多 512 個位元組：
 
 - IFD1 的縮圖拿掉，那是遮蔽之前的原圖
-- MakerNote、XMP、IPTC 與 Interoperability 拿掉，前兩者可能放著預覽圖
+- MakerNote、XMP、IPTC 與不認得的欄位拿掉，可能放著預覽圖
+- 作者、擁有者的名字、機身與鏡頭的序號、註解拿掉。原本用黑名單，這些會跟著留下，畫面卻只寫保留時間、地點與相機型號
 - 旋轉方向改成 1，瀏覽器解碼時已經把圖轉正
 
 ## 遮蔽的自動尋找

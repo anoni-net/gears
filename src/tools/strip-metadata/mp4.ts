@@ -28,6 +28,9 @@ const XMP_UUID = "be7acfcb97a942e89c71999491e3afac";
 const SPHERICAL_UUID = "ffcc8263f8554a938814587a02521fdd"; // 360 度影片的標記，播放需要
 const C2PA_UUID_HEX = "d8fec3d61b0e483c92975828877ec481"; // C2PA 內容憑證，跟其他 uuid 一樣拿掉，報告裡分開列
 const TIMED_HANDLERS = new Set(["meta", "camm"]);
+// 影像、聲音與輔助播放的軌。其他的（文字、字幕、時間碼）是內容或看不出用途，保留下來，檢查時提醒：
+// 空拍機與行車記錄器會把位置與時間逐格寫成字幕
+const MEDIA_HANDLERS = new Set(["vide", "soun", "pict", "auxv", "hint"]);
 const TIME_BOXES = new Set(["mvhd", "tkhd", "mdhd"]);
 const EPOCH_1904 = Date.UTC(1904, 0, 1);
 
@@ -221,6 +224,31 @@ export function stripMp4(input: Uint8Array): RunResult {
   return { data: bytes, report: { removed: tally.items(), kept: [{ code: "media-stream" }] } };
 }
 
+// 影像序列的 HEIC、AVIF 也有 moov，照影片的做法清除與檢查（heif.ts）
+export function stripMovie(bytes: Uint8Array, moov: Box, tally: Tally) {
+  const zero: Zero = (offset, size) => {
+    if (offset + size > bytes.length) throw new ToolError("broken");
+    bytes.fill(0, offset, offset + size);
+  };
+  walkStrip(bytes, moov.start, moov.end, tally, zero, bytes.length);
+}
+
+export function inspectMovie(bytes: Uint8Array, moov: Box): Finding[] {
+  const findings: Finding[] = [];
+  const timed: Timed[] = [];
+  walkInspect(bytes, moov.start, moov.end, findings, timed, bytes.length);
+  return [...findings, ...timedFindings(bytes, timed)];
+}
+
+function timedFindings(bytes: Uint8Array, timed: Timed[]): Finding[] {
+  const findings: Finding[] = [];
+  for (const track of timed) {
+    const sample = track.ranges.map(([o, s]) => bytes.subarray(o, o + s)).find((d) => d.some((b) => b));
+    if (sample) findings.push(other(track.name, sample));
+  }
+  return findings;
+}
+
 const decodeText = (data: Uint8Array) => new TextDecoder().decode(data).replace(/\0+$/, "");
 
 // iTunes 的 ilst 與 QuickTime 的 mdta：每一項裡有一個 data box，前 8 個位元組是型別與語系
@@ -319,6 +347,7 @@ function walkInspect(bytes: Uint8Array, start: number, end: number, findings: Fi
       if (time) findings.push({ code: "datetime", value: time });
     } else if (type === "trak") {
       const track = trackInfo(bytes, box);
+      if (track.handler && !MEDIA_HANDLERS.has(track.handler) && !TIMED_HANDLERS.has(track.handler)) findings.push({ code: "other-track", value: (track.codec.trim() || track.handler).replace(/[^\x20-\x7e]/g, "") });
       if (TIMED_HANDLERS.has(track.handler) && track.stbl) {
         timed.push({ name: track.codec.trim() || track.handler, ranges: sampleRanges(bytes, track.stbl, fileSize) });
       }
@@ -335,11 +364,7 @@ export function inspectMp4(bytes: Uint8Array): Finding[] {
   } catch {
     throw new InspectFailed(findings);
   }
-  for (const track of timed) {
-    const sample = track.ranges.map(([o, s]) => bytes.subarray(o, o + s)).find((d) => d.some((b) => b));
-    if (sample) findings.push(other(track.name, sample));
-  }
-  return findings;
+  return [...findings, ...timedFindings(bytes, timed)];
 }
 
 // --- 大檔案：用 Blob 分段讀 ---
