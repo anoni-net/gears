@@ -138,12 +138,12 @@ for (const kind of ["lt", "lta"] as const) {
     expect(ev.dss?.crls).toHaveLength(1);
     const trust = { roots: [new Uint8Array(readFileSync(PADES.root))], intermediates: [] };
     const [sig, stamp] = ev.signatures;
-    const result = await verifyPdfSignature(bytes, { byteRange: sig!.byteRange!, contents: sig!.contents!, dss: ev.dss }, trust);
+    const result = await verifyPdfSignature(bytes, { subFilter: sig!.subFilter, byteRange: sig!.byteRange!, contents: sig!.contents!, dss: ev.dss }, trust);
     expect(result).toMatchObject({ kind: "signature", integrity: "intact", signature: "valid", chain: "trusted", revocation: { status: "good", source: "crl" } });
     expect(result.timestamp).toMatchObject({ imprint: "match", signature: "valid", chain: "trusted" });
     if (kind === "lta") {
       expect(stamp!.subFilter).toBe("ETSI.RFC3161");
-      const doc = await verifyPdfSignature(bytes, { byteRange: stamp!.byteRange!, contents: stamp!.contents!, dss: ev.dss }, trust);
+      const doc = await verifyPdfSignature(bytes, { subFilter: stamp!.subFilter, byteRange: stamp!.byteRange!, contents: stamp!.contents!, dss: ev.dss }, trust);
       expect(doc).toMatchObject({ kind: "document", integrity: "intact", signature: "valid", chain: "trusted" });
     }
     for (const s of ev.signatures) expect(s.later?.validationOnly).toBe(true);

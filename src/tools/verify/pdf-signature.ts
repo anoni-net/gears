@@ -4,7 +4,8 @@ import type * as Pkijs from "pkijs";
 // 密碼運算交給瀏覽器的 crypto.subtle：
 //
 // 1. 簽章本身：依 /ByteRange 取出簽署的範圍算摘要，比對 CMS 裡的 messageDigest，再用簽署者憑證的
-//    公鑰驗簽章值。只需要檔案本身，驗得過代表簽完之後涵蓋的範圍沒被改過
+//    公鑰驗簽章值。只需要檔案本身，驗得過代表簽完之後涵蓋的範圍沒被改過。CMS 要照 /SubFilter
+//    的規定指向簽署的範圍（見 contentBinding），簽的是自己帶著的另一份內容時算成驗不過
 // 2. 簽署者：用簽章附的憑證與內建的中繼憑證建憑證鏈，接到內建的根憑證（台灣政府憑證總管理中心
 //    GRCA 的三代根憑證）才算確認身分。現在驗不過時，再用簽章裡簽署端自己填的時間驗一次：憑證
 //    過期之後簽的、還是過期之前簽的，沒有時間戳記就分不出來，畫面上寫明
@@ -25,6 +26,7 @@ export interface RevocationData {
 }
 
 export interface PdfSignatureInput {
+  subFilter: string | undefined; // 簽章的格式，沒有寫或認不得時不驗證
   byteRange: number[];
   contents: Uint8Array; // /Contents 的 CMS（DER），後面補的 0 不影響解析，不必拿掉
   dss?: RevocationData; // 文件的 /DSS，所有簽章共用
@@ -57,7 +59,8 @@ export interface RevocationCheck {
 }
 
 export interface PdfSignatureCheck {
-  integrity: "intact" | "changed" | "unknown"; // 簽署的範圍算出的摘要跟簽章裡記的一不一樣
+  // 簽署的範圍算出的摘要跟簽章裡記的一不一樣。other-content：簽章簽的是它自己帶著的另一份內容，不是這份 PDF
+  integrity: "intact" | "changed" | "other-content" | "unknown";
   signature: "valid" | "invalid" | "unsupported" | "unavailable"; // unavailable：瀏覽器沒有 crypto.subtle
   signer?: string; // 簽署者憑證的主體，照實列出（自然人憑證有姓名）
   issuer?: string;
@@ -119,13 +122,13 @@ function signedBytes(bytes: Uint8Array, range: number[]): Uint8Array | undefined
 }
 
 // 簽署的範圍中間空出來的那一段只能是 /Contents 本身。不檢查的話，空隙裡可以塞進沒被簽到的內容，
-// 摘要照樣對得上。十六進位字串解開要跟簽章字典的 /Contents 相同，寫成一般字串的只確認括號
+// 摘要照樣對得上。十六進位字串解開要跟簽章字典的 /Contents 相同。有 /ByteRange 時 PDF 的規格規定
+// /Contents 一律寫成十六進位字串，其他寫法不接受
 export function gapIsContents(bytes: Uint8Array, range: number[], contents: Uint8Array): boolean {
   const gap = bytes.subarray(range[1]!, range[2]!);
   let text = "";
   for (const b of gap) text += String.fromCharCode(b);
   text = text.trim();
-  if (text.startsWith("(")) return text.endsWith(")");
   if (!/^<[0-9a-fA-F\s]*>$/.test(text)) return false;
   const hexText = text.slice(1, -1).replace(/\s+/g, "");
   if (hexText.length !== contents.length * 2 && hexText.length + 1 !== contents.length * 2) return false;
@@ -133,6 +136,29 @@ export function gapIsContents(bytes: Uint8Array, range: number[], contents: Uint
     if (parseInt(hexText.slice(i * 2, i * 2 + 2).padEnd(2, "0"), 16) !== contents[i]) return false;
   }
   return true;
+}
+
+const TST_INFO = "1.2.840.113549.1.9.16.1.4";
+const DETACHED = ["adbe.pkcs7.detached", "ETSI.CAdES.detached"];
+
+// CMS 簽的是不是這份 PDF 簽署的範圍，照 /SubFilter 規定的方式看，在交給 pkijs 驗證之前先確認：
+//
+// - adbe.pkcs7.detached、ETSI.CAdES.detached：CMS 不能帶著內容，摘要直接算簽署的範圍
+// - adbe.pkcs7.sha1：CMS 帶著的內容要等於簽署範圍的 SHA-1
+// - ETSI.RFC3161：內容是時間戳記的 TSTInfo，之後由 verifyToken 比對裡面的雜湊值
+// - 其他的寫法、沒有寫：不驗證
+async function contentBinding(signed: Pkijs.SignedData, asn1: typeof import("asn1js"), subFilter: string | undefined, data: Uint8Array): Promise<"ok" | "changed" | "other-content" | "unsupported"> {
+  const { eContent, eContentType } = signed.encapContentInfo;
+  if (subFilter === "ETSI.RFC3161") return eContentType === TST_INFO ? "ok" : "other-content";
+  if (DETACHED.includes(subFilter ?? "")) return eContent ? "other-content" : "ok";
+  if (subFilter === "adbe.pkcs7.sha1") {
+    if (!(eContent instanceof asn1.OctetString)) return "unsupported";
+    const embedded = new Uint8Array(eContent.getValue());
+    if (embedded.length !== 20) return "other-content";
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-1", toBuffer(data)));
+    return digest.every((v, i) => v === embedded[i]) ? "ok" : "changed";
+  }
+  return "unsupported";
 }
 
 function signingTime(info: Pkijs.SignerInfo): Date | undefined {
@@ -393,8 +419,17 @@ export async function verifyPdfSignature(bytes: Uint8Array, input: PdfSignatureI
     return out;
   }
 
+  // 不列簽署者：簽章簽的是別的內容時，列出來會讓人以為那個人簽過這份 PDF
+  const binding = await contentBinding(signed, asn1, input.subFilter, data);
+  if (binding !== "ok") {
+    if (binding === "unsupported") return out;
+    out.integrity = binding;
+    out.signature = "invalid";
+    return out;
+  }
+
   // 整份文件的時間戳記：簽署者是時間戳記服務，證明簽署的範圍在那個時間已經存在
-  if (signed.encapContentInfo.eContentType === "1.2.840.113549.1.9.16.1.4") {
+  if (input.subFilter === "ETSI.RFC3161") {
     const result = await verifyToken(lib, signed, data, trust);
     const { check } = result;
     await tsaRevocation(lib, result, collectRevocations(lib, asn1, signed, signerInfo, input.dss));

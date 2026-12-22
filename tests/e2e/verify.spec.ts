@@ -218,6 +218,7 @@ test("PDF 數位簽章：驗證簽章與憑證鏈，簽完之後被改過的列�
   await chooser.setFiles([
     { name: "signed.pdf", mimeType: "application/pdf", buffer: Buffer.from(await signedPdf(leaf)) },
     { name: "tampered.pdf", mimeType: "application/pdf", buffer: Buffer.from(await signedPdf(leaf, { tamper: true })) },
+    { name: "other.pdf", mimeType: "application/pdf", buffer: Buffer.from(await signedPdf(leaf, { attach: new TextEncoder().encode("hello") })) },
   ]);
   const card = (name: string) => page.locator(".verify-card").filter({ has: page.getByRole("heading", { name }) });
   const signed = card("signed.pdf");
@@ -228,7 +229,11 @@ test("PDF 數位簽章：驗證簽章與憑證鏈，簽完之後被改過的列�
 
   const tampered = card("tampered.pdf");
   await expect(tampered.getByText("簽署之後內容被改過，簽章不能證明現在的內容就是簽署時的那一份")).toBeVisible({ timeout: 30000 });
-  await expect(page.locator(".verify-warnings").getByText("數位簽章驗證沒有通過")).toBeVisible();
+  await expect(page.locator(".verify-warnings").getByText("數位簽章驗證沒有通過").first()).toBeVisible();
+
+  const other = card("other.pdf");
+  await expect(other.getByText("這份簽章簽的不是這份 PDF", { exact: false })).toBeVisible({ timeout: 30000 });
+  await expect(other.getByText(/簽署者的憑證/)).toHaveCount(0);
 });
 
 
