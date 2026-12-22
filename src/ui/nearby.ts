@@ -8,7 +8,7 @@
 // Tor Browser 把 WebRTC 整個關掉（RTCPeerConnection 不存在），呼叫的人先用 rtcAvailable() 檢查。
 
 import type { Channel } from "../tools/nearby/channel.ts";
-import { CodecError, type Description, buildSdp, decode, encode, fromText, offerTag, parseSdp, toText } from "../tools/nearby/codec.ts";
+import { CodecError, type Description, buildSdp, decode, encode, fromText, lanOnly, offerTag, parseSdp, toText } from "../tools/nearby/codec.ts";
 import { confirmCode } from "../tools/nearby/protocol.ts";
 import { rtcChannel } from "../tools/nearby/rtc-channel.ts";
 
@@ -90,9 +90,11 @@ export async function createOffer(): Promise<Pending> {
   return { pc, code: toText(encode(local)), local, link: Promise.resolve(ready) };
 }
 
-// 接收端：讀送出端的描述，產生回應
-export async function answerOffer(text: string): Promise<Pending> {
-  const remote = decode(fromText(text));
+// 接收端：讀送出端的描述，產生回應。fromLink 是從連結打開的，只連區網的位址
+export async function answerOffer(text: string, fromLink = false): Promise<Pending> {
+  const read = decode(fromText(text));
+  const remote = fromLink ? lanOnly(read) : read;
+  if (!remote.candidates.length) throw new CodecError("沒有區網的位址");
   if (remote.answer) throw new CodecError("這是回應，不是發起");
   const pc = new RTCPeerConnection({ iceServers: [] });
   const ready = new Promise<Link>((resolve) => pc.addEventListener("datachannel", (e) => resolve(link(e.channel))));

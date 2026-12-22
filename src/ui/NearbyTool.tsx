@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { t } from "../i18n/index.ts";
 import { routeUrl } from "../router.ts";
 import { tray } from "../state.ts";
-import { CodecError, decode, fromText, offerTag } from "../tools/nearby/codec.ts";
+import { CodecError, type Description, decode, fromText, lanOnly, offerTag } from "../tools/nearby/codec.ts";
 import { agreeNonces } from "../tools/nearby/confirm.ts";
 import { MAX_TOTAL, type FileMeta } from "../tools/nearby/protocol.ts";
 import { type Incoming, TooLargeError, receiveFiles, sendFiles } from "../tools/nearby/transfer.ts";
@@ -42,7 +42,7 @@ type Phase =
   | { kind: "sent"; ok: boolean[] }
   | { kind: "declined" }
   | { kind: "received"; count: number; failed: number }
-  | { kind: "error"; reason: "timeout" | "closed" | "tooLarge" | "noNetwork" | "version" | "failed" };
+  | { kind: "error"; reason: "timeout" | "closed" | "tooLarge" | "noNetwork" | "version" | "notLan" | "failed" };
 
 function QrCode({ text, label }: { text: string; label: string }) {
   const matrix = encodeQr(text, "M");
@@ -68,12 +68,13 @@ async function openCamera(): Promise<MediaStream | null> {
   }
 }
 
-// 是不是送出端的連線描述。只解析文字，不建立連線
-function isOffer(text: string): boolean {
+// 送出端的連線描述，不是的話回傳 null。只解析文字，不建立連線
+function readOffer(text: string): Description | null {
   try {
-    return !decode(fromText(text)).answer;
+    const d = decode(fromText(text));
+    return d.answer ? null : d;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -158,9 +159,11 @@ export function NearbyTool(_props: CreateToolProps) {
     setConfirm("");
     setCode("");
     setMode("receive");
-    const ok = isOffer(hash);
-    setNotCode(!ok);
-    setPhase(ok ? { kind: "invited", code: hash } : { kind: "scanning" });
+    const offer = readOffer(hash);
+    setNotCode(!offer);
+    if (!offer) setPhase({ kind: "scanning" });
+    // 連結裡只有公開的位址時不連，請讀者改在工具裡掃碼
+    else setPhase(lanOnly(offer).candidates.length ? { kind: "invited", code: hash } : { kind: "error", reason: "notLan" });
   };
   useEffect(() => {
     fromHash.current();
@@ -231,10 +234,10 @@ export function NearbyTool(_props: CreateToolProps) {
   };
 
   // ── 接收端 ──
-  const receive = async (text: string): Promise<boolean> => {
+  const receive = async (text: string, fromLink = false): Promise<boolean> => {
     try {
       setPhase({ kind: "preparing" });
-      const p = await answerOffer(text);
+      const p = await answerOffer(text, fromLink);
       pending.current = p;
       setCode(p.code);
       setPhase({ kind: "answering" });
@@ -270,7 +273,7 @@ export function NearbyTool(_props: CreateToolProps) {
 
   const scanning = (mode === "send" && phase.kind === "offering") || (mode === "receive" && phase.kind === "scanning");
   const gotOffer = (text: string): boolean => {
-    if (!isOffer(text)) {
+    if (!readOffer(text)) {
       setNotCode(true);
       return false;
     }
@@ -438,7 +441,7 @@ export function NearbyTool(_props: CreateToolProps) {
         <h3>{t("nearby.inviteTitle")}</h3>
         <p>{t("nearby.invite")}</p>
         <div class="buttons">
-          <button type="button" class="primary" onClick={() => void receive(phase.code)}>
+          <button type="button" class="primary" onClick={() => void receive(phase.code, true)}>
             {t("nearby.pair")}
           </button>
           {cancel}

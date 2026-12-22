@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { CodecError, MAX_CANDIDATES, buildSdp, decode, encode, fromText, offerTag, parseSdp, toText, usable } from "../../src/tools/nearby/codec.ts";
+import { CodecError, MAX_CANDIDATES, buildSdp, isLan, lanOnly, decode, encode, fromText, offerTag, parseSdp, toText, usable } from "../../src/tools/nearby/codec.ts";
 import { SDP } from "../helpers/sdp.ts";
 
 for (const [browser, sdp] of Object.entries(SDP)) {
@@ -69,6 +69,18 @@ test("收到的描述內容不合規格時整份不收", () => {
   for (const bad of [at("127.0.0.1"), at("::1"), at("169.254.169.254"), at("224.0.0.251", 5353), at("192.168.1.1", 53), at("192.168.1.1", 0)]) {
     expect(read({ candidates: [at("192.168.1.20"), bad] }), JSON.stringify(bad)).toThrow(/位址/);
   }
+});
+
+test("從連結打開時只留區網的位址", () => {
+  const mdns = "3f368813-82f5-4604-97ba-3dee44e5a6b1.local";
+  const lan = [mdns, "10.0.0.5", "172.16.0.1", "172.31.255.1", "192.168.1.20", "fd00:1234:0:0:0:0:0:1", "fc00:0:0:0:0:0:0:1"];
+  const open = ["8.8.8.8", "172.15.0.1", "172.32.0.1", "192.167.1.1", "2001:db8:0:0:0:0:0:5", "64:ff9b:0:0:0:0:808:808"];
+  for (const a of lan) expect(isLan(a), a).toBe(true);
+  for (const a of open) expect(isLan(a), a).toBe(false);
+  const d = { ...parseSdp(SDP.chromium.offer, false), candidates: ["8.8.8.8", mdns, "2001:db8:0:0:0:0:0:5", "192.168.1.20"].map((address) => ({ address, port: 50000 })) };
+  expect(lanOnly(d).candidates.map((c) => c.address)).toEqual([mdns, "192.168.1.20"]);
+  // 其他欄位不變，讀者自己掃碼時照原本的描述
+  expect(decode(encode(d)).candidates).toHaveLength(4);
 });
 
 test("網址的 # 後面也讀得出來", () => {
