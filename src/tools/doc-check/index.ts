@@ -6,8 +6,8 @@ import { type XmlElement, decodeUtf8, tokenizeXml, walkXml } from "../../core/xm
 import { entryData, readZip } from "../../core/zip.ts";
 import { MAX_TOTAL, type Part } from "../strip-metadata/package.ts";
 import type * as PdfLib from "../strip-metadata/pdf-lib.ts";
-import { type CheckCode, type CheckItem, Collector, type DocCheck, decodeLoose, externalTarget, remoteTarget, urlsIn } from "./common.ts";
-import { checkField } from "./field.ts";
+import { type CheckCode, type CheckItem, Collector, type DocCheck, decodeLoose, externalTarget, urlsIn } from "./common.ts";
+import { FieldStack, checkField } from "./field.ts";
 import { checkMarkup } from "./markup.ts";
 import { checkRtf } from "./rtf.ts";
 
@@ -17,7 +17,7 @@ import { checkRtf } from "./rtf.ts";
 // 只讀檔案的結構，不打開、不執行、不連線。列出的是檔案裡寫了什麼，實際會不會連線還要看打開的
 // 軟體與設定（例如 Office 的保護檢視會先擋下外部內容），畫面上寫明。
 
-export { type CheckCode, type CheckItem, type CheckKind, type DocCheck, type HostGroup, externalTarget, groupByHost, hostOf, isUnc, remoteTarget, urlsIn } from "./common.ts";
+export { type CheckCode, type CheckItem, type CheckKind, type DocCheck, type HostGroup, externalTarget, groupByHost, hostOf, isUnc, urlsIn } from "./common.ts";
 export { remoteResources } from "./markup.ts";
 
 export const CHECK_FORMATS: readonly Format[] = ["docx", "xlsx", "pptx", "docm", "xlsm", "pptm", "odt", "ods", "odp", "odg", "pdf", "html", "svg", "rtf"];
@@ -139,24 +139,22 @@ async function checkOoxml(out: Collector, bytes: Uint8Array): Promise<Partial> {
     }
     if (embedded) out.add({ kind: "embedded", code: "embedded-object", name: name.split("/").at(-1) });
     if (!/\.(xml|rels)$/i.test(name) && !/[+/]xml$/i.test(type.split(";")[0]!.trim())) continue;
-    // 欄位指令可能被拆成好幾個 instrText，同一段落裡接起來再判斷
-    let instr = "";
-    const flushField = () => {
-      if (instr) checkField(out, instr);
-      instr = "";
-    };
+    const fields = new FieldStack(out);
     const visit = (el: XmlElement, value: string | null) => {
       if (value !== null) {
-        if (el.local === "instrText") instr += value;
+        if (el.local === "instrText") fields.instruction(value);
+        else if (el.local === "t") fields.text(value);
         // 儲存格、名稱與條件式格式的公式
         else if (el.local === "f" || el.local === "definedName" || el.local === "formula") remoteFormula(out, value);
         return;
       }
-      if (el.local === "fldChar" && attrOf(el, "fldCharType") === "end") flushField();
-      if (el.local === "fldSimple") {
-        instr = attrOf(el, "instr");
-        flushField();
+      if (el.local === "fldChar") {
+        const type = attrOf(el, "fldCharType");
+        if (type === "begin") fields.begin();
+        else if (type === "separate") fields.separate();
+        else if (type === "end") fields.end();
       }
+      if (el.local === "fldSimple") checkField(out, attrOf(el, "instr"));
       // 指到外面的關聯。只看位址、不看 TargetMode 寫的是什麼：文件裡的部件一定是相對路徑，不會被當成外部位址
       if (el.local === "Relationship") {
         const target = externalTarget(attrOf(el, "Target"));
@@ -179,8 +177,8 @@ async function checkOoxml(out: Collector, bytes: Uint8Array): Promise<Partial> {
     };
     // 一個部件讀不下去時其他的照樣檢查，畫面說明列出的可能不完整
     try {
-      walkXml(decodeLoose(part.data), visit);
-      flushField();
+      walkXml(decodeLoose(part.data), visit, true);
+      fields.finish();
     } catch {
       partial = "broken";
     }
@@ -244,8 +242,40 @@ async function checkOdf(out: Collector, bytes: Uint8Array): Promise<Partial> {
 type Lib = typeof PdfLib;
 type Trigger = "open" | "click";
 
+// 會連線或執行程式的動作。跳到同一份文件裡的位置（GoTo）與顯示、隱藏這類不算
+const ACTIONS = new Set(["JavaScript", "URI", "Launch", "SubmitForm", "ImportData", "GoToR", "GoToE"]);
+
 // 頁面與註解的觸發時機：O 是打開頁面、PO/PV 是頁面打開或看得到時，這些不需要讀者操作
 const AUTO_TRIGGERS = new Set(["O", "PO", "PV", "WC", "WS", "DS", "WP", "DP"]);
+
+// 名稱裡的字可以寫成 #xx（/#4fpenAction），pdf-lib 只解開大寫的十六進位。小寫的換成解開之後的名稱，
+// 後面才找得到
+function normalizeNames(lib: Lib, context: PdfLib.PDFContext) {
+  const plain = (name: PdfLib.PDFName) => {
+    if (!name.asString().includes("#")) return name;
+    return lib.PDFName.of(name.decodeText().replace(/#([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))));
+  };
+  const pending: PdfLib.PDFObject[] = context.enumerateIndirectObjects().map(([, obj]) => obj);
+  while (pending.length) {
+    const obj = pending.pop()!;
+    const dict = obj instanceof lib.PDFStream ? obj.dict : obj;
+    if (dict instanceof lib.PDFArray) {
+      for (let i = 0; i < dict.size(); i++) {
+        const value = dict.get(i);
+        if (value instanceof lib.PDFName) dict.set(i, plain(value));
+        else pending.push(value);
+      }
+    } else if (dict instanceof lib.PDFDict) {
+      for (const [key, value] of dict.entries()) {
+        const name = plain(key);
+        const next = value instanceof lib.PDFName ? plain(value) : value;
+        if (name !== key) dict.delete(key);
+        if (name !== key || next !== value) dict.set(name, next);
+        if (!(value instanceof lib.PDFName)) pending.push(value);
+      }
+    }
+  }
+}
 
 // 加密的 PDF 結構看得到，字串（網址、程式、檔名）是亂碼，只列出有哪些動作
 async function checkPdf(out: Collector, bytes: Uint8Array): Promise<Partial> {
@@ -253,6 +283,7 @@ async function checkPdf(out: Collector, bytes: Uint8Array): Promise<Partial> {
   const doc = await lib.PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
   const encrypted = doc.isEncrypted;
   const { context } = doc;
+  normalizeNames(lib, context);
   const N = (name: string) => lib.PDFName.of(name);
   const seenActions = new Set<unknown>();
 
@@ -299,8 +330,8 @@ async function checkPdf(out: Collector, bytes: Uint8Array): Promise<Partial> {
       out.add(auto ? { kind: "connect", code: "remote-data", url: url || undefined } : { kind: "link", code: "submit-form", url: url || undefined });
     } else if (type === "ImportData" || type === "GoToR" || type === "GoToE") {
       const target = text(dict.lookup(N("F")));
-      const url = remoteTarget(target);
-      if (url) out.add(auto ? { kind: "connect", code: "remote-data", url } : { kind: "link", code: "hyperlink", url });
+      const remote = externalTarget(target);
+      if (remote) out.add(auto ? { kind: "connect", code: "remote-data", ...remote } : { kind: "link", code: "hyperlink", ...remote });
       else if (type === "GoToE" || target) out.add({ kind: "embedded", code: "embedded-file", name: target || undefined });
     } else if (type === "Rendition" || type === "Movie" || type === "Sound") {
       out.add({ kind: "embedded", code: "embedded-object", name: type });
@@ -335,6 +366,21 @@ async function checkPdf(out: Collector, bytes: Uint8Array): Promise<Partial> {
   nameTree(names?.get(N("EmbeddedFiles")), (name, value) => out.add({ kind: "embedded", code: "embedded-file", name: text(value) || name }));
   const form = dictOf(catalog.get(N("AcroForm")));
   if (form?.has(N("XFA"))) out.add({ kind: "code", code: "xfa" });
+  // 表單欄位不一定出現在頁面上，計算與格式化的程式仍然會執行
+  const seenFields = new Set<unknown>();
+  const fields = [form?.get(N("Fields"))];
+  while (fields.length) {
+    const next = fields.pop();
+    const list = next instanceof lib.PDFRef ? context.lookup(next) : next;
+    if (!list || seenFields.has(list)) continue;
+    seenFields.add(list);
+    if (list instanceof lib.PDFArray) fields.push(...list.asArray());
+    else if (list instanceof lib.PDFDict) {
+      triggers(list.get(N("AA")), () => false);
+      action(list.get(N("A")), "click");
+      fields.push(list.get(N("Kids")));
+    }
+  }
 
   for (const page of doc.getPages()) {
     triggers(page.node.get(N("AA")), (key) => AUTO_TRIGGERS.has(key));
@@ -351,11 +397,27 @@ async function checkPdf(out: Collector, bytes: Uint8Array): Promise<Partial> {
     }
   }
 
-  // 沒有從上面的位置引用、但檔案裡還有的 JavaScript，可能由其他動作或表單欄位觸發
-  for (const [, obj] of context.enumerateIndirectObjects()) {
-    if (!(obj instanceof lib.PDFDict) || seenActions.has(obj)) continue;
-    const s = obj.lookup(N("S"));
-    if (s instanceof lib.PDFName && s.decodeText() === "JavaScript") action(obj, "click");
+  // 走遍每一個物件，補上前面的位置沒有引用到的動作（可能由其他地方觸發），以及內容放在外面的串流
+  const seenObjects = new Set<unknown>();
+  const pending: PdfLib.PDFObject[] = context.enumerateIndirectObjects().map(([, obj]) => obj);
+  while (pending.length) {
+    const obj = pending.pop()!;
+    if (seenObjects.has(obj)) continue;
+    seenObjects.add(obj);
+    if (obj instanceof lib.PDFArray) pending.push(...obj.asArray());
+    const dict = obj instanceof lib.PDFStream ? obj.dict : obj;
+    if (!(dict instanceof lib.PDFDict)) continue;
+    if (obj instanceof lib.PDFStream) {
+      const image = dict.lookup(N("Subtype")) === N("Image");
+      // 串流的 /F 是放在外面的內容，/Ref 是引用另一份 PDF 的頁面
+      for (const file of [dict.lookup(N("F")), dictOf(dict.get(N("Ref")))?.lookup(N("F"))]) {
+        const remote = externalTarget(text(file));
+        if (remote) out.add({ kind: "connect", code: image ? "remote-image" : "remote-object", ...remote });
+      }
+    }
+    const type = dict.lookup(N("S"));
+    if (type instanceof lib.PDFName && ACTIONS.has(type.decodeText()) && !seenActions.has(dict)) action(dict, "click");
+    pending.push(...dict.values());
   }
 
   return encrypted ? "encrypted" : undefined;

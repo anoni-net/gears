@@ -46,14 +46,6 @@ export interface DocCheck {
   partial?: "encrypted" | "broken" | "limited";
 }
 
-// 會連到別台電腦的位址。mailto、站內的 # 錨點與相對路徑不算
-export function remoteTarget(target: string): string | null {
-  const t = target.trim();
-  if (/^(https?|ftp|ftps|wss?):\/\//i.test(t) || t.startsWith("\\\\") || /^file:\/\/[^/]/i.test(t)) return t;
-  if (/^\/\/[^/]/.test(t)) return `https:${t}`; // 協定相對的網址
-  return null;
-}
-
 // file: 後面的路徑指到本機還是別台電腦。斜線的寫法各家不一（file:////主機/分享、file:///\\主機\分享），
 // 反斜線一律當成斜線，再看開頭有幾個。磁碟機代號與單一根目錄的路徑是本機的
 function fileHost(target: string): string | null {
