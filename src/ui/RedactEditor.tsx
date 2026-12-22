@@ -115,11 +115,20 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
   const [status, setStatus] = useState<"loading" | "ready" | "working" | "failed" | "decodeFailed">("loading");
   // 自動尋找第一次使用要下載多少，打開時算一次。下載完之後不重算，說明消失時圖片會往上跳
   const [download, setDownload] = useState<DetectDownload | null>(null);
+  // 要查過快取才知道說明有幾段。說明在圖片上方，晚一步出現會把圖片往下推，讀者剛好在拖拉時框會落在別的
+  // 位置，所以確定之後才顯示圖片。平常只要幾毫秒，查不到或太久時照樣顯示
+  const [settled, setSettled] = useState(false);
   useEffect(() => {
     let live = true;
-    detectDownload().then((d) => live && setDownload(d));
+    const done = () => live && setSettled(true);
+    const timer = setTimeout(done, 1000);
+    detectDownload()
+      .then((d) => live && setDownload(d))
+      .catch(() => {})
+      .finally(done);
     return () => {
       live = false;
+      clearTimeout(timer);
     };
   }, []);
   // 瀏覽器不讓讀取 canvas（Tor Browser）。框留著，讀者允許之後可以再按一次
@@ -672,7 +681,7 @@ export function RedactEditor({ blob, format, found, onDone, onCancel }: FileEdit
     </>);
   const stagePart = (
     <>
-      <div class="redact-stage">
+      <div class={settled ? "redact-stage" : "redact-stage pending"}>
         <canvas
           ref={canvas}
           class="redact-canvas"
