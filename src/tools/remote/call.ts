@@ -16,6 +16,9 @@ import type { Signal, Signals } from "./direct.ts";
 
 export const RING_TIMEOUT = 45_000;
 export const CONNECT_TIMEOUT = 20_000;
+// 影音不經過轉送服務，通話中轉送服務看不到任何訊息，一小時後會把房間當成閒置關掉
+// （server/relay.ts 的 idleMs）。通話中兩端各自隔這麼久送一則
+export const KEEP_ALIVE = 10 * 60_000;
 
 export type CallEnd = "self" | "peer" | "declined" | "cancelled" | "noAnswer" | "unsupported" | "media" | "failed";
 
@@ -53,6 +56,7 @@ interface Active {
   remoteSet: boolean;
   pending: RTCIceCandidateInit[];
   timer: ReturnType<typeof setTimeout> | null;
+  beat?: ReturnType<typeof setInterval>;
 }
 
 // 一個連線上的通話。onChange 收到目前的狀態，結束時 view 是 null、附上原因
@@ -163,6 +167,8 @@ export class CallDesk {
       case "bye":
         if (c?.n === s.n) this.end(s.why === "unsupported" ? "unsupported" : c.state === "ringing" ? "declined" : c.state === "incoming" ? "cancelled" : "peer", false);
         return true;
+      case "on":
+        return true;
       case "coffer":
         if (c?.n === s.n && !c.mine && c.pc) void this.answer(c, s.sdp);
         return true;
@@ -219,6 +225,7 @@ export class CallDesk {
       if (this.call !== c) return;
       if (pc.connectionState === "connected" && c.state !== "live") {
         c.state = "live";
+        c.beat = setInterval(() => this.signals.send({ t: "on", n: c.n }), KEEP_ALIVE);
         this.disarm();
         this.emit();
       } else if (pc.connectionState === "failed") this.end("failed", true);
@@ -271,6 +278,7 @@ export class CallDesk {
     const c = this.call;
     if (!c) return;
     this.disarm();
+    clearInterval(c.beat);
     this.call = null;
     if (notify) this.signals.send({ t: "bye", n: c.n });
     c.local?.getTracks().forEach((t) => t.stop());

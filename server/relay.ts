@@ -2,7 +2,8 @@
 // 原樣轉給對方。協定見 src/tools/remote/relay.ts。
 //
 // - 不保存檔案：訊息只在轉給對方的途中經過記憶體，對方不在時直接丟掉，不寫進磁碟
-// - 不記錄 IP 與房間：開房的次數只在記憶體裡計算，時間到就清掉。log 只寫啟動與程式的錯誤
+// - 不記錄 IP 與房間：開房的次數與同時開著的房間數只在記憶體裡計算，時間到、房間關閉就清掉。
+//   log 只寫啟動與程式的錯誤
 // - 只聽本機，由 nginx 反向代理，clearnet 與 onion 兩個入口接到同一個程序。nginx 用 X-Relay-Client
 //   標頭帶來計算開房次數用的鍵：clearnet 是讀者的 IP，onion 一律是 onion
 // - 內容由兩端另外加密，這裡看不到
@@ -18,6 +19,7 @@ export interface RelayOptions {
   waitMs: number; // 開房之後等對方加入
   graceMs: number; // 一端斷線之後保留房間，等它接回來
   maxAgeMs: number; // 配對之後房間最長開多久
+  idleMs: number; // 配對之後兩端都沒有送東西，超過這個時間就關閉
   helloMs: number; // 連上之後要在這段時間內送出第一則控制訊息
   pingMs: number; // 偵測已經斷掉、卻沒有送出關閉的連線（手機切到背景常這樣）
   maxRooms: number;
@@ -25,6 +27,8 @@ export interface RelayOptions {
   openWindowMs: number;
   opensPerClient: number; // 同一個鍵在 openWindowMs 內最多開幾個房間
   opensOnion: number; // onion 的讀者共用一個鍵，上限另外設
+  roomsPerClient: number; // 同一個鍵同時最多開著幾個房間，onion 另外算在 roomsOnion
+  bufferBytes: number; // 所有房間合計，還沒送到對方的資料超過這個量時，每個房間的緩衝縮小
   // 從 onion 開的房間同時最多幾個。onion 共用一個鍵，不另外限制的話，一個人就能把 maxRooms 佔滿，
   // clearnet 的讀者也開不了房
   roomsOnion: number;
@@ -38,6 +42,7 @@ export const DEFAULTS: RelayOptions = {
   waitMs: 30 * 60_000,
   graceMs: 5 * 60_000,
   maxAgeMs: 6 * 3600_000,
+  idleMs: 3600_000,
   helloMs: 10_000,
   pingMs: 20_000,
   maxRooms: 200,
@@ -46,13 +51,22 @@ export const DEFAULTS: RelayOptions = {
   openWindowMs: 10 * 60_000,
   opensPerClient: 20,
   opensOnion: 300,
+  // 工作坊與學校常常共用一個 IP，要留給同時傳送的幾組人
+  roomsPerClient: 10,
+  bufferBytes: 128 * 1024 * 1024,
   roomsOnion: 100,
   ice: async () => NO_ICE,
 };
 
-// 對方的緩衝超過這個量就暫停讀送出端，降下來再繼續
-const HIGH_WATER = 4 * 1024 * 1024;
-const LOW_WATER = 1024 * 1024;
+// 對方的緩衝超過這個量就暫停讀送出端，降下來再繼續。作業系統的 socket 另外有自己的緩衝，
+// 這裡只要夠接上下一段，留多了只是占記憶體（容器的上限是 512 MB，200 個房間各有兩個方向）
+const HIGH_WATER = 512 * 1024;
+const LOW_WATER = 128 * 1024;
+
+// 幾輪 ping 沒有回應就當成斷線。剛轉過資料的連線多等幾輪：ping 排在資料後面，中間還有作業系統、
+// nginx 與 Cloudflare 的緩衝，收得慢的一端（例如經由 Tor）要先收完才回得了 pong
+const MISSES = 1;
+const MISSES_BUSY = 6;
 
 interface Side {
   ws: WebSocket | null;
@@ -68,7 +82,8 @@ interface Room {
   bytes: number;
   epoch: number;
   ice?: Ice;
-  onion: boolean; // 從 onion 開的房間，算進 roomsOnion
+  key: string; // 開房的鍵，關閉時把名額還回去
+  last: number; // 最後一次有訊息經過的時間
   timer: NodeJS.Timeout;
   closed: boolean;
 }
@@ -82,6 +97,7 @@ export interface Relay {
   url: string;
   server: Server;
   rooms(): number;
+  buffered(): number; // 還沒送到對方的位元組，所有房間合計
   close(): Promise<void>;
 }
 
@@ -101,9 +117,12 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
   const o = { ...DEFAULTS, ...overrides };
   const rooms = new Map<string, Room>();
   const seats = new Map<WebSocket, Seat>();
-  const alive = new WeakMap<WebSocket, boolean>();
+  // 每條連線幾輪 ping 沒有回應，轉給它多少資料，以及確定它收到的有多少：ping 帶著當時的 sent，
+  // 對方的 pong 會原樣帶回來，代表排在那次 ping 前面的都收完了
+  const health = new WeakMap<WebSocket, { missed: number; sent: number; seen: number }>();
   const opens = new Map<string, { count: number; reset: number }>();
-  let onionRooms = 0;
+  const open = new Map<string, number>(); // 每個鍵同時開著的房間數
+  let buffered = 0;
 
   const server = createServer((_, res) => {
     res.writeHead(426, { "content-type": "text/plain" }).end("WebSocket only\n");
@@ -124,7 +143,9 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
     if (room.closed) return;
     room.closed = true;
     rooms.delete(room.id);
-    if (room.onion) onionRooms--;
+    const left = (open.get(room.key) ?? 1) - 1;
+    if (left > 0) open.set(room.key, left);
+    else open.delete(room.key);
     clearTimeout(room.timer);
     for (const side of room.sides) {
       if (!side) continue;
@@ -134,6 +155,8 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
       if (!ws) continue;
       seats.delete(ws);
       if (notify) control(ws, notify);
+      // 暫停讀取的連線讀不到對方回的關閉訊息，會拖到逾時才斷
+      if (ws.isPaused) ws.resume();
       ws.close(1000);
     }
   }
@@ -166,15 +189,17 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
     }
     if (m.t === "open") {
       if (!allowOpen(key)) return refuse(ws, "rate-limited");
-      const onion = key === "onion";
-      if (rooms.size >= o.maxRooms || (onion && onionRooms >= o.roomsOnion)) return refuse(ws, "busy");
-      if (onion) onionRooms++;
+      const mine = open.get(key) ?? 0;
+      if (rooms.size >= o.maxRooms || (key === "onion" && mine >= o.roomsOnion)) return refuse(ws, "busy");
+      if (key !== "onion" && mine >= o.roomsPerClient) return refuse(ws, "rate-limited");
+      open.set(key, mine + 1);
       const room: Room = {
         id: randomId(),
         sides: [{ ws: null, token: randomId(), ice: m.ice }, null],
         bytes: 0,
         epoch: 0,
-        onion,
+        key,
+        last: Date.now(),
         timer: setTimeout(() => closeRoom(room, { t: "gone" }), o.waitMs),
         closed: false,
       };
@@ -189,12 +214,17 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
       room.sides[1] = { ws: null, token: randomId(), ice: m.ice };
       clearTimeout(room.timer);
       room.timer = setTimeout(() => closeRoom(room, { t: "gone" }), o.maxAgeMs);
+      room.last = Date.now();
       seat(ws, room, 1);
       control(ws, { t: "paired", token: room.sides[1].token });
       control(room.sides[0].ws, { t: "paired" });
       if (!room.sides[0].ws) control(ws, { t: "away" });
       // TURN 的帳密兩端共用一組，效期跟房間配對之後的上限相同
-      void o.ice().then((ice) => {
+      const ice = o.ice().catch((error: unknown) => {
+        console.error("TURN 的帳密申請失敗", error instanceof Error ? error.message : "");
+        return NO_ICE;
+      });
+      void ice.then((ice) => {
         if (room.closed) return;
         room.ice = ice;
         for (const side of room.sides) if (side?.ice) control(side.ws, { t: "ice", ...ice });
@@ -232,23 +262,30 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
       for (const side of room.sides) control(side?.ws ?? null, { t: "error", code: "quota" });
       return closeRoom(room, null);
     }
-    to.send(data, { binary: true });
-    if (to.bufferedAmount > HIGH_WATER && !from.isPaused) {
-      from.pause();
-      const check = setInterval(() => {
-        if (to.readyState !== to.OPEN || from.readyState !== from.OPEN || to.bufferedAmount <= LOW_WATER) {
-          clearInterval(check);
-          if (from.readyState === from.OPEN) from.resume();
-        }
-      }, 20);
-    }
+    room.last = Date.now();
+    health.get(to)!.sent += data.length;
+    buffered += data.length;
+    // 送出去（或連線斷了送不出去）時呼叫，兩種情況都把量扣回來
+    to.send(data, { binary: true }, (error) => {
+      buffered -= data.length;
+      // 資料有送出去就代表連線還在
+      const state = health.get(to);
+      if (!error && state) state.missed = 0;
+      if (from.isPaused && (error || to.readyState !== to.OPEN || to.bufferedAmount <= LOW_WATER)) from.resume();
+    });
+    // 合計太多時每個房間只留 LOW_WATER。收得快的房間照樣傳得動，不讀資料的占不了更多
+    if (!from.isPaused && to.bufferedAmount > (buffered > o.bufferBytes ? LOW_WATER : HIGH_WATER)) from.pause();
   }
 
   wss.on("connection", (ws: WebSocket, req: IncomingMessage) => {
     const header = req.headers["x-relay-client"];
     const key = clientKey((Array.isArray(header) ? header[0] : header) || req.socket.remoteAddress || "");
-    alive.set(ws, true);
-    ws.on("pong", () => alive.set(ws, true));
+    const state = { missed: 0, sent: 0, seen: 0 };
+    health.set(ws, state);
+    ws.on("pong", (data) => {
+      state.missed = 0;
+      state.seen = Number(data.toString()) || 0;
+    });
     ws.on("error", () => {});
     const helloTimer = setTimeout(() => {
       if (!seats.has(ws)) refuse(ws, "bad-message");
@@ -268,6 +305,7 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
         refuse(ws, "bad-message");
         return closeRoom(seated.room, { t: "gone" });
       }
+      state.missed = 0;
       forward(ws, seated, data as Buffer);
     });
 
@@ -289,15 +327,19 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
 
   const ping = setInterval(() => {
     for (const ws of wss.clients) {
-      if (!alive.get(ws)) {
+      const state = health.get(ws)!;
+      // 暫停讀取時收不到它回的 pong，不算。它自己也有資料送不出去時照樣算
+      if (ws.isPaused && ws.bufferedAmount === 0) continue;
+      if (state.missed >= (state.sent > state.seen ? MISSES_BUSY : MISSES)) {
         ws.terminate();
         continue;
       }
-      alive.set(ws, false);
-      ws.ping();
+      state.missed++;
+      ws.ping(String(state.sent));
     }
     const now = Date.now();
     for (const [key, entry] of opens) if (entry.reset <= now) opens.delete(key);
+    for (const room of [...rooms.values()]) if (room.sides[1] && now - room.last > o.idleMs) closeRoom(room, { t: "gone" });
   }, o.pingMs);
 
   await new Promise<void>((resolve) => server.listen(o.port, o.host, resolve));
@@ -307,6 +349,7 @@ export async function startRelay(overrides: Partial<RelayOptions> = {}): Promise
     url: `ws://${o.host}:${port}/`,
     server,
     rooms: () => rooms.size,
+    buffered: () => buffered,
     async close() {
       clearInterval(ping);
       for (const room of [...rooms.values()]) closeRoom(room, null);

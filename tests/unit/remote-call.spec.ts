@@ -11,6 +11,7 @@ test("通話的信令：編號要對，SDP 與候選照資料通道的規則檢�
   const ok: Signal[] = [
     { t: "ring", n },
     { t: "pick", n },
+    { t: "on", n },
     { t: "bye", n },
     { t: "bye", n, why: "unsupported" },
     { t: "coffer", n, sdp: "v=0" },
