@@ -136,6 +136,42 @@ test("從連結進來先問過讀者：按「配對」之前不建立連線，�
   await expect.poll(made).toBe(1);
 });
 
+test("連結裡的公開位址不連：一個區網位址都沒有時說明，自己貼上代碼不限制", async ({ page, context, browserName }) => {
+  if (browserName !== "firefox") await context.grantPermissions(["camera"]);
+  // 記下交給瀏覽器的描述
+  await page.addInitScript(() => {
+    const w = window as unknown as { remote: string[] };
+    w.remote = [];
+    const original = RTCPeerConnection.prototype.setRemoteDescription as (d: RTCSessionDescriptionInit) => Promise<void>;
+    RTCPeerConnection.prototype.setRemoteDescription = function (this: RTCPeerConnection, d: RTCSessionDescriptionInit) {
+      w.remote.push(d.sdp ?? "");
+      return original.call(this, d);
+    } as typeof original;
+  });
+  const remote = () => page.evaluate(() => (window as unknown as { remote: string[] }).remote);
+  const base = parseSdp(SDP.chromium.offer, false);
+  const code = (...addresses: string[]) => toText(encode({ ...base, candidates: addresses.map((address) => ({ address, port: 50000 })) }));
+  // 203.0.113.0/24 是文件用的公開位址，不屬於任何人
+  await page.goto(`./nearby/#${code("203.0.113.5")}`);
+  await expect(page.getByTestId("nearby-status")).toContainText("這個連結裡的位址不在區域網路");
+  await expect(page.getByTestId("nearby-invite")).toHaveCount(0);
+  expect(await remote()).toEqual([]);
+
+  // 兩種都有時只連區網的
+  await page.goto(`./nearby/#${code("203.0.113.5", "192.168.77.5")}`);
+  await page.getByRole("button", { name: "配對", exact: true }).click();
+  await expect.poll(async () => (await remote()).length).toBe(1);
+  expect((await remote())[0]).toContain("192.168.77.5");
+  expect((await remote())[0]).not.toContain("203.0.113.5");
+
+  // 讀者自己貼上代碼時照原本的位址
+  await page.goto("./nearby/");
+  await page.getByRole("button", { name: "接收檔案" }).click();
+  await page.getByTestId("nearby-paste").fill(code("203.0.113.5"));
+  await page.getByRole("button", { name: "套用" }).click();
+  await expect.poll(async () => (await remote()).at(-1)).toContain("203.0.113.5");
+});
+
 test("連結裡的代碼讀不出來時說明，不建立連線", async ({ page }) => {
   await page.goto("./nearby/#not-a-code");
   await expect(page.getByText("掃到的不是本次配對的代碼")).toBeVisible();

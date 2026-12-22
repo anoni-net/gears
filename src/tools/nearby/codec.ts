@@ -92,6 +92,24 @@ export function usable(address: string): boolean {
   return false;
 }
 
+// 區域網路裡的位址：mDNS 名稱、私有的 IPv4（RFC 1918）與 IPv6 的 ULA（fc00::/7）
+export function isLan(address: string): boolean {
+  if (MDNS.test(address)) return true;
+  const v4 = ipv4(address);
+  if (v4) {
+    const [a, b] = v4 as [number, number];
+    return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  }
+  const v6 = ipv6(address);
+  return !!v6 && (v6[0]! & 0xfe) === 0xfc;
+}
+
+// 從連結打開時只留區網的位址，公開的位址不連：連結可以從任何地方傳到讀者手上，連過去對方會得知
+// 讀者的 IP。讀者在工具裡自己掃碼或貼上代碼時不限制，有的校園網路直接發公開的 IP
+export function lanOnly(d: Description): Description {
+  return { ...d, candidates: d.candidates.filter((c) => isLan(c.address)) };
+}
+
 // ── SDP 解析 ────────────────────────────────────────────────────────────────
 
 export function parseSdp(sdp: string, answer: boolean): Description {
