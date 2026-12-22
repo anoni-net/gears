@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { assess } from "../../src/tools/email/assess.ts";
-import { decodeWords, looksLikeEmail, parseAddress, parseEmail } from "../../src/tools/email/parse.ts";
+import { decodeWords, looksLikeEmail, parseAddress, parseAuth, parseEmail } from "../../src/tools/email/parse.ts";
 import { LEGIT_EML, PDF_BYTES, PHISH_EML } from "../helpers/emails.ts";
 
 const enc = new TextEncoder();
@@ -80,4 +80,65 @@ test("內文的純文字：有 text/plain 用它，只有 HTML 時拿掉標籤�
   const text = parseEmail(html).text;
   expect(text).toBe("第一段 A&B\n第二段\n換行 <tag>");
   for (const hidden of ["TITLE-HIDDEN", "SCRIPT-HIDDEN", "COMMENT-HIDDEN", "color:red", "track.example.com"]) expect(text).not.toContain(hidden);
+});
+
+// 寄件驗證只看最上面那一筆，記下結果的伺服器要跟收下信的那一台對得上才寫通過
+const RECEIVED = "Received: from out.example.com (out.example.com [192.0.2.9]) by mx.example.net with ESMTPS; Mon, 07 Dec 2026 10:00:00 +0800";
+const PASS_ORG = "dmarc=pass header.from=bank.example; spf=pass smtp.mailfrom=bank.example";
+const judge = (...lines: string[]) => assess(parseEmail([...lines, "Subject: x", "", "hello", ""].join("\r\n")));
+const FROM = "From: Bank <service@bank.example>";
+
+test("驗證結果由收下信的伺服器記下時才寫通過", () => {
+  // Postfix 這類伺服器：紀錄在自己的 Received 上面，每一項檢查各一筆
+  const split = judge("Authentication-Results: mx.example.net; dkim=none", "Authentication-Results: mx.example.net; dmarc=pass header.from=bank.example", RECEIVED, FROM);
+  expect(split).toMatchObject({ verdict: "pass", authserv: "mx.example.net", receiver: "mx.example.net" });
+  // 紀錄在 Received 下面、經過內部的另一台伺服器
+  expect(judge("Received: from mx.example.net by store.example.net with LMTP; Mon, 07 Dec 2026 10:00:01 +0800", RECEIVED, `Authentication-Results: mx.example.net; ${PASS_ORG}`, FROM).verdict).toBe("pass");
+  expect(judge(RECEIVED, `Authentication-Results: mx.other.example; ${PASS_ORG}`, FROM)).toMatchObject({ verdict: "unconfirmed", authserv: "mx.other.example", receiver: "mx.example.net" });
+  // 沒有 Received 就沒有東西可以比對
+  expect(judge(`Authentication-Results: mx.example.net; ${PASS_ORG}`, FROM)).toMatchObject({ verdict: "unconfirmed", receiver: undefined });
+  // 對不上時，沒有通過的結果照樣提醒
+  expect(judge(RECEIVED, "Authentication-Results: mx.other.example; dmarc=fail header.from=bank.example", FROM).verdict).toBe("fail");
+});
+
+test("Gmail 與微軟的郵件服務的寫法", () => {
+  const gmail = "Received: by 2002:a05:6a10:1234:b0:1 with SMTP id a1; Mon, 07 Dec 2026 10:00:01 +0800";
+  expect(judge(gmail, "Received: from out.example.com by mx.google.com with ESMTPS id x1; Mon, 07 Dec 2026 10:00:00 +0800", `Authentication-Results: mx.google.com; ${PASS_ORG}`, FROM).verdict).toBe("pass");
+  expect(judge(gmail, `Authentication-Results: mx.example.net; ${PASS_ORG}`, FROM).verdict).toBe("unconfirmed");
+
+  const outlook = "Received: from A.eurprd01.prod.outlook.com (2603:10a6::1) by B.eurprd01.prod.outlook.com with HTTPS; Mon, 07 Dec 2026 10:00:00 +0000";
+  const unnamed = "Authentication-Results: spf=pass (sender IP is 192.0.2.9) smtp.mailfrom=bank.example; dkim=pass (signature was verified) header.d=bank.example;dmarc=pass action=none header.from=bank.example;compauth=pass reason=100";
+  const ms = judge(outlook, unnamed, FROM);
+  expect(ms).toMatchObject({ verdict: "pass", authserv: "outlook.com" });
+  expect(ms.checks.map((c) => c.method)).toEqual(["spf", "dkim", "dmarc"]);
+  expect(judge(RECEIVED, unnamed, FROM)).toMatchObject({ verdict: "unconfirmed", authserv: undefined });
+});
+
+test("最上面那一筆沒有結果時不往下找，ARC 不當成依據", () => {
+  const lower = `Authentication-Results: mx.example.net; ${PASS_ORG}`;
+  expect(judge(RECEIVED, "Authentication-Results: mx.example.net; none", lower, FROM).verdict).toBe("unrecorded");
+  expect(judge(RECEIVED, "Authentication-Results: mx.example.net; dkim=none (message not signed)", lower, FROM).verdict).toBe("unclear");
+  expect(judge(RECEIVED, "Authentication-Results: mx.example.net 1; spf/1=fail smtp.mailfrom=bank.example", lower, FROM).verdict).toBe("fail");
+  expect(judge(RECEIVED, `ARC-Authentication-Results: i=1; mx.example.net; ${PASS_ORG}`, FROM).verdict).toBe("unrecorded");
+});
+
+test("DMARC 通過的是別的網域時不算這個寄件人通過", () => {
+  const other = "Authentication-Results: mx.example.net; dmarc=pass header.from=other.example; dkim=pass header.d=other.example";
+  expect(judge(RECEIVED, other, FROM).verdict).toBe("unclear");
+  expect(judge(RECEIVED, "Authentication-Results: mx.example.net; dmarc=pass", FROM).verdict).toBe("unclear");
+  expect(judge(RECEIVED, "Authentication-Results: mx.example.net; dmarc=pass header.from=one.co.il", "From: a@two.co.il").verdict).toBe("unclear");
+});
+
+test("不只一個寄件人時提醒", () => {
+  const two = judge(RECEIVED, "Authentication-Results: mx.example.net; dmarc=pass header.from=other.example", "From: a@other.example", FROM);
+  expect(two.notes).toContainEqual({ code: "multiple-from", value: "service@bank.example", other: "a@other.example" });
+  expect(judge(RECEIVED, "From: a@other.example, b@bank.example").notes.map((n) => n.code)).toContain("multiple-from");
+});
+
+test("驗證結果的註解與引號裡的分號不會被當成另一項結果", () => {
+  const r = parseAuth('mx.example.net; spf=fail (domain of "a; dmarc=pass header.from=bank.example (x)" b) smtp.mailfrom="c; dmarc=pass header.from=bank.example"; dkim=none');
+  expect(r.authserv).toBe("mx.example.net");
+  expect(r.results.map((x) => [x.method, x.result])).toEqual([["spf", "fail"], ["dkim", "none"]]);
+  // 沒有結束的括號：後面的都不看
+  expect(parseAuth("mx.example.net; spf=fail (oops; dmarc=pass").results.map((x) => x.method)).toEqual(["spf"]);
 });

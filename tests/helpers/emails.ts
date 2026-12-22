@@ -8,7 +8,7 @@ export const PDF_BYTES = "%PDF-1.4\n% attachment\n";
 // 內文是 quoted-printable，附件的檔名用 RFC 2231 編碼
 export const LEGIT_EML = [
   "Delivered-To: reader@example.net",
-  "Received: by 2002:a05:6a10:1234 with SMTP id abc;",
+  "Received: from mx.example.net by store.example.net with LMTP id abc;",
   "        Thu, 16 Oct 2026 02:05:10 -0700 (PDT)",
   "ARC-Authentication-Results: i=1; mx.example.net;",
   "       dkim=pass header.i=@news.example.org header.s=s1;",

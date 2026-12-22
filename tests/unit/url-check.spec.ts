@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { cleanUrl, isShortener, parseUrl } from "../../src/tools/url-check/clean.ts";
-import { hostFacts, punycodeDecode, registrableDomain } from "../../src/tools/url-check/host.ts";
+import { hostFacts, punycodeDecode, registrableDomain, sameSite } from "../../src/tools/url-check/host.ts";
 import { findScam, parseScamList } from "../../src/tools/url-check/scam-list.ts";
 
 const url = (s: string) => {
@@ -76,4 +76,13 @@ test("165 清單：比對主機名與它的上層網域", () => {
   expect(findScam("bar.netlify.app", list)).toBeNull();
   expect(findScam("example.top", list)).toBeNull();
   expect(findScam("anoni.net", list)).toBeNull();
+});
+
+test("同一個註冊人的網域：國碼網域的後綴不在表裡時，只有子網域才算", () => {
+  expect(sameSite("mail.example.org", "news.example.org")).toBe(true);
+  expect(sameSite("a.example.com.tw", "b.example.com.tw")).toBe(true);
+  expect(sameSite("one.com.tw", "two.com.tw")).toBe(false);
+  expect(sameSite("mail.example.co.il", "example.co.il")).toBe(true);
+  expect(sameSite("one.co.il", "two.co.il")).toBe(false);
+  expect(sameSite("notexample.org", "example.org")).toBe(false);
 });

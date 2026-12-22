@@ -6,4 +6,4 @@ export const callout = (kind: CalloutKind = "info") => (kind === "info" ? "callo
 
 // 寄件驗證、下載的軟體驗證這類檢查的結果：通過是完成，沒有通過是危險，不明確要讀者判斷，沒有紀錄是說明
 export const verdictCallout = (verdict: string) =>
-  callout(verdict === "pass" ? "ok" : verdict === "fail" ? "danger" : verdict === "unclear" ? "warn" : "info");
+  callout(verdict === "pass" ? "ok" : verdict === "fail" ? "danger" : verdict === "unclear" || verdict === "unconfirmed" ? "warn" : "info");

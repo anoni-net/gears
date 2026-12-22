@@ -3,7 +3,7 @@ import { t, tDynamic } from "../i18n/index.ts";
 import { tray } from "../state.ts";
 import { type Assessment, type Note, assess } from "../tools/email/assess.ts";
 import { type Message, parseEmail } from "../tools/email/parse.ts";
-import { hostFacts, registrableDomain } from "../tools/url-check/host.ts";
+import { hostFacts, sameSite } from "../tools/url-check/host.ts";
 import { findScam } from "../tools/url-check/scam-list.ts";
 import type { TimeValue } from "../tools/verify/times.ts";
 import type { CreateToolProps } from "./types.ts";
@@ -31,8 +31,12 @@ export function verdictTitle(a: Pick<Assessment, "verdict">): string {
   return tDynamic(`email.verdict.${a.verdict}.title`);
 }
 
-export function verdictDetail(a: Pick<Assessment, "verdict" | "domain">): string {
-  return tDynamic(`email.verdict.${a.verdict}.detail`, { domain: a.domain ?? t("email.unknownDomain") });
+export function verdictDetail(a: Pick<Assessment, "verdict" | "domain" | "authserv" | "receiver">): string {
+  return tDynamic(`email.verdict.${a.verdict}.detail`, {
+    domain: a.domain ?? t("email.unknownDomain"),
+    server: a.authserv ?? t("email.unknownServer"),
+    receiver: a.receiver ?? t("email.unknownServer"),
+  });
 }
 
 const hostOf = (url: string) => {
@@ -134,7 +138,7 @@ function Result({ msg, onOpenTool }: { msg: Message; onOpenTool: CreateToolProps
             {msg.links.map((url) => {
               const host = hostOf(url);
               const hit = scams && host ? findScam(host, scams) : null;
-              const other = a.domain && host && registrableDomain(host) !== registrableDomain(a.domain);
+              const other = a.domain && host && !sameSite(host, a.domain);
               return (
                 <li key={url}>
                   <span class="email-link-host">
@@ -197,7 +201,7 @@ function Result({ msg, onOpenTool }: { msg: Message; onOpenTool: CreateToolProps
       {a.checks.length ? (
         <details class="verify-details">
           <summary>{t("email.section.auth")}</summary>
-          <p class="hint">{t("email.authNote", { server: a.authserv ?? "-" })}</p>
+          <p class="hint">{t("email.authNote", { server: a.authserv ?? t("email.unknownServer") })}</p>
           <ul>
             {a.checks.map((c, i) => (
               <li key={i}>

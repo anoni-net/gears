@@ -72,6 +72,8 @@ export interface EmailEvidence {
   subject?: string;
   verdict: Verdict;
   domain?: string;
+  authserv?: string;
+  receiver?: string;
   notes: Note[];
   attachments: { name: string; type: string; data: Uint8Array }[];
 }
@@ -422,7 +424,7 @@ function examineEmail(ev: Evidence, bytes: Uint8Array) {
   for (const r of msg.replyTo) addPerson(ev, "reply-to", who(r));
   for (const r of msg.to) addPerson(ev, "recipient", who(r));
   addUnique(ev.software, msg.mailer);
-  ev.email = { subject: msg.subject, verdict: a.verdict, domain: a.domain, notes: a.notes, attachments: msg.attachments };
+  ev.email = { subject: msg.subject, verdict: a.verdict, domain: a.domain, authserv: a.authserv, receiver: a.receiver, notes: a.notes, attachments: msg.attachments };
 }
 
 // --- ProofMode 的證明檔 ---
