@@ -19,7 +19,7 @@ async function check(pdf: Uint8Array, roots: Uint8Array[]) {
   const ev = await examine(pdf, "pdf");
   const sig = ev.signatures[0]!;
   expect(sig.subFilter).toBe("adbe.pkcs7.detached");
-  return verifyPdfSignature(pdf, { byteRange: sig.byteRange!, contents: sig.contents! }, { roots, intermediates: [] });
+  return verifyPdfSignature(pdf, { subFilter: sig.subFilter, byteRange: sig.byteRange!, contents: sig.contents! }, { roots, intermediates: [] });
 }
 
 test("簽章正確、憑證鏈接到內建的根憑證", async () => {
@@ -46,7 +46,7 @@ test("自己做的根憑證簽的，搭配完整的 GRCA 信任清單，仍然�
   const pdf = await signedPdf(leaf);
   const sig = (await examine(pdf, "pdf")).signatures[0]!;
   const trust = { roots: pemToDer(readFileSync("src/tools/verify/pdf-trust/grca-roots.pem", "utf8")), intermediates: pemToDer(readFileSync("src/tools/verify/pdf-trust/gpki-cas.pem", "utf8")) };
-  const result = await verifyPdfSignature(pdf, { byteRange: sig.byteRange!, contents: sig.contents! }, trust);
+  const result = await verifyPdfSignature(pdf, { subFilter: sig.subFilter, byteRange: sig.byteRange!, contents: sig.contents! }, trust);
   expect(result).toMatchObject({ signature: "valid", chain: "untrusted" });
   expect(result.root).toBeUndefined();
 });
@@ -57,11 +57,11 @@ test("簽署者由中繼憑證簽發，中繼憑證在內建的清單裡：接�
   const leaf = await makeCert({ cn: "測試簽署人", issuer: mid, serial: 4, from: new Date(now - day), to: new Date(now + 365 * day) });
   const pdf = await signedPdf(leaf);
   const sig = (await examine(pdf, "pdf")).signatures[0]!;
-  const result = await verifyPdfSignature(pdf, { byteRange: sig.byteRange!, contents: sig.contents! }, { roots: [root.der], intermediates: [mid.der] });
+  const result = await verifyPdfSignature(pdf, { subFilter: sig.subFilter, byteRange: sig.byteRange!, contents: sig.contents! }, { roots: [root.der], intermediates: [mid.der] });
   expect(result.chain).toBe("trusted");
   expect(result.root).toContain("CN=Gears Test Root");
   // 少了中繼憑證就接不到
-  expect((await verifyPdfSignature(pdf, { byteRange: sig.byteRange!, contents: sig.contents! }, { roots: [root.der], intermediates: [] })).chain).toBe("untrusted");
+  expect((await verifyPdfSignature(pdf, { subFilter: sig.subFilter, byteRange: sig.byteRange!, contents: sig.contents! }, { roots: [root.der], intermediates: [] })).chain).toBe("untrusted");
 });
 
 test("簽完之後內容被改過", async () => {
@@ -83,7 +83,7 @@ async function tsaSetup() {
 
 async function verify(pdf: Uint8Array, trust: TrustStore) {
   const sig = (await examine(pdf, "pdf")).signatures[0]!;
-  return verifyPdfSignature(pdf, { byteRange: sig.byteRange!, contents: sig.contents! }, trust);
+  return verifyPdfSignature(pdf, { subFilter: sig.subFilter, byteRange: sig.byteRange!, contents: sig.contents! }, trust);
 }
 
 test("附在簽章上的時間戳記：時間戳記服務接到內建的根憑證", async () => {
@@ -160,7 +160,7 @@ test("整份文件的時間戳記：蓋完之後內容被改過", async () => {
 async function verifyWithDss(pdf: Uint8Array, trust: TrustStore) {
   const ev = await examine(pdf, "pdf");
   const sig = ev.signatures[0]!;
-  return verifyPdfSignature(pdf, { byteRange: sig.byteRange!, contents: sig.contents!, dss: ev.dss }, trust);
+  return verifyPdfSignature(pdf, { subFilter: sig.subFilter, byteRange: sig.byteRange!, contents: sig.contents!, dss: ev.dss }, trust);
 }
 
 test("撤銷狀態：簽章裡附的 OCSP 回應，由簽發者簽的", async () => {
@@ -402,12 +402,55 @@ test("簽署的範圍：起點不是檔案開頭，或空隙裡不只有 /Conten
   const trust = { roots: [root.der], intermediates: [] };
 
   // 起點往後移：前面的位元組沒被簽到
-  expect(await verifyPdfSignature(pdf, { byteRange: [8, b - 8, c, d], contents: sig.contents! }, trust)).toMatchObject({ signature: "unsupported", integrity: "unknown" });
+  expect(await verifyPdfSignature(pdf, { subFilter: sig.subFilter, byteRange: [8, b - 8, c, d], contents: sig.contents! }, trust)).toMatchObject({ signature: "unsupported", integrity: "unknown" });
 
   // 空隙裡 /Contents 後面多了別的東西：把補零的尾巴換成另一個物件，簽署的範圍一個位元組都沒動
   const tampered = pdf.slice();
   const extra = new TextEncoder().encode("> /X <");
   tampered.set(extra, c - 1 - extra.length - 8);
   expect(gapIsContents(tampered, sig.byteRange!, sig.contents!)).toBe(false);
-  expect(await verifyPdfSignature(tampered, { byteRange: [a, b, c, d], contents: sig.contents! }, trust)).toMatchObject({ signature: "invalid", integrity: "changed" });
+  expect(await verifyPdfSignature(tampered, { subFilter: sig.subFilter, byteRange: [a, b, c, d], contents: sig.contents! }, trust)).toMatchObject({ signature: "invalid", integrity: "changed" });
+});
+
+// 照 /SubFilter 規定的方式確認簽的是這份 PDF
+test("簽章帶著另一份內容：算成驗不過，不列簽署者", async () => {
+  const { root, leaf } = await setup();
+  const trust = { roots: [root.der], intermediates: [] };
+  const attach = new TextEncoder().encode("Content-Type: text/plain\r\n\r\nhello");
+  for (const subFilter of ["adbe.pkcs7.detached", "ETSI.CAdES.detached", "adbe.pkcs7.sha1", "ETSI.RFC3161"]) {
+    const result = await verify(await signedPdf(leaf, { subFilter, attach }), trust);
+    expect(result, subFilter).toMatchObject({ integrity: "other-content", signature: "invalid", chain: "not-checked" });
+    expect(result.signer, subFilter).toBeUndefined();
+  }
+  // 內容剛好是簽署範圍的 SHA-1，格式卻寫成 detached，一樣不接受
+  expect(await verify(await signedPdf(leaf, { attach: "sha1" }), trust)).toMatchObject({ integrity: "other-content", signature: "invalid" });
+  // 二十個位元組、但不是這份 PDF 的 SHA-1
+  expect(await verify(await signedPdf(leaf, { subFilter: "adbe.pkcs7.sha1", attach: new Uint8Array(20) }), trust)).toMatchObject({ integrity: "changed", signature: "invalid" });
+});
+
+test("ETSI.CAdES.detached 與 adbe.pkcs7.sha1 的正常簽章照樣通過，改過就驗不過", async () => {
+  const { root, leaf } = await setup();
+  const trust = { roots: [root.der], intermediates: [] };
+  for (const opts of [{ subFilter: "ETSI.CAdES.detached" }, { subFilter: "adbe.pkcs7.sha1", attach: "sha1" }] as const) {
+    expect(await verify(await signedPdf(leaf, opts), trust), opts.subFilter).toMatchObject({ integrity: "intact", signature: "valid", chain: "trusted" });
+    expect(await verify(await signedPdf(leaf, { ...opts, tamper: true }), trust), opts.subFilter).toMatchObject({ integrity: "changed", signature: "invalid" });
+  }
+});
+
+test("認不得或沒有寫 /SubFilter 時不驗證，時間戳記放在一般簽章的格式裡也不採信", async () => {
+  const { root, leaf } = await setup();
+  const trust = { roots: [root.der], intermediates: [] };
+  for (const subFilter of ["Example.Custom", null, "adbe.pkcs7.sha1"]) {
+    expect(await verify(await signedPdf(leaf, { subFilter }), trust), String(subFilter)).toMatchObject({ integrity: "unknown", signature: "unsupported", chain: "not-checked" });
+  }
+  const { tsaRoot, tsa } = await tsaSetup();
+  const stamped = await signedPdf(tsa, { document: true, subFilter: "adbe.pkcs7.detached" });
+  expect(await verify(stamped, { roots: [tsaRoot.der], intermediates: [] })).toMatchObject({ integrity: "other-content", signature: "invalid" });
+});
+
+test("/Contents 寫成一般字串時不接受", () => {
+  const text = (s: string) => new TextEncoder().encode(s);
+  expect(gapIsContents(text("AA<4142>BB"), [0, 2, 8, 2], text("AB"))).toBe(true);
+  expect(gapIsContents(text("AA(AB)BB"), [0, 2, 6, 2], text("AB"))).toBe(false);
+  expect(gapIsContents(text("AA(AB) /X (C)BB"), [0, 2, 13, 2], text("AB"))).toBe(false);
 });

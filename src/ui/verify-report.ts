@@ -107,6 +107,7 @@ function signatureLines(c: PdfSignatureCheck): string[] {
     return out;
   }
   if (c.integrity === "changed") out.push(t("verify.pdfsig.changed"));
+  else if (c.integrity === "other-content") out.push(t("verify.pdfsig.other-content"));
   else out.push(tDynamic(`verify.pdfsig.signature.${c.signature}`));
   if (c.signer) out.push(t("verify.pdfsig.signer", { value: c.signer }));
   if (c.issuer) out.push(t("verify.pdfsig.issuer", { value: c.issuer }));

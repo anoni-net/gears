@@ -130,6 +130,9 @@ export interface SignOptions {
   signedAt?: Date;
   tamper?: boolean;
   timestamp?: { tsa: TestCert; at: Date; wrong?: boolean }; // 附在簽章上的時間戳記，wrong 時雜湊值對不上
+  subFilter?: string | null; // 換掉 /SubFilter，null 是不寫
+  // CMS 自己帶著內容（eContent）：sha1 是 adbe.pkcs7.sha1 的寫法（簽署範圍的 SHA-1），給位元組就是另一份內容
+  attach?: "sha1" | Uint8Array;
   document?: boolean; // 整份文件的時間戳記：signer 是時間戳記服務，時間取 timestamp.at
   // 撤銷資料放在簽章裡（adbe-revocationInfoArchival）或文件的 /DSS
   revocation?: { where: "cms" | "dss"; ocsps?: Uint8Array[]; crls?: Uint8Array[]; certs?: Uint8Array[] };
@@ -142,7 +145,7 @@ export async function signedPdf(signer: TestCert, opts: SignOptions = {}): Promi
   const sig = doc.context.obj({
     Type: "Sig",
     Filter: "Adobe.PPKLite",
-    SubFilter: opts.document ? "ETSI.RFC3161" : "adbe.pkcs7.detached",
+    ...(opts.subFilter === null ? {} : { SubFilter: opts.subFilter ?? (opts.document ? "ETSI.RFC3161" : "adbe.pkcs7.detached") }),
     ByteRange: [0, PLACEHOLDER, PLACEHOLDER, PLACEHOLDER],
     Contents: PDFHexString.of("0".repeat(CONTENTS_SIZE * 2)),
     Name: "Test Signer",
@@ -168,9 +171,10 @@ export async function signedPdf(signer: TestCert, opts: SignOptions = {}): Promi
   const data = new Uint8Array(range[1]! + range[3]!);
   data.set(out.subarray(0, contentsAt), 0);
   data.set(out.subarray(contentsEnd), contentsAt);
-  const digest = await subtle.digest("SHA-256", data);
+  const content = opts.attach === "sha1" ? new Uint8Array(await subtle.digest("SHA-1", data)) : opts.attach;
+  const digest = await subtle.digest("SHA-256", (content ?? data).slice());
 
-  const cms = opts.document ? new Uint8Array((await timestampToken(signer, data, opts.timestamp?.at ?? new Date())).toBER(false)) : await detached(signer, digest, opts);
+  const cms = opts.document ? new Uint8Array((await timestampToken(signer, data, opts.timestamp?.at ?? new Date())).toBER(false)) : await cmsOf(signer, digest, opts, content);
   const hexCms = [...cms].map((b) => b.toString(16).padStart(2, "0")).join("").padEnd(CONTENTS_SIZE * 2, "0");
   out.set(new TextEncoder().encode(hexCms), contentsAt + 1);
 
@@ -188,10 +192,12 @@ function archival(rev: NonNullable<SignOptions["revocation"]>) {
   return new pkijs.Attribute({ type: "1.2.840.113583.1.1.8", values: [new asn1js.Sequence({ value })] });
 }
 
-async function detached(signer: TestCert, digest: ArrayBuffer, opts: SignOptions): Promise<Uint8Array> {
+async function cmsOf(signer: TestCert, digest: ArrayBuffer, opts: SignOptions, content?: Uint8Array): Promise<Uint8Array> {
+  const encap = new pkijs.EncapsulatedContentInfo({ eContentType: "1.2.840.113549.1.7.1" });
+  if (content) encap.eContent = new asn1js.OctetString({ valueHex: content.slice().buffer });
   const signed = new pkijs.SignedData({
     version: 1,
-    encapContentInfo: new pkijs.EncapsulatedContentInfo({ eContentType: "1.2.840.113549.1.7.1" }),
+    encapContentInfo: encap,
     signerInfos: [
       new pkijs.SignerInfo({
         version: 1,

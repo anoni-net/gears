@@ -25,7 +25,7 @@ export async function checkPdfSignatures(bytes: Uint8Array, signatures: Signatur
       continue;
     }
     try {
-      sig.check = await verifyPdfSignature(bytes, { byteRange: sig.byteRange, contents: sig.contents, dss }, await (trust ??= loadTrust()));
+      sig.check = await verifyPdfSignature(bytes, { subFilter: sig.subFilter, byteRange: sig.byteRange, contents: sig.contents, dss }, await (trust ??= loadTrust()));
     } catch {
       sig.check = { integrity: "unknown", signature: "unsupported", chain: "not-checked" };
     }
