@@ -636,6 +636,7 @@ export const en: Record<MessageKey, string> = {
   "remote.call.decline": "Decline",
   "remote.call.connecting": "Connecting the call…",
   "remote.call.live": "In a call",
+  "remote.call.lost": "Connection lost. Reconnecting…",
   "remote.call.hangUp": "Hang up",
   "remote.call.micOff": "Mute microphone",
   "remote.call.micOn": "Unmute microphone",

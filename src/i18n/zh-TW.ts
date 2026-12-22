@@ -646,6 +646,7 @@ export const zhTW = {
   "remote.call.decline": "拒絕",
   "remote.call.connecting": "正在建立通話…",
   "remote.call.live": "通話中",
+  "remote.call.lost": "連線中斷，正在重新接上…",
   "remote.call.hangUp": "掛斷",
   "remote.call.micOff": "關閉麥克風",
   "remote.call.micOn": "開啟麥克風",

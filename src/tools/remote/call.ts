@@ -7,6 +7,7 @@
 // - TURN 的帳密在邀請送出、按下接聽時才向伺服器要，30 分鐘到期。到期之後 Cloudflare 與 coturn 都會中斷
 //   還在使用的連線，所以通話中每 20 分鐘兩端各換一組，重新蒐集候選（ICE restart），換好之前沿用原本的線路，
 //   畫面不會中斷
+// - 通話中線路斷掉時用同一個做法重新接上，接不回來才結束
 // - policy 是 relay：只經過 TURN，兩端看不到彼此的 IP，Cloudflare 看得到兩端的 IP、時間與資料量
 // - onion 版、沒有 WebRTC 或相機 API 的瀏覽器、伺服器沒有發 TURN 時不能打，收到邀請時回 bye 加上
 //   unsupported，對方的畫面上才說得清楚
@@ -25,6 +26,11 @@ export const KEEP_ALIVE = 10 * 60_000;
 // 通話中多久換一組 TURN 的帳密，要比帳密的效期（server/main.ts 的 ttl）短。換不到時隔 RENEW_RETRY 再試
 export const RENEW = 20 * 60_000;
 const RENEW_RETRY = 60_000;
+// 通話中線路斷了（中繼故障、換了網路）：等一下看會不會自己恢復，沒有就換一組帳密重新接，隔一段時間再試，
+// 超過 RECOVER_LIMIT 才結束通話
+const RECOVER_WAIT = 2_000;
+const RECOVER_RETRY = 8_000;
+const RECOVER_LIMIT = 40_000;
 const testRenew = () => (globalThis as { __gearsCallRenew?: number }).__gearsCallRenew; // 瀏覽器測試用
 
 export type CallEnd = "self" | "peer" | "declined" | "cancelled" | "noAnswer" | "unsupported" | "media" | "failed";
@@ -36,6 +42,7 @@ export interface CallView {
   remote: MediaStream | null;
   mic: boolean;
   cam: boolean;
+  lost: boolean; // 通話中線路斷了，正在重新接上
 }
 
 type GetMedia = (constraints: MediaStreamConstraints) => Promise<MediaStream>;
@@ -68,6 +75,8 @@ interface Active {
   beat?: ReturnType<typeof setInterval>;
   renew?: ReturnType<typeof setTimeout>;
   ice?: Promise<Ice>; // 這一通的 TURN 帳密
+  lost?: number; // 線路從什麼時候斷的
+  recover?: ReturnType<typeof setTimeout>;
 }
 
 // 一個連線上的通話。onChange 收到目前的狀態，結束時 view 是 null、附上原因
@@ -98,7 +107,7 @@ export class CallDesk {
     const c = this.call;
     if (!c) return null;
     const enabled = (kind: "audio" | "video") => !!c.local?.getTracks().some((t) => t.kind === kind && t.enabled);
-    return { mine: c.mine, state: c.state, local: c.local, remote: c.remote, mic: enabled("audio"), cam: enabled("video") };
+    return { mine: c.mine, state: c.state, local: c.local, remote: c.remote, mic: enabled("audio"), cam: enabled("video"), lost: !!c.lost };
   }
 
   // 發起通話。取得相機與麥克風之後才送出邀請
@@ -251,9 +260,34 @@ export class CallDesk {
         if (c.mine) this.renewLater(c, testRenew() ?? RENEW);
         this.disarm();
         this.emit();
+      } else if (c.state === "live") {
+        if (pc.connectionState === "connected") this.recovered(c);
+        else if (pc.connectionState === "disconnected" || pc.connectionState === "failed") this.recover(c);
       } else if (pc.connectionState === "failed") this.end("failed", true);
     });
     return true;
+  }
+
+  // 線路斷了。發起的一端重新接，另一端等它的 offer，兩端都數時間，太久就結束
+  private recover(c: Active) {
+    if (c.lost) return;
+    c.lost = Date.now();
+    this.emit();
+    const again = () => {
+      if (this.call !== c || !c.lost) return;
+      const left = c.lost + RECOVER_LIMIT - Date.now();
+      if (left <= 0) return this.end("failed", true);
+      if (c.mine) void this.renew(c).catch(() => false);
+      c.recover = setTimeout(again, Math.min(RECOVER_RETRY, left));
+    };
+    c.recover = setTimeout(again, RECOVER_WAIT);
+  }
+
+  private recovered(c: Active) {
+    if (!c.lost) return;
+    clearTimeout(c.recover);
+    c.lost = undefined;
+    this.emit();
   }
 
   // 換一組新的帳密。發起的一端重新蒐集候選、送新的 offer，另一端收到之後也換一組再回應（answer）
@@ -337,6 +371,7 @@ export class CallDesk {
     this.disarm();
     clearInterval(c.beat);
     clearTimeout(c.renew);
+    clearTimeout(c.recover);
     this.call = null;
     if (notify) this.signals.send({ t: "bye", n: c.n });
     c.local?.getTracks().forEach((t) => t.stop());

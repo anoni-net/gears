@@ -423,7 +423,7 @@ export function RemoteTool(_props: CreateToolProps) {
     return (
       <>
         <p role="status" data-testid="remote-call-status" data-state={call.state}>
-          {t(`remote.call.${call.state}`)}
+          {call.lost ? t("remote.call.lost") : t(`remote.call.${call.state}`)}
         </p>
         <div class="remote-videos">
           {call.remote ? <CallVideo stream={call.remote} label={t("remote.call.remote")} testid="remote-video-peer" /> : null}
