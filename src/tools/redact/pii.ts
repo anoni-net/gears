@@ -1,3 +1,4 @@
+import { Taken } from "../../core/ranges.ts";
 import type { Box } from "./index.ts";
 
 // 文字辨識的結果裡，找出看起來像個資的部分：電話、Email、身分證與居留證號碼、
@@ -26,9 +27,11 @@ export interface LineText {
   boxes: (Box | null)[];
 }
 
-// 順序有意義：前面的先比對，對到的字不再給後面的規則
+// 順序有意義：前面的先比對，對到的字不再給後面的規則。
+// 開頭是重複的規則要有上限：沒有的話，一長串符合前半段、後半段對不上的字，會從每個位置重新比對到底，
+// 二十萬個字要三十幾秒（tests/unit/text-speed.spec.ts）。Email 的 @ 前面規格上最多 64 個字
 const PATTERNS: [PiiKind, RegExp][] = [
-  ["email", /[\w.+-]+@[\w-]+(\.[\w-]+)+/g],
+  ["email", /[\w.+-]{1,64}@[\w-]+(\.[\w-]+)+/g],
   ["url", /\b(https?:\/\/|www\.)\S+/gi],
   // 台灣的身分證與居留證：英文字母加 9 碼數字。香港身分證：一到兩個英文字母、6 碼數字，括號裡一碼檢查碼
   ["id", /\b[A-Z][12ABCD89]\d{8}\b|\b[A-Z]{1,2}\d{6}\([0-9A]\)/g],
@@ -42,7 +45,7 @@ const PATTERNS: [PiiKind, RegExp][] = [
   // 手機（09 開頭）、市話（0 開頭加區碼）、國際碼，以及香港、澳門的 8 碼
   ["phone", /(\+\d{1,3}[ -]?)?\(?0?\d{1,4}\)?[ -]?\d{3,4}[ -]?\d{3,4}/g],
   // 部分遮住的手機號碼，例如訂單上的「0966***218」，剩下的幾碼加上前後文仍然認得出人
-  ["phone", /\b09\d{2}[ -]?(?=[\d -]*\*)[\d*]{3}[ -]?[\d*]{3}(?![\d*])/g],
+  ["phone", /\b09\d{2}[ -]?(?=[\d -]{0,6}\*)[\d*]{3}[ -]?[\d*]{3}(?![\d*])/g],
   ["handle", /(^|[^\w])@[A-Za-z0-9_.]{3,}/g],
   ["number", /\d{8,}/g],
 ];
@@ -71,7 +74,7 @@ function union(boxes: Box[]): Box {
 // 一段文字裡的個資，寫作習慣檢查（src/tools/writing-style/）也用這份規則
 export function findPiiInText(text: string): { kind: PiiKind; start: number; end: number; text: string }[] {
   const found: { kind: PiiKind; start: number; end: number; text: string }[] = [];
-  const taken = (start: number, end: number) => found.some((f) => f.start < end && f.end > start);
+  const taken = new Taken(text.length);
   for (const [kind, pattern] of PATTERNS) {
     for (const m of text.matchAll(pattern)) {
       let match = m[0];
@@ -85,7 +88,8 @@ export function findPiiInText(text: string): { kind: PiiKind; start: number; end
       if (kind === "plate" && notPlate(match)) continue;
       const trimmed = match.trimEnd();
       const end = start + trimmed.length;
-      if (taken(start, end)) continue;
+      if (taken.overlaps(start, end)) continue;
+      taken.add(start, end);
       found.push({ kind, start, end, text: trimmed });
     }
   }
@@ -128,6 +132,11 @@ export function findPiiInLineTexts(lines: LineText[], normalize = (text: string)
     );
   const found: { line: number; start: number; end: number; kind: PiiKind; text: string }[] = [];
   const across: typeof found = [];
+  const byLine = new Map<number, typeof found>();
+  const cross = (x: (typeof found)[number]) => {
+    across.push(x);
+    byLine.set(x.line, [...(byLine.get(x.line) ?? []), x]);
+  };
   for (let i = 0; i + 1 < lines.length; i++) {
     const a = texts[i]!.trimEnd();
     const b = texts[i + 1]!.trimStart();
@@ -139,13 +148,13 @@ export function findPiiInLineTexts(lines: LineText[], normalize = (text: string)
       const tail = m.end - a.length;
       if (conflicts(i, m.kind, m.start, a.length)) continue;
       const text = lines[i]!.text.slice(m.start, a.length) + lines[i + 1]!.text.slice(lead, lead + tail);
-      across.push({ line: i, start: m.start, end: a.length, kind: m.kind, text });
-      across.push({ line: i + 1, start: lead, end: lead + tail, kind: m.kind, text });
+      cross({ line: i, start: m.start, end: a.length, kind: m.kind, text });
+      cross({ line: i + 1, start: lead, end: lead + tail, kind: m.kind, text });
     }
   }
   perLine.forEach((matches, i) => {
     for (const m of matches) {
-      if (across.some((x) => x.line === i && x.start < m.end && m.start < x.end)) continue;
+      if (byLine.get(i)?.some((x) => x.start < m.end && m.start < x.end)) continue;
       found.push({ line: i, start: m.start, end: m.end, kind: m.kind, text: lines[i]!.text.slice(m.start, m.end) });
     }
   });

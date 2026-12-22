@@ -154,11 +154,19 @@ function splitList(value: string): string[] {
   return out.map((s) => s.trim()).filter(Boolean);
 }
 
+// @ 的前後都要有字
+const hasAt = (word: string) => word.slice(1, -1).includes("@");
+
 export function parseAddress(text: string): Address | undefined {
-  const angle = /^(.*)<\s*([^<>\s]+@[^<>\s]+)\s*>\s*$/.exec(text.trim());
-  const address = angle ? angle[2]! : /([^\s<>"]+@[^\s<>"]+)/.exec(text)?.[1];
+  // 「名稱 <地址>」取最後一個角括號，否則取第一個帶著 @ 的字。不用一條正規表示式比對整段：
+  // 沒有 @ 的長字串會從每個位置重新比對到底
+  const value = text.trim();
+  const open = value.endsWith(">") ? value.lastIndexOf("<") : -1;
+  const inner = open >= 0 ? value.slice(open + 1, -1).trim() : "";
+  const angle = hasAt(inner) && !/[<>\s]/.test(inner);
+  const address = angle ? inner : text.split(/[\s<>"]+/).find(hasAt);
   if (!address) return undefined;
-  const name = angle?.[1]!.trim().replace(/^"(.*)"$/, "$1").replace(/\\(.)/g, "$1").trim();
+  const name = (angle ? value.slice(0, open) : undefined)?.trim().replace(/^"(.*)"$/, "$1").replace(/\\(.)/g, "$1").trim();
   return { name: name || undefined, address, domain: address.split("@").pop()!.toLowerCase().replace(/[>.]+$/, "") };
 }
 
@@ -209,7 +217,7 @@ export function parseAuth(value: string, hops = 0): AuthRecord {
     const m = RESULT.exec(seg);
     if (!m) continue;
     const props: Record<string, string> = {};
-    for (const p of (m[3] ?? "").matchAll(/([a-z0-9.-]+)=("(?:[^"\\]|\\.)*"|[^\s"]\S*)/gi)) props[p[1]!.toLowerCase()] ??= p[2]!.replace(/^"|"$/g, "");
+    for (const p of (m[3] ?? "").matchAll(/(?<![a-z0-9.-])([a-z0-9.-]+)=("(?:[^"\\]|\\.)*"|[^\s"]\S*)/gi)) props[p[1]!.toLowerCase()] ??= p[2]!.replace(/^"|"$/g, "");
     results.push({ method: m[1]!.toLowerCase(), result: m[2]!.toLowerCase(), props });
   }
   return { authserv, results, hops };
@@ -320,25 +328,68 @@ function walk(raw: string, collected: Collected, depth = 0) {
   }
 }
 
-const unescapeHtml = (s: string) => s.replace(/&amp;/g, "&").replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(+d));
+// 超出 Unicode 範圍的編號照瀏覽器的做法換成 U+FFFD
+const codePoint = (n: number) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "\ufffd");
+const unescapeHtml = (s: string) => s.replace(/&amp;/g, "&").replace(/&#x([0-9a-f]+);/gi, (_, h: string) => codePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d: string) => codePoint(+d));
+
+// 拿掉標籤，從頭到尾只掃一次。沒有結尾的 script 與註解只拿掉開頭那個標籤，後面的字留著
+function stripTags(html: string): string {
+  const out: string[] = [];
+  // 後面已經沒有結尾時記下來，不必每遇到一個開頭就再找到底
+  const missing = new Set<string>();
+  const after = (key: string, find: () => number) => {
+    if (missing.has(key)) return -1;
+    const end = find();
+    if (end < 0) missing.add(key);
+    return end;
+  };
+  let at = 0;
+  while (at < html.length) {
+    const open = html.indexOf("<", at);
+    if (open < 0) break;
+    out.push(html.slice(at, open));
+    let end = -1;
+    const raw = /^<(script|style|head|title)\b/i.exec(html.slice(open, open + 8))?.[1]?.toLowerCase();
+    if (raw) {
+      end = after(raw, () => {
+        const close = new RegExp(`</${raw}\\s*>`, "gi");
+        close.lastIndex = open;
+        return close.exec(html) ? close.lastIndex : -1;
+      });
+    } else if (html.startsWith("<!--", open)) {
+      end = after("-->", () => {
+        const i = html.indexOf("-->", open + 4);
+        return i < 0 ? -1 : i + 3;
+      });
+    }
+    if (end < 0) {
+      const close = html.indexOf(">", open);
+      // 後面沒有標籤了，剩下的都是文字
+      if (close < 0) {
+        at = open;
+        break;
+      }
+      end = close + 1;
+      if (/^<(?:br\b|\/(?:p|div|tr|li|h[1-6]|table|blockquote)\s*>)/i.test(html.slice(open, Math.min(end, open + 64)))) out.push("\n");
+    }
+    at = end;
+  }
+  out.push(html.slice(at));
+  return out.join("");
+}
 
 // HTML 內文換成純文字：script 與 style 整段拿掉，換段的標籤換成換行，其他標籤拿掉。只當文字顯示，
 // 不交給瀏覽器算繪，信裡的圖片與追蹤用的資源不會被載入
 export function htmlToText(html: string): string {
   return unescapeHtml(
-    html
-      .replace(/<(script|style|head|title)\b[\s\S]*?<\/\1\s*>/gi, "")
-      .replace(/<!--[\s\S]*?-->/g, "")
-      .replace(/<br\b[^>]*>/gi, "\n")
-      .replace(/<\/(p|div|tr|li|h[1-6]|table|blockquote)\s*>/gi, "\n")
-      .replace(/<[^>]*>/g, "")
+    stripTags(html)
       .replace(/&nbsp;/gi, " ")
       .replace(/&lt;/gi, "<")
       .replace(/&gt;/gi, ">")
       .replace(/&quot;/gi, '"')
       .replace(/&#39;|&apos;/gi, "'"),
   )
-    .replace(/[ \t]+\n/g, "\n")
+    .replace(/(?<![ \t])[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

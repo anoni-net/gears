@@ -108,6 +108,8 @@ test("原本的版面從頁首的入口換到視窗版面，再從說明選單�
   await page.goto("./");
   await addPhotos(page, ["a.jpg"]);
   await page.evaluate(() => ((window as unknown as { marker: number }).marker = 1));
+  // 檔案放進來之後頁首多出「回到桌面」與「清空暫存區」，按鈕跟著移位。先等它們出現，不然按下與放開會落在不同的按鈕上
+  await expect(page.getByRole("button", { name: "回到桌面" })).toBeVisible();
   await page.getByRole("button", { name: "試用視窗版面" }).click();
   expect(await page.evaluate(() => sessionStorage.getItem("gears-shell"))).toBe("1");
   const sidebar = page.getByRole("complementary", { name: "側邊欄" });
