@@ -2270,6 +2270,11 @@ textarea.cipher {
   margin: var(--sp-2) 0;
 }
 
+/* 圖片上方的說明還沒確定有幾段，先占位不顯示（RedactEditor.tsx 的 settled） */
+.redact-stage.pending {
+  visibility: hidden;
+}
+
 /* 手機上按「找人名、地址與單位」時先展開的說明（src/ui/RedactEditor.tsx 的 phoneAsk） */
 .redact-model-ask {
   margin: var(--sp-2) 0;

@@ -80,11 +80,14 @@ test("遮蔽 HEIC：解碼之後框選塗黑，輸出 JPEG", async ({ page }) =>
   expect(isRed(await pixel(page, 0.8, 0.8))).toBe(true);
 });
 
-test("HEIC 裡的 QR code：檔案畫面與 QR code 讀取都讀得出來", async ({ page }) => {
+// 兩個畫面各一個測試：同一個測試裡換頁時，前一頁還在載入的檔案會被中斷，WebKit 把它當成錯誤印在主控台
+test("HEIC 裡的 QR code：檔案畫面讀得出來", async ({ page }) => {
   await page.goto("./");
   await page.getByTestId("file-input").setInputFiles(heic(QR));
   await expect(page.getByTestId("qr-text")).toHaveText(QR_TEXT, { timeout: 30_000 });
+});
 
+test("HEIC 裡的 QR code：QR code 讀取讀得出來", async ({ page }) => {
   await page.goto("./qr-read/");
   await page.getByTestId("qr-input").setInputFiles(heic(QR));
   await expect(page.getByTestId("qr-text")).toHaveText(QR_TEXT, { timeout: 30_000 });
