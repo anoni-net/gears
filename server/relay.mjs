@@ -3657,6 +3657,7 @@ var DEFAULTS = {
 	waitMs: 18e5,
 	graceMs: 3e5,
 	maxAgeMs: 216e5,
+	idleMs: 36e5,
 	helloMs: 1e4,
 	pingMs: 2e4,
 	maxRooms: 200,
@@ -3664,11 +3665,15 @@ var DEFAULTS = {
 	openWindowMs: 6e5,
 	opensPerClient: 20,
 	opensOnion: 300,
+	roomsPerClient: 10,
+	bufferBytes: 134217728,
 	roomsOnion: 100,
 	ice: async () => NO_ICE
 };
-var HIGH_WATER = 4194304;
-var LOW_WATER = 1048576;
+var HIGH_WATER = 524288;
+var LOW_WATER = 131072;
+var MISSES = 1;
+var MISSES_BUSY = 6;
 function clientKey(address) {
 	if (!address.includes(":") || address.includes(".")) return address;
 	const [head = "", tail] = address.toLowerCase().split("::");
@@ -3689,9 +3694,10 @@ async function startRelay(overrides = {}) {
 	};
 	const rooms = /* @__PURE__ */ new Map();
 	const seats = /* @__PURE__ */ new Map();
-	const alive = /* @__PURE__ */ new WeakMap();
+	const health = /* @__PURE__ */ new WeakMap();
 	const opens = /* @__PURE__ */ new Map();
-	let onionRooms = 0;
+	const open = /* @__PURE__ */ new Map();
+	let buffered = 0;
 	const server = createServer((_, res) => {
 		res.writeHead(426, { "content-type": "text/plain" }).end("WebSocket only\n");
 	});
@@ -3715,7 +3721,9 @@ async function startRelay(overrides = {}) {
 		if (room.closed) return;
 		room.closed = true;
 		rooms.delete(room.id);
-		if (room.onion) onionRooms--;
+		const left = (open.get(room.key) ?? 1) - 1;
+		if (left > 0) open.set(room.key, left);
+		else open.delete(room.key);
 		clearTimeout(room.timer);
 		for (const side of room.sides) {
 			if (!side) continue;
@@ -3725,6 +3733,7 @@ async function startRelay(overrides = {}) {
 			if (!ws) continue;
 			seats.delete(ws);
 			if (notify) control(ws, notify);
+			if (ws.isPaused) ws.resume();
 			ws.close(1e3);
 		}
 	}
@@ -3760,9 +3769,10 @@ async function startRelay(overrides = {}) {
 		}
 		if (m.t === "open") {
 			if (!allowOpen(key)) return refuse(ws, "rate-limited");
-			const onion = key === "onion";
-			if (rooms.size >= o.maxRooms || onion && onionRooms >= o.roomsOnion) return refuse(ws, "busy");
-			if (onion) onionRooms++;
+			const mine = open.get(key) ?? 0;
+			if (rooms.size >= o.maxRooms || key === "onion" && mine >= o.roomsOnion) return refuse(ws, "busy");
+			if (key !== "onion" && mine >= o.roomsPerClient) return refuse(ws, "rate-limited");
+			open.set(key, mine + 1);
 			const room = {
 				id: randomId(),
 				sides: [{
@@ -3772,7 +3782,8 @@ async function startRelay(overrides = {}) {
 				}, null],
 				bytes: 0,
 				epoch: 0,
-				onion,
+				key,
+				last: Date.now(),
 				timer: setTimeout(() => closeRoom(room, { t: "gone" }), o.waitMs),
 				closed: false
 			};
@@ -3795,6 +3806,7 @@ async function startRelay(overrides = {}) {
 			};
 			clearTimeout(room.timer);
 			room.timer = setTimeout(() => closeRoom(room, { t: "gone" }), o.maxAgeMs);
+			room.last = Date.now();
 			seat(ws, room, 1);
 			control(ws, {
 				t: "paired",
@@ -3802,7 +3814,10 @@ async function startRelay(overrides = {}) {
 			});
 			control(room.sides[0].ws, { t: "paired" });
 			if (!room.sides[0].ws) control(ws, { t: "away" });
-			o.ice().then((ice) => {
+			o.ice().catch((error) => {
+				console.error("TURN 的帳密申請失敗", error instanceof Error ? error.message : "");
+				return NO_ICE;
+			}).then((ice) => {
 				if (room.closed) return;
 				room.ice = ice;
 				for (const side of room.sides) if (side?.ice) control(side.ws, {
@@ -3851,22 +3866,30 @@ async function startRelay(overrides = {}) {
 			});
 			return closeRoom(room, null);
 		}
-		to.send(data, { binary: true });
-		if (to.bufferedAmount > HIGH_WATER && !from.isPaused) {
-			from.pause();
-			const check = setInterval(() => {
-				if (to.readyState !== to.OPEN || from.readyState !== from.OPEN || to.bufferedAmount <= LOW_WATER) {
-					clearInterval(check);
-					if (from.readyState === from.OPEN) from.resume();
-				}
-			}, 20);
-		}
+		room.last = Date.now();
+		health.get(to).sent += data.length;
+		buffered += data.length;
+		to.send(data, { binary: true }, (error) => {
+			buffered -= data.length;
+			const state = health.get(to);
+			if (!error && state) state.missed = 0;
+			if (from.isPaused && (error || to.readyState !== to.OPEN || to.bufferedAmount <= LOW_WATER)) from.resume();
+		});
+		if (!from.isPaused && to.bufferedAmount > (buffered > o.bufferBytes ? LOW_WATER : HIGH_WATER)) from.pause();
 	}
 	wss.on("connection", (ws, req) => {
 		const header = req.headers["x-relay-client"];
 		const key = clientKey((Array.isArray(header) ? header[0] : header) || req.socket.remoteAddress || "");
-		alive.set(ws, true);
-		ws.on("pong", () => alive.set(ws, true));
+		const state = {
+			missed: 0,
+			sent: 0,
+			seen: 0
+		};
+		health.set(ws, state);
+		ws.on("pong", (data) => {
+			state.missed = 0;
+			state.seen = Number(data.toString()) || 0;
+		});
 		ws.on("error", () => {});
 		const helloTimer = setTimeout(() => {
 			if (!seats.has(ws)) refuse(ws, "bad-message");
@@ -3884,6 +3907,7 @@ async function startRelay(overrides = {}) {
 				refuse(ws, "bad-message");
 				return closeRoom(seated.room, { t: "gone" });
 			}
+			state.missed = 0;
 			forward(ws, seated, data);
 		});
 		ws.on("close", (code) => {
@@ -3902,15 +3926,18 @@ async function startRelay(overrides = {}) {
 	});
 	const ping = setInterval(() => {
 		for (const ws of wss.clients) {
-			if (!alive.get(ws)) {
+			const state = health.get(ws);
+			if (ws.isPaused && ws.bufferedAmount === 0) continue;
+			if (state.missed >= (state.sent > state.seen ? MISSES_BUSY : MISSES)) {
 				ws.terminate();
 				continue;
 			}
-			alive.set(ws, false);
-			ws.ping();
+			state.missed++;
+			ws.ping(String(state.sent));
 		}
 		const now = Date.now();
 		for (const [key, entry] of opens) if (entry.reset <= now) opens.delete(key);
+		for (const room of [...rooms.values()]) if (room.sides[1] && now - room.last > o.idleMs) closeRoom(room, { t: "gone" });
 	}, o.pingMs);
 	await new Promise((resolve) => server.listen(o.port, o.host, resolve));
 	const { port } = server.address();
@@ -3918,6 +3945,7 @@ async function startRelay(overrides = {}) {
 		url: `ws://${o.host}:${port}/`,
 		server,
 		rooms: () => rooms.size,
+		buffered: () => buffered,
 		async close() {
 			clearInterval(ping);
 			for (const room of [...rooms.values()]) closeRoom(room, null);
@@ -3999,7 +4027,8 @@ var options = {
 	roomBytes: number("RELAY_ROOM_BYTES", DEFAULTS.roomBytes),
 	opensPerClient: number("RELAY_OPENS_PER_CLIENT", DEFAULTS.opensPerClient),
 	opensOnion: number("RELAY_OPENS_ONION", DEFAULTS.opensOnion),
-	roomsOnion: number("RELAY_ROOMS_ONION", DEFAULTS.roomsOnion)
+	roomsOnion: number("RELAY_ROOMS_ONION", DEFAULTS.roomsOnion),
+	roomsPerClient: number("RELAY_ROOMS_PER_CLIENT", DEFAULTS.roomsPerClient)
 };
 var ttl = Math.round(DEFAULTS.maxAgeMs / 1e3);
 var turnSecret = env("TURN_SECRET");
