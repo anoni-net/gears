@@ -1,4 +1,4 @@
-import { macroParts } from "../../core/ooxml-macro.ts";
+import { CONTENT_TYPES, contentTypes, macroParts } from "../../core/ooxml-macro.ts";
 import { type Finding, type RunResult, ToolError } from "../../core/tool.ts";
 import { type XmlElement, type XmlName, type XmlRules, rewriteXml, walkXml } from "../../core/xml.ts";
 import {
@@ -115,16 +115,87 @@ const REVISION_DROP = new Set([
 ]);
 const REVISION_UNWRAP = new Set(["ins", "moveTo"]);
 
-const segmentOf = (name: string) =>
-  /^docProps\/thumbnail/.test(name)
-    ? "doc-thumbnail"
-    : /^_xmlsignatures\//.test(name)
-      ? "doc-signature"
-      : /printerSettings/.test(name)
-        ? "doc-printer"
-        : /people\.xml$/.test(name)
-          ? "doc-authors"
-          : "doc-custom";
+// 部件的用途。Office 靠關聯的類型與 [Content_Types].xml 找部件，檔名只是慣例：.NET 的程式庫把核心屬性寫在
+// package/services/metadata/core-properties/<亂數>.psmdcp，只照 docProps/core.xml 找的話，作者會留在檔案裡
+type Role = "core" | "app" | "custom" | "thumbnail" | "signature" | "printer" | "people" | "comments";
+
+// 關聯類型的最後一段。物件的外觀圖（ole 的 image）不在這裡
+const REL_ROLE: Record<string, Role> = {
+  "core-properties": "core",
+  "extended-properties": "app",
+  "custom-properties": "custom",
+  customXml: "custom",
+  classificationlabels: "custom",
+  thumbnail: "thumbnail",
+  origin: "signature",
+  signature: "signature",
+  certificate: "signature",
+  printerSettings: "printer",
+  people: "people",
+  comments: "comments",
+  commentsExtended: "comments",
+  commentsIds: "comments",
+  commentsExtensible: "comments",
+  threadedComment: "comments",
+  person: "comments",
+  commentAuthors: "comments",
+  authors: "comments",
+};
+const TYPE_ROLE: [RegExp, Role][] = [
+  [/core-properties\+xml$/i, "core"],
+  [/extended-properties\+xml$/i, "app"],
+  [/custom-properties\+xml$/i, "custom"],
+];
+
+const nameRole = (name: string): Role | undefined => {
+  if (name === "docProps/core.xml") return "core";
+  if (name === "docProps/app.xml") return "app";
+  if (/^docProps\/thumbnail/.test(name)) return "thumbnail";
+  if (/^_xmlsignatures\//.test(name)) return "signature";
+  if (/printerSettings/.test(name) && isRemoved(name)) return "printer";
+  if (/^word\/people\.xml$/.test(name)) return "people";
+  if (isRemoved(name)) return "custom";
+  return COMMENT_PARTS.some((re) => re.test(name)) ? "comments" : undefined;
+};
+
+interface PartInfo {
+  role(name: string): Role | undefined;
+  isXml(name: string): boolean; // 副檔名不是 .xml，類型是 XML 的也算
+}
+
+function partInfo(parts: Part[]): PartInfo {
+  const names = new Map(parts.map((p) => [p.name.toLowerCase(), p.name]));
+  const types = parts.find((p) => p.name.toLowerCase() === CONTENT_TYPES.toLowerCase());
+  const typeOf = contentTypes(types ? partText(types) : "");
+  const roles = new Map<string, Role>();
+  for (const part of parts) {
+    const source = relsSource(part.name);
+    if (source !== null) {
+      walkXml(partText(part), (el, text) => {
+        if (text !== null || !is(el, "rel", "Relationship")) return;
+        const get = (name: string) => el.attrs.find((a) => a.name === name)?.value ?? "";
+        const role = REL_ROLE[get("Type").split("/").at(-1) ?? ""];
+        if (!role || get("TargetMode") === "External") return;
+        const target = names.get(resolveTarget(source, get("Target")).toLowerCase());
+        if (target) roles.set(target, role);
+      });
+    }
+    const byType = TYPE_ROLE.find(([re]) => re.test(typeOf(part.name)))?.[1];
+    if (byType) roles.set(part.name, byType);
+  }
+  return {
+    role: (name) => roles.get(name) ?? nameRole(name),
+    isXml: (name) => isXml(name) || /[+/]xml$/i.test(typeOf(name).split(";")[0]!.trim()),
+  };
+}
+
+const REMOVED_ROLES = new Set<Role | undefined>(["custom", "thumbnail", "signature", "printer", "people"]);
+const SEGMENT: Partial<Record<Role, "doc-thumbnail" | "doc-signature" | "doc-printer" | "doc-authors">> = {
+  thumbnail: "doc-thumbnail",
+  signature: "doc-signature",
+  printer: "doc-printer",
+  people: "doc-authors",
+};
 
 const CORE_XML =
   '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"/>';
@@ -291,10 +362,10 @@ function rules(tally: Tally, removedIds: Set<string>, authors: Set<string>, choi
   };
 }
 
-function excelAuthors(parts: Part[]): Set<string> {
+function excelAuthors(parts: Part[], info: PartInfo): Set<string> {
   const authors = new Set<string>();
   for (const part of parts) {
-    if (!/^xl\/comments.*\.xml$/.test(part.name)) continue;
+    if (info.role(part.name) !== "comments" || !info.isXml(part.name)) continue;
     walkXml(partText(part), (el, text) => {
       if (text && is(el, "x", "author")) authors.add(text);
     });
@@ -302,7 +373,8 @@ function excelAuthors(parts: Part[]): Set<string> {
   return authors;
 }
 
-const isMediaPart = (part: Part) => !isXml(part.name) && !/\.rels$/.test(part.name);
+// 圖片與內嵌的文件，交給對應格式的處理程式
+const isMediaPart = (part: Part, info: PartInfo) => !info.isXml(part.name) && info.role(part.name) !== "core";
 
 export async function stripOoxml(bytes: Uint8Array, inner: Inner): Promise<RunResult> {
   const all = await readParts(bytes, true);
@@ -311,16 +383,25 @@ export async function stripOoxml(bytes: Uint8Array, inner: Inner): Promise<RunRe
   if (macroParts([...byName.keys()], (n) => partText(byName.get(n)!)).length) throw new ToolError("unsupported");
   const tally = new Tally();
   const removed = new Set<string>();
+  const info = partInfo(all);
   const { removeComments = false, acceptRevisions = false } = inner.options;
   for (const part of all) {
-    if (isRemoved(part.name)) {
+    const role = info.role(part.name);
+    // 簽章自己的關聯檔（_xmlsignatures/_rels/）跟著一起拿掉
+    if (REMOVED_ROLES.has(role) || isRemoved(part.name)) {
       removed.add(part.name);
-      tally.add(segmentOf(part.name));
-    } else if (removeComments && (COMMENT_PARTS.some((re) => re.test(part.name)) || isCommentVml(part))) {
+      tally.add((role && SEGMENT[role]) ?? "doc-custom");
+    } else if (removeComments && (role === "comments" || isCommentVml(part))) {
       removed.add(part.name);
       tally.add("doc-comments-removed");
     }
   }
+  // 拿掉的部件自己的關聯檔也拿掉
+  for (const part of all) {
+    const source = relsSource(part.name);
+    if (source && removed.has(source)) removed.add(part.name);
+  }
+  const removedLower = new Set([...removed].map((n) => n.toLowerCase()));
   const parts = all.filter((p) => !removed.has(p.name));
 
   // 關聯：指向拿掉的部件的拿掉，外部連結的路徑只留檔名，範本與合併列印來源整個拿掉
@@ -338,7 +419,7 @@ export async function stripOoxml(bytes: Uint8Array, inner: Inner): Promise<RunRe
         const type = get("Type");
         const gone =
           (external && /\/(attachedTemplate|mailMergeSource|mailMergeHeaderSource|recipientData)$/.test(type)) ||
-          (!external && removed.has(resolveTarget(source, get("Target"))));
+          (!external && removedLower.has(resolveTarget(source, get("Target")).toLowerCase()));
         if (gone) {
           ids.add(get("Id"));
           if (external) tally.add("doc-template");
@@ -364,27 +445,27 @@ export async function stripOoxml(bytes: Uint8Array, inner: Inner): Promise<RunRe
       rewriteXml(partText(types), {
         keepComments: true,
         dropElement: (el) =>
-          is(el, "ct", "Override") && removed.has(resolveTarget("", el.attrs.find((a) => a.name === "PartName")?.value ?? "")),
+          is(el, "ct", "Override") && removedLower.has(resolveTarget("", el.attrs.find((a) => a.name === "PartName")?.value ?? "").toLowerCase()),
       }).text,
     );
   }
 
-  const authors = excelAuthors(parts);
+  const authors = excelAuthors(parts, info);
   for (const part of parts) {
-    if (part.name === "docProps/core.xml") {
+    if (info.role(part.name) === "core") {
       setText(part, CORE_XML);
       tally.add("doc-properties");
-    } else if (part.name === "docProps/app.xml") {
+    } else if (info.role(part.name) === "app") {
       setText(part, APP_XML);
       tally.add("doc-properties");
-    } else if (isXml(part.name) && relsSource(part.name) === null && part.name !== "[Content_Types].xml") {
+    } else if (info.isXml(part.name) && relsSource(part.name) === null && part.name !== "[Content_Types].xml") {
       const text = partText(part);
       const choices = { removeComments, acceptRevisions, deletedRows: acceptRevisions ? deletedRows(text) : new Set<number>() };
       setText(part, rewriteXml(text, rules(tally, removedIds.get(part.name) ?? new Set(), authors, choices)).text);
     }
   }
 
-  const images = await stripInner(parts, inner, (p) => !isMediaPart(p));
+  const images = await stripInner(parts, inner, (p) => !isMediaPart(p, info));
   if (images) tally.add("doc-images");
 
   return {
@@ -400,13 +481,16 @@ export async function inspectOoxml(bytes: Uint8Array, inner: Inner): Promise<Fin
   let comments = 0;
   let revisions = 0;
   const attachments: string[] = [];
+  const info = partInfo(parts);
 
   for (const part of parts) {
     const { name } = part;
-    if (/^docProps\/thumbnail/.test(name)) findings.push({ code: "thumbnail" });
-    else if (/^_xmlsignatures\/.*\.xml$/.test(name)) findings.push({ code: "signature" });
-    else if (/printerSettings\/.*\.bin$/.test(name)) findings.push({ code: "printer", value: printerName(part.data) });
-    else if (/^docProps\/custom\.xml$|^customXml\/item\d*\.xml$|^docMetadata\//.test(name))
+    const role = info.role(name);
+    const rels = relsSource(name) !== null;
+    if (role === "thumbnail") findings.push({ code: "thumbnail" });
+    else if (role === "signature" && info.isXml(name) && !rels) findings.push({ code: "signature" });
+    else if (role === "printer" && !info.isXml(name)) findings.push({ code: "printer", value: printerName(part.data) });
+    else if (role === "custom" && info.isXml(name) && !rels && !/^customXml\/itemProps/.test(name))
       // 自訂屬性與敏感度標籤（裡面有組織的 ID）：只顯示文字與屬性值，不顯示 XML 標籤
       findings.push(other(name.split("/").at(-1)!, xmlValues(partText(part))));
     else if (/\/embeddings\//.test(name)) {
@@ -418,17 +502,18 @@ export async function inspectOoxml(bytes: Uint8Array, inner: Inner): Promise<Fin
   }
 
   for (const part of parts) {
-    if (!isXml(part.name)) continue;
+    const role = info.role(part.name);
+    if (!info.isXml(part.name) && role !== "core") continue;
     const source = relsSource(part.name);
     walkXml(partText(part), (el, text) => {
       if (text !== null) {
-        if (part.name === "docProps/core.xml") {
+        if (role === "core") {
           if (is(el, "dc", "creator") || is(el, "cp", "lastModifiedBy")) names.add(text);
           else if (is(el, "dcterms", "created") || is(el, "dcterms", "modified") || is(el, "cp", "lastPrinted"))
             findings.push({ code: "datetime", value: text });
           else if (is(el, "dc", "title") || is(el, "dc", "subject") || is(el, "dc", "description") || is(el, "cp", "keywords"))
             findings.push({ code: "text", value: text.slice(0, 80) });
-        } else if (part.name === "docProps/app.xml") {
+        } else if (role === "app") {
           if (el.local === "Application") findings.push({ code: "software", value: text });
           else if (el.local === "Company" || el.local === "Manager") names.add(text);
           else if (el.local === "TotalTime" && text !== "0") findings.push(other("TotalTime", text));
@@ -462,7 +547,7 @@ export async function inspectOoxml(bytes: Uint8Array, inner: Inner): Promise<Fin
 
   names.delete(NEUTRAL_AUTHOR);
   if (names.size) findings.unshift({ code: "owner", value: [...names].slice(0, 5).join("、") });
-  findings.push(...(await inspectInner(parts, inner, (p) => !isMediaPart(p) || /\/embeddings\//.test(p.name))));
+  findings.push(...(await inspectInner(parts, inner, (p) => !isMediaPart(p, info) || /\/embeddings\//.test(p.name))));
   findings.push(...bodyPiiFindings(parts.filter((p) => isOoxmlBody(p.name)).map((p) => ooxmlText(partText(p))).join("\n")));
   if (comments) findings.push({ code: "doc-comments" });
   if (revisions) findings.push({ code: "revisions" });

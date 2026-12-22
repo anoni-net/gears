@@ -175,15 +175,17 @@ function tiff(entries: [tag: number, type: number, count: number, value: number]
   return out;
 }
 
-test("保留拍攝資訊：好幾項指到同一段資料時不重組", () => {
+test("保留拍攝資訊：好幾項指到同一段資料時不會越複製越大", () => {
   const tail = new Uint8Array(2000).fill(0x41);
-  // 型別 7（UNDEFINED）的 2000 個位元組，正常只有一項指過去
-  const one = tiff([[0x010f, 7, 2000, -1]], tail);
-  expect(rebuildExif(one)).not.toBeNull();
-  // 500 項都指到同一段，照原本的做法會複製 1 MB
+  // 名單上的欄位都很短，2000 個位元組的不留
+  expect(rebuildExif(tiff([[0x010f, 7, 2000, -1]], tail))!.length).toBeLessThan(100);
+  // 名單上的同一個欄位重複 500 次，各自指到同一段 500 個位元組，超過原檔的長度就放棄
+  const repeated = tiff(Array.from({ length: 500 }, () => [0x010f, 7, 500, -1] as [number, number, number, number]), tail);
+  expect(rebuildExif(repeated)).toBeNull();
+  // 不在名單上的欄位不複製
   const many = tiff(
     Array.from({ length: 500 }, (_, i) => [0x1000 + i, 7, 2000, -1] as [number, number, number, number]),
     tail,
   );
-  expect(rebuildExif(many)).toBeNull();
+  expect(rebuildExif(many)!.length).toBeLessThan(100);
 });

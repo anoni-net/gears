@@ -8,20 +8,29 @@ import { exifOfWebp } from "../strip-metadata/webp.ts";
 // 遮蔽時保留拍攝資訊：照片要當成證據時，拍攝的時間、地點與相機型號有用。遮蔽會重新
 // 編碼整張圖，原檔的 EXIF 不會帶過去，讀者勾選時才把它重新組一份寫回輸出的檔案。
 //
-// 重組時一定要拿掉三樣東西：
+// 只留名單上的欄位：時間與時區、位置、相機與鏡頭的型號、曝光的設定。其他的一律拿掉，包括
 // - IFD1 的縮圖：那是遮蔽之前的原圖，留著等於沒遮
-// - MakerNote：相機廠商的私有區段，有些機型在裡面放了預覽圖
-// - IPTC、XMP 與 Interoperability：XMP 也可以放縮圖
+// - MakerNote、XMP、IPTC 與不認得的欄位：可能放著預覽圖
+// - 作者、擁有者的名字、機身與鏡頭的序號、註解：不是讀者要留的，畫面也沒有這樣寫
 // 旋轉方向改成 1（正向），瀏覽器解碼時已經把圖轉正了。
 
 const TYPE_SIZE: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8 };
 const EXIF_IFD = 0x8769;
 const GPS_IFD = 0x8825;
 const ORIENTATION = 0x0112;
-// IFD0 拿掉的：Interoperability、XMP、IPTC、Photoshop、縮圖的位置與長度
-const DROP_IFD0 = new Set([0xa005, 0x02bc, 0x83bb, 0x8649, 0x0201, 0x0202]);
-// Exif IFD 拿掉的：MakerNote、Interoperability
-const DROP_EXIF = new Set([0x927c, 0xa005]);
+// Make、Model、Orientation、DateTime
+const KEEP_IFD0 = new Set([0x010f, 0x0110, ORIENTATION, 0x0132, EXIF_IFD, GPS_IFD]);
+const KEEP_EXIF = new Set([
+  0x9000, // ExifVersion
+  0x9003, 0x9004, 0x9010, 0x9011, 0x9012, 0x9290, 0x9291, 0x9292, // 拍攝與數位化的時間、時區、不到一秒的部分
+  0x829a, 0x829d, 0x8822, 0x8827, 0x8830, 0x8831, 0x8832, 0x9201, 0x9202, 0x9203, 0x9204, 0x9205, 0x9207, 0x9208, 0x9209, 0x920a, // 快門、光圈、感光度、測光、閃光燈、焦距
+  0xa001, 0xa402, 0xa403, 0xa404, 0xa405, 0xa406, // 色彩空間、曝光模式、白平衡、變焦、35mm 等效焦距、場景
+  0xa432, 0xa433, 0xa434, // 鏡頭的規格、廠牌與型號，0xa435 是序號
+]);
+// 位置、方向、速度與時間。0x1b、0x1c 是自由格式的文字（定位方式、地區名稱）
+const KEEP_GPS = new Set([...Array.from({ length: 0x1b }, (_, i) => i), 0x1d, 0x1e, 0x1f]);
+// 上面的欄位都很短，超過的不是正常的內容
+const MAX_VALUE = 512;
 
 interface Entry {
   tag: number;
@@ -50,7 +59,7 @@ export function rebuildExif(tiff: Uint8Array): Uint8Array | null {
   // 不重疊，複製的總量不會超過原檔，超過就放棄保留拍攝資訊
   let budget = tiff.length;
   let over = false;
-  const read = (offset: number, drop: Set<number>): Entry[] | null => {
+  const read = (offset: number, keep: Set<number>): Entry[] | null => {
     if (offset < 8 || offset + 2 > tiff.length) return null;
     const count = view.getUint16(offset, little);
     if (offset + 2 + count * 12 > tiff.length) return null;
@@ -61,7 +70,7 @@ export function rebuildExif(tiff: Uint8Array): Uint8Array | null {
       const type = view.getUint16(base + 2, little);
       const n = view.getUint32(base + 4, little);
       const size = (TYPE_SIZE[type] ?? 0) * n;
-      if (!size || drop.has(tag)) continue;
+      if (!size || size > MAX_VALUE || !keep.has(tag)) continue;
       const at = size <= 4 ? base + 8 : view.getUint32(base + 8, little);
       if (at + size > tiff.length) continue;
       if (size > 4 && (budget -= size) < 0) {
@@ -73,7 +82,7 @@ export function rebuildExif(tiff: Uint8Array): Uint8Array | null {
     return entries;
   };
 
-  const ifd0 = read(view.getUint32(4, little), DROP_IFD0);
+  const ifd0 = read(view.getUint32(4, little), KEEP_IFD0);
   if (!ifd0) return null;
   const pointer = (tag: number) => {
     const e = ifd0.find((x) => x.tag === tag);
@@ -81,8 +90,8 @@ export function rebuildExif(tiff: Uint8Array): Uint8Array | null {
   };
   const exifAt = pointer(EXIF_IFD);
   const gpsAt = pointer(GPS_IFD);
-  const exif = exifAt === undefined ? null : read(exifAt, DROP_EXIF);
-  const gps = gpsAt === undefined ? null : read(gpsAt, new Set());
+  const exif = exifAt === undefined ? null : read(exifAt, KEEP_EXIF);
+  const gps = gpsAt === undefined ? null : read(gpsAt, KEEP_GPS);
   if (over) return null;
 
   const orientation = ifd0.find((e) => e.tag === ORIENTATION);

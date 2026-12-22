@@ -10,7 +10,7 @@
 |---|---|
 | JPEG | 拿掉 APP 區段與註解，接在影像後面的資料一併拿掉，只把旋轉方向寫回去 |
 | PNG | 保留影像需要的 chunk，文字、時間與 eXIf 拿掉 |
-| HEIC、AVIF | 原地把 EXIF 與 XMP 換成空白的內容，最上層的 C2PA 內容憑證改成同樣長度的 `free` box，長度與結構不變 |
+| HEIC、AVIF | 原地把 EXIF 與 XMP 換成空白的內容，顯示影像用不到的 box（動態照片的影片、C2PA 內容憑證、廠商的私有資料）改成同樣長度的 `free`、內容清成零，長度與結構不變。最後一個 box 之後的資料拿掉 |
 | WebP | 拿掉 EXIF 與 XMP chunk，清掉 VP8X 的旗標，重算 RIFF 長度 |
 | GIF | 拿掉註解與不認得的應用程式延伸，保留迴圈與色彩描述檔 |
 | TIFF | 用白名單保留解碼需要的標籤，原地改寫 IFD，拿掉的標籤與 EXIF、GPS 子 IFD 的資料清成零 |
@@ -47,9 +47,9 @@ Office 與 LibreOffice 的文件都是 zip 包著一組 XML，`src/core/zip.ts` 
 
 | 格式 | 拿掉或改寫 |
 |---|---|
-| docx、xlsx、pptx（`ooxml.ts`） | 文件摘要（作者、公司、時間、編輯時數）、自訂屬性與 `customXml`、預覽圖、印表機設定、敏感度標籤、數位簽章、Word 的 rsid 與文件識別碼、範本與合併列印來源、Excel 記下的存檔路徑、外部連結的路徑只留檔名，指向拿掉部件的關聯、`[Content_Types].xml` 與 `r:id` 一併修正 |
+| docx、xlsx、pptx（`ooxml.ts`） | 文件摘要（作者、公司、時間、編輯時數）、自訂屬性與 `customXml`、預覽圖、印表機設定、敏感度標籤、數位簽章、Word 的 rsid 與文件識別碼、範本與合併列印來源、Excel 記下的存檔路徑、外部連結的路徑只留檔名，指向拿掉部件的關聯、`[Content_Types].xml` 與 `r:id` 一併修正。部件照關聯的類型與 `[Content_Types].xml` 找，不照檔名：.NET 的程式庫把核心屬性寫在 `package/services/metadata/core-properties/` |
 | odt、ods、odp、odg（`odf.ts`） | `meta.xml` 清空、`settings.xml` 的印表機與資料庫設定、預覽圖、數位簽章、rsid，manifest 跟著更新，第一個檔案仍是不壓縮的 `mimetype` |
-| PDF（`pdf.ts`） | 文件資訊、XMP、文件識別碼、PieceInfo、數位簽章，重新寫出時只保留從文件目錄走得到的物件，增量更新留下的舊版本不會帶過去 |
+| PDF（`pdf.ts`） | 文件資訊、XMP、文件識別碼、PieceInfo、頁面的縮圖、數位簽章（沒有寫 `/Type` 的也算）與長期驗證的憑證（`/DSS`），重新寫出時只保留從文件目錄走得到的物件，增量更新留下的舊版本不會帶過去 |
 
 三種格式都一樣的部分：
 
@@ -69,7 +69,7 @@ pdf-lib（MIT，相依的 pako、tslib 等也一起打包）壓縮後約 180 KB�
 
 | 格式 | 做法 |
 |---|---|
-| MP4、MOV、M4A（`mp4.ts`） | `udta`、`meta`、XMP 與廠商的 `uuid` 改成 `free`、內容清成零，`mvhd`、`tkhd`、`mdhd` 的時間清成零，計時的中繼資料軌（iPhone 的 `mebx`、GoPro 的 `gpmd`、Google 的 `camm`）每一格的資料清成零 |
+| MP4、MOV、M4A（`mp4.ts`） | `udta`、`meta`、XMP 與廠商的 `uuid` 改成 `free`、內容清成零，`mvhd`、`tkhd`、`mdhd` 的時間清成零，計時的中繼資料軌（iPhone 的 `mebx`、GoPro 的 `gpmd`、Google 的 `camm`）每一格的資料清成零。字幕、文字與時間碼的軌保留，檢查時提醒內容沒有檢查（`other-track`）：空拍機與行車記錄器會把位置與時間寫成字幕 |
 | MP3（`mp3.ts`） | 拿掉開頭的 ID3v2，檔尾的 ID3v1、APEv2 與 Lyrics3，只留音訊框 |
 | WAV、AVI（`riff.ts`） | 用白名單保留需要的 chunk，其他的代號改成 `JUNK`、內容清成零，`JUNK` 原本的內容也清掉，RIFF 之後附加的資料拿掉 |
 | FLAC（`flac.ts`） | 保留 STREAMINFO、SEEKTABLE、CUESHEET，標籤、封面、程式自訂的區塊拿掉 |
@@ -103,7 +103,8 @@ CSS 沒有可靠的檔頭可以判斷格式，暫時不處理。
 
 iPhone 預設拍出來的是 HEIC，在網頁上選照片時交出來的也是原本的 HEIC，不會自動轉成 JPEG。
 
-- 中繼資料：`src/tools/strip-metadata/heif.ts` 解析 HEIF 的 box 結構，原地把 EXIF 與 XMP 換成空白的內容，長度與結構不變，所有瀏覽器都能用。C2PA 內容憑證不是 item，放在最上層的 `uuid` box，2026-10-21 以前會原封留在清除後的檔案裡，現在改成同樣長度的 `free` box、內容清成零
+- 中繼資料：`src/tools/strip-metadata/heif.ts` 解析 HEIF 的 box 結構，原地把 EXIF 與 XMP 換成空白的內容，長度與結構不變，所有瀏覽器都能用。最上層與 `meta` 裡的 box 用白名單（`KEPT_TOP`、`KEPT_META`，2026-12-22 起），不在名單上的改成同樣長度的 `free` box、內容清成零，C2PA 內容憑證（最上層的 `uuid`）也是這樣拿掉。原本用黑名單，動態照片按快門前後幾秒的影片會留在檔案裡，畫面還寫沒有中繼資料。`mime`、`uri` 這類描述用的 item，以及 `udes`、`crtt` 這類描述用的屬性也清掉。影像資料放在要清掉的範圍裡時停下來。`moov`（動態的 AVIF）照影片的做法清
+- 動態照片的結構用公開的三星樣本確認過（ente/motion_photos 與 g0ddest/sm_motion_photo 的測試檔，2026-12-22）：Galaxy S22 系列放在 `mpvd`，S20 放在 `sefd`，後者另外有時間戳記與電信國碼。清除之後影像逐像素相同，exiftool 找不到影片。沒有找到 Pixel 的 HEIC 樣本
 - 解碼：Safari 能直接顯示。Brave、Chrome、Firefox 不能，`decodeImage()` 在內建解碼失敗、而且檔案是 HEIC 時，才下載 libheif（`src/ui/heif-wasm.ts`，WASM 壓縮後約 490 KB）。預覽、遮蔽、讀取 QR code 與轉成 JPEG 都靠它
 - 解碼在 Worker 裡執行（2026-12-21 起，`parse-client.ts` 的 `decodeHeifInWorker`）：解出的像素用 transfer 交回頁面，不多複製一份。一次只解一張（打開一張照片時預覽與自動讀條碼會同時要解碼，48 MP 解出來約 192 MB）。WebAssembly 載入完成、輪到那一張才開始計時，120 秒還沒解完就結束那個 Worker、當成解不開，逾時不照檔案大小算，壓縮得越好檔案越小，解碼的時間不會跟著變少。WebAssembly 有沒有被關掉仍在頁面先檢查，Worker 用不了時在頁面裡解碼。每次解碼換一個 Worker、重新編譯 libheif，2026-12-21 在 Apple M5 Pro 的 Chromium 量查證 20 張 4032 × 3024 的 HEIC，從 5.5 秒變成 6.4 秒，一張 8064 × 6048（48 MP）的照片從選檔案到預覽出現約 8 秒。libheif 在頁面與 Worker 各打包成一個獨立的檔案
 - 授權：libheif 與 HEVC 解碼器 libde265 都是 LGPL-3.0。原封不動使用，打包成獨立的檔案，跟工作台的程式分開，授權與原始碼來源寫在 `licenses/libheif.txt`
