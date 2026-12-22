@@ -1,4 +1,5 @@
 import { type Format, sniff } from "../../core/bytes.ts";
+import { refineOoxml } from "../../core/ooxml-macro.ts";
 import { CONTENT_FINDINGS, FINDING_CODES, type Finding, InspectFailed, type RunOptions, type RunResult, type Tool, ToolError, mergeFindings } from "../../core/tool.ts";
 import { inspectBmp, stripBmp } from "./bmp.ts";
 import { inspectGif, stripGif } from "./gif.ts";
@@ -83,16 +84,16 @@ const HANDLERS: Partial<Record<Format, Handler>> = {
 const MAX_DEPTH = 3;
 
 function inner(depth: number, options: RunOptions = {}): Inner {
-  const handler = (data: Uint8Array) => {
+  const handler = async (data: Uint8Array) => {
     if (depth >= MAX_DEPTH) throw new ToolError("unsupported");
-    const format = sniff(data);
+    const format = await refineOoxml(data, sniff(data));
     return HANDLERS[format] ? { handler: HANDLERS[format], format } : null;
   };
   return {
     options,
     // 內嵌的檔案讀不下去時取出錯之前找到的部分，不讓整份文件或壓縮檔標成沒有完成檢查（跟原本相同）
     async inspect(data) {
-      const found = handler(data);
+      const found = await handler(data);
       if (!found) return null;
       try {
         return await found.handler.inspect(data, inner(depth + 1, options));
@@ -102,7 +103,7 @@ function inner(depth: number, options: RunOptions = {}): Inner {
       }
     },
     async strip(data) {
-      const found = handler(data);
+      const found = await handler(data);
       return found ? found.handler.strip(data, inner(depth + 1, options)) : null;
     },
   };

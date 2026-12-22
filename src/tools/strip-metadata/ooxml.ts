@@ -1,4 +1,5 @@
-import { type Finding, type RunResult } from "../../core/tool.ts";
+import { macroParts } from "../../core/ooxml-macro.ts";
+import { type Finding, type RunResult, ToolError } from "../../core/tool.ts";
 import { type XmlElement, type XmlName, type XmlRules, rewriteXml, walkXml } from "../../core/xml.ts";
 import {
   type Inner,
@@ -305,6 +306,9 @@ const isMediaPart = (part: Part) => !isXml(part.name) && !/\.rels$/.test(part.na
 
 export async function stripOoxml(bytes: Uint8Array, inner: Inner): Promise<RunResult> {
   const all = await readParts(bytes, true);
+  // 有巨集的不處理，只清外殼、巨集原樣留著不妥。格式判斷時已經分出來，這裡再確認一次
+  const byName = new Map(all.map((p) => [p.name, p]));
+  if (macroParts([...byName.keys()], (n) => partText(byName.get(n)!)).length) throw new ToolError("unsupported");
   const tally = new Tally();
   const removed = new Set<string>();
   const { removeComments = false, acceptRevisions = false } = inner.options;

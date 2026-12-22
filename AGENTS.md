@@ -579,14 +579,17 @@ ProofMode（Guardian Project 給人權紀錄者的 Android App）拍照時不改
 
 | 格式 | 打開時會連線 | 會執行的程式 | 內嵌 |
 |---|---|---|---|
-| Word、Excel、PowerPoint（含有巨集的 docm、xlsm、pptm） | 外部關聯（`TargetMode="External"`）的遠端範本、圖片、頁框、物件、外部連結與合併列印來源，`INCLUDEPICTURE`、`INCLUDETEXT`、`LINK` 欄位裡的網址（指令拆成好幾段 `instrText` 時接起來判斷），Excel 的網頁查詢與資料庫連線 | `vbaProject.bin`、ActiveX、DDE 欄位 | `embeddings/` |
-| LibreOffice | 連結的圖片、物件、表格與章節來源 | `Basic/`、`Scripts/`、綁在文件事件上的巨集，DDE | `Object N/` |
+| Word、Excel、PowerPoint（含有巨集的 docm、xlsm、pptm） | 外部關聯的遠端範本、圖片、頁框、物件、外部連結與合併列印來源，`INCLUDEPICTURE`、`INCLUDETEXT`、`LINK` 欄位裡的網址（指令拆成好幾段 `instrText` 時接起來判斷），Excel 的網頁查詢與資料庫連線，`WEBSERVICE`、`IMAGE`、`IMPORTDATA` 這類公式 | VBA 與 Excel 4.0 的巨集表、ActiveX、DDE 欄位與 `ddeLink` | `embeddings/`、OLE 連結（`oleLink`）、其他舊版 Office 格式的部件 |
+| LibreOffice | 連結的圖片、物件、表格、章節來源與範本，會抓網路內容的公式 | `Basic/`、`Scripts/`、綁在文件事件上的巨集，DDE | `Object N/` |
 | PDF | 打開時執行的動作（`OpenAction`、文件與頁面的 `AA`、註解在頁面打開或看得到時的觸發）裡的網址、送出表單與遠端檔案，打開時執行的 JavaScript 裡的網址 | JavaScript（文件層級的名稱樹、各種動作，以及沒有被引用、但檔案裡還有的）、開啟其他程式（`Launch`）、XFA 表單 | 附件（`EmbeddedFiles`、檔案附件註解）、多媒體 |
 | HTML、SVG | 外部的圖片、頁框、樣式、字型、CSS 的 `url()` | `script`、`on*` 屬性 | |
 
 - 連結（點了才會連）另外收在可以展開的清單，依網域分組（`groupByHost`，主機名稱小寫、拿掉開頭的 `www.`），網域依出現次數排序，展開看完整網址與各自的次數。同一個連結在文件裡出現好幾次時只列一次、記下次數（`CheckItem.count`）。網路芳鄰路徑（`\\主機\分享`）另外提醒：Windows 連過去時會自動送出帳號名稱與密碼的雜湊值
 - PDF 可以轉成安全的 PDF：沿用遮蔽的 `buildRedactedPdf`，每一頁畫成圖片再組回去，做法跟 Dangerzone 相同，原檔的程式、連結、表單與內嵌的檔案都不會留下。Office 文件要轉成圖片需要 LibreOffice 的 WebAssembly 版，體積很大，先只寫說明（保護檢視、不要按啟用內容、離線打開或用 Dangerzone）
-- 有巨集的 Office 文件判斷成 `docm`、`xlsm`、`pptm`（`src/core/documents.ts`），清除中繼資料不接受，只清外殼、巨集原樣留著不妥
+- Office 與 LibreOffice 的外部位址由 `externalTarget` 判斷（2026-12-22 起）：會連線的寫法很多，所以只略過確定留在本機或文件裡的（相對路徑、磁碟機代號、本機的 `file:`、`mailto:` 這類），其他的都列出，不看 `TargetMode` 寫的是什麼。認不得的連線方式原樣顯示、標成 `unknown`，畫面上寫明。HTML 與 PDF 仍用 `remoteTarget`
+- 一個部件讀不下去時，其他部件照樣檢查，畫面說明列出的可能不完整。檢查的部件照 `[Content_Types].xml` 裡是 XML 的，不只看副檔名
+- 還沒確認的：這些寫法在 Word、Excel 與 LibreOffice 裡實際會不會連線。2026-12-22 用 LibreOffice 26.8 的命令列轉檔試過，連一般寫法的外部圖片都不會去抓，要用圖形介面或 Office 另外確認
+- 有巨集的 Office 文件判斷成 `docm`、`xlsm`、`pptm`，清除中繼資料不接受，只清外殼、巨集原樣留著不妥。`src/core/documents.ts` 只看得到檔名，`src/core/ooxml-macro.ts` 接著解開 `[Content_Types].xml` 與主要文件的關聯判斷（`refineOoxml`，放進暫存區時與處理內嵌的文件時都會執行），文件開啟前檢查與清除用同一份依據（`macroParts`）。舊版 Office 格式的部件裡有 VBA 時，開啟前檢查也列成巨集
 - 畫面上寫明「沒有找到不等於一定安全」：實際的行為要看打開的軟體與設定，程式也可能用認不出的方式連線
 - 其他地方連過來：信件檢查與查證的附件、查證的檔案卡片遇到可以檢查的文件時，有「開啟前檢查」的按鈕（`src/ui/doc-check-link.ts`，附件先加進暫存區，再把網址換成 `/gears/doc-check/`）。查證也會執行一次檢查，打開時會連線或含有程式的文件列在需要留意的地方（`doc-connects`、`doc-code`）
 - 信件 HTML 內文顯示時會載入的外部圖片與樣式（常是追蹤用的 1×1 圖片）用同一套 HTML 的判斷找出來（`remoteResources`），信件檢查另外列一區、加上提醒，不算進信裡的連結，查證也列在需要留意的地方（`email-remote-content`）

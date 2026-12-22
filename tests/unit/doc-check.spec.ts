@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { sniff } from "../../src/core/bytes.ts";
-import { type CheckItem, checkDocument, groupByHost, remoteTarget, urlsIn } from "../../src/tools/doc-check/index.ts";
-import { TRACKED_HTML, cleanPdf, trackedDocx, trackedEmail, trackedOdt, trackedPdf, trackedXlsx } from "../helpers/tracked-docs.ts";
+import { type CheckItem, checkDocument, externalTarget, groupByHost, hostOf, isUnc, remoteTarget, urlsIn } from "../../src/tools/doc-check/index.ts";
+import { refineOoxml } from "../../src/core/ooxml-macro.ts";
+import { stripMetadata } from "../../src/tools/strip-metadata/index.ts";
+import { TRACKED_HTML, cleanPdf, docxWith, odtWith, relationship, trackedDocx, trackedEmail, trackedOdt, trackedPdf, trackedXlsx, xlsxWith } from "../helpers/tracked-docs.ts";
 
 const summary = (items: CheckItem[]) => items.map((i) => `${i.kind} ${i.code}${i.url ? ` ${i.url}` : ""}${i.name ? ` [${i.name}]` : ""}`).sort();
 
@@ -139,4 +141,112 @@ test("連結依網域分組：www. 與大小寫算同一個，依次數排序", 
     { url: "https://example.org/a", count: 2 },
     { url: "https://www.Example.org/b", count: 1 },
   ]);
+});
+
+test("外部關聯的位址：確定在本機的略過，其他的都列出，認不得的標出來", () => {
+  for (const url of ["https://a.example/x", "http:\\\\a.example\\x", "smb://a.example/s/x", "\\\\a.example\\s", "//a.example/s", "file://a.example/s/x", "file:////a.example/s/x", "file:///\\\\a.example\\s\\x", "FILE:\\\\a.example\\s", "\\\\?\\UNC\\a.example\\s"]) {
+    expect(externalTarget(url), url).toEqual({ url });
+    expect(hostOf(url), url).toBe("a.example");
+  }
+  for (const url of ["mhtml:http://a.example/x.html!x-usc:http://a.example/x.html", "ms-msdt:/id Example", "search-ms:query=x"]) {
+    expect(externalTarget(url), url).toEqual({ url, unknown: true });
+  }
+  expect(hostOf("mhtml:http://a.example/x.html!x")).toBe("a.example");
+  // 開頭的空白與中間的換行略過
+  expect(externalTarget(" ht\ntp://a.example/x")).toEqual({ url: "http://a.example/x" });
+  for (const local of ["media/image1.png", "../embeddings/a.bin", "/word/document.xml", "Book2.xlsx", "#top", "C:\\Users\\a\\Normal.dotm", "file:///C:\\Users\\a\\Normal.dotm", "file:///C:/a.dotx", "file:///Users/a/x.dotx", "file://localhost/x", "\\\\?\\C:\\a", "mailto:a@example.com", "data:image/png;base64,AA", "vnd.sun.star.Package:Pictures/a.png", "vnd.sun.star.script:Standard.Module1.Main?language=Basic", ""]) {
+    expect(externalTarget(local), local).toBeNull();
+  }
+  expect(["\\\\h\\s", "//h/s", "file:////h/s", "smb://h/s"].map(isUnc)).toEqual([true, true, true, true]);
+  expect(["https://h/s", "file:///C:/a", "mhtml:http://h/s"].map(isUnc)).toEqual([false, false, false]);
+});
+
+test("Word：TargetMode 不分大小寫，認不得的連線方式照樣列出，本機的範本不列", async () => {
+  const bytes = await docxWith(
+    relationship("image", "https://img.example.com/a.png", "external") +
+      relationship("oleObject", "mhtml:http://ole.example.com/x.html!x-usc:http://ole.example.com/x.html") +
+      relationship("frame", "file:////files.example/share/f.html") +
+      relationship("attachedTemplate", "file:///C:\\Users\\a\\Normal.dotm") +
+      relationship("hyperlink", "mailto:a@example.com"),
+  );
+  const { items, partial } = await checkDocument(bytes, "docx");
+  expect(partial).toBeUndefined();
+  expect(summary(items)).toEqual(
+    [
+      "connect remote-image https://img.example.com/a.png",
+      "connect remote-object mhtml:http://ole.example.com/x.html!x-usc:http://ole.example.com/x.html",
+      "connect remote-frame file:////files.example/share/f.html",
+    ].sort(),
+  );
+  expect(items.find((i) => i.code === "remote-object")?.unknown).toBe(true);
+  expect(items.find((i) => i.code === "remote-image")?.unknown).toBeUndefined();
+});
+
+test("巨集照類型與關聯判斷，不看檔名，清除中繼資料不接受", async () => {
+  const VBA = "application/vnd.ms-office.vbaProject";
+  const REL = "http://schemas.microsoft.com/office/2006/relationships/vbaProject";
+  const data = new TextEncoder().encode("VBA");
+  const byType = await docxWith("", { "word/media/image1.dat": data }, `<Override PartName="/word/media/IMAGE1.dat" ContentType="${VBA}"/>`);
+  const byRel = await docxWith(relationship(REL, "media/image1.dat", ""), { "word/media/image1.dat": data });
+  for (const bytes of [byType, byRel]) {
+    expect(sniff(bytes)).toBe("docx");
+    expect(await refineOoxml(bytes, "docx")).toBe("docm");
+    expect(summary((await checkDocument(bytes, "docm")).items)).toEqual(["code macro [word/media/image1.dat]"]);
+    await expect(stripMetadata.run(bytes, "docx")).rejects.toMatchObject({ reason: "unsupported" });
+  }
+  const macrosheet = await xlsxWith({ "xl/macrosheets/sheet1.xml": "<macrosheet/>" }, '<Override PartName="/xl/macrosheets/sheet1.xml" ContentType="application/vnd.ms-excel.macrosheet+xml"/>');
+  expect(await refineOoxml(macrosheet, "xlsx")).toBe("xlsm");
+  expect(summary((await checkDocument(macrosheet, "xlsm")).items)).toEqual(["code macro [xl/macrosheets/sheet1.xml]"]);
+  // 沒有巨集的維持原本的格式
+  expect(await refineOoxml(await docxWith(""), "docx")).toBe("docx");
+  expect(await refineOoxml(new Uint8Array([1, 2, 3]), "docx")).toBe("docx");
+});
+
+test("舊版 Office 格式的部件：裡面有 VBA 的列成巨集，其他的列成內嵌的物件", async () => {
+  const ole = (stream: string) => {
+    const data = new Uint8Array(1024);
+    data.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+    data.set([...stream].flatMap((c) => [c.charCodeAt(0), 0]), 600);
+    return data;
+  };
+  const bytes = await docxWith("", { "word/embeddings/old.doc": ole("_VBA_PROJECT"), "word/media/image2.dat": ole("Contents") });
+  expect(summary((await checkDocument(bytes, "docx")).items)).toEqual(["code macro [word/embeddings/old.doc]", "embedded embedded-object [old.doc]", "embedded embedded-object [word/media/image2.dat]"]);
+});
+
+test("Excel：DDE 與 OLE 連結、會抓網路內容的公式", async () => {
+  const bytes = await xlsxWith({
+    "xl/externalLinks/externalLink1.xml": '<externalLink><ddeLink ddeService="app" ddeTopic="topic"/></externalLink>',
+    "xl/externalLinks/externalLink2.xml": '<externalLink><oleLink progId="Word.Document.12"/></externalLink>',
+    "xl/worksheets/sheet1.xml":
+      '<worksheet><sheetData><row><c><f>_xlfn.WEBSERVICE("https://w.example.com/a?x="&amp;A1)</f></c><c><f>_xlfn.WEBSERVICE(A1&amp;A2)</f></c><c><f>SUM(A1:A9)</f></c><c><v>WEBSERVICE(</v></c></row></sheetData></worksheet>',
+  });
+  expect(summary((await checkDocument(bytes, "xlsx")).items)).toEqual(
+    ["code dde [app topic]", "embedded ole-link [Word.Document.12]", "connect remote-formula https://w.example.com/a?x=", "connect remote-formula [_xlfn.WEBSERVICE(A1&A2)]"].sort(),
+  );
+});
+
+test("Office：類型是 XML 的部件都檢查，不看副檔名，一個部件壞掉時其他的照樣列出", async () => {
+  const field = '<w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:fldSimple w:instr=\' INCLUDEPICTURE "http://pixel.example.com/a.png" \'/></w:p>';
+  const enc = new TextEncoder();
+  const bytes = await docxWith(relationship("image", "https://img.example.com/a.png"), { "word/part.dat": enc.encode(field), "zz.xml": enc.encode("<a><!-- ") }, '<Override PartName="/word/part.dat" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>');
+  const { items, partial } = await checkDocument(bytes, "docx");
+  expect(partial).toBe("broken");
+  expect(summary(items)).toEqual(["connect remote-field http://pixel.example.com/a.png", "connect remote-image https://img.example.com/a.png"]);
+});
+
+test("LibreOffice：網路芳鄰與認不得的位址、公式裡的網址", async () => {
+  const bytes = await odtWith(
+    '<text:p><draw:image xlink:href="smb://files.example/s/p.png"/><draw:image xlink:href="file:////files.example/s/q.png"/><draw:image xlink:href="Pictures/a.png"/><draw:object xlink:href="./Object 1"/><draw:object xlink:href="example-app:open"/></text:p>' +
+      '<table:table-cell table:formula="of:=COM.MICROSOFT.WEBSERVICE(&quot;https://w.example.com/a&quot;)"/><table:table-cell table:formula="of:=DDE(&quot;app&quot;;&quot;t&quot;;&quot;i&quot;)"/>',
+  );
+  const { items } = await checkDocument(bytes, "odt");
+  expect(summary(items)).toEqual(
+    [
+      "connect remote-image smb://files.example/s/p.png",
+      "connect remote-image file:////files.example/s/q.png",
+      "connect remote-object example-app:open",
+      "connect remote-formula https://w.example.com/a",
+      'code dde [of:=DDE("app";"t";"i")]',
+    ].sort(),
+  );
 });

@@ -1,5 +1,6 @@
 import { type Format, MIME, sniff } from "./bytes.ts";
 import { safeName } from "./filename.ts";
+import { refineOoxml } from "./ooxml-macro.ts";
 import { type Finding, InspectFailed, LARGE_FILE, type Report, type RunOptions, type Tool, ToolError } from "./tool.ts";
 
 // 檔案暫存區。所有工具共用，每次處理產生一個新版本、原檔保留，可以退回上一步。
@@ -135,7 +136,7 @@ export async function readBlob(tools: Tool[], blob: Blob): Promise<ReadResult> {
     return { format, findings, large: true, ...(unchecked ? { unchecked } : {}) };
   }
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  const format = sniff(bytes);
+  const format = await refineOoxml(bytes, sniff(bytes));
   const findings: Finding[] = [];
   for (const tool of tools) {
     if (!tool.accepts(format)) continue;
