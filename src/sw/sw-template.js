@@ -55,37 +55,50 @@ self.addEventListener("activate", (event) => {
 });
 
 // 換版本時暫放的暫存區（src/ui/offline.ts）。只放在這個 service worker 的記憶體裡，不寫進快取或任何儲存空間，
-// 重新載入的頁面拿走就放掉，最多留 HOLD_MS
-let held = null;
-let release = () => {};
+// 重新載入的頁面拿走就放掉，最多留 HOLD_MS。
+//
+// 同一個網域的其他頁面也能送訊息過來，所以交出去的頁面另外給一個隨機的 token，拿回來時要帶同一個，
+// 對不上就回 null，暫放的內容不動。每個 token 各放一份，後來的不會蓋掉別人的，兩個分頁同時換版本
+// 也各拿各的。沒有 token 的（空字串）是 2026-12-22 以前的頁面，那一版的頁面都換掉之後可以拿掉
+const held = new Map();
 const HOLD_MS = 60_000;
+
+// 訊息是不是從檔案工作台的頁面送來的。token 才是主要的檢查，瀏覽器沒有給來源時照樣處理
+function fromGears(source) {
+  if (!source) return true;
+  const from = new URL(source.url);
+  return source.type === "window" && from.origin === location.origin && from.pathname.startsWith(BASE);
+}
 
 // 讀者在畫面上按「重新載入」時才換成新版本，避免同一個分頁混用新舊程式
 self.addEventListener("message", (event) => {
+  if (!fromGears(event.source)) return;
   const data = event.data;
   if (data === "skipWaiting") return self.skipWaiting();
   const reply = event.ports[0];
+  const token = typeof data?.token === "string" ? data.token : "";
   if (data?.type === "hold") {
-    release();
-    held = data.tray;
+    held.get(token)?.release();
     // 瀏覽器會停掉閒置的 service worker，暫放的檔案跟著消失。用 waitUntil 撐到頁面拿走，或時間到為止
     event.waitUntil(
       new Promise((resolve) => {
-        const timer = setTimeout(() => {
-          held = null;
-          resolve();
-        }, HOLD_MS);
-        release = () => {
-          clearTimeout(timer);
-          resolve();
+        const entry = {
+          tray: data.tray,
+          release: () => {
+            clearTimeout(timer);
+            if (held.get(token) === entry) held.delete(token);
+            resolve();
+          },
         };
+        const timer = setTimeout(entry.release, HOLD_MS);
+        held.set(token, entry);
       }),
     );
     reply?.postMessage({ ok: true });
   } else if (data?.type === "take") {
-    reply?.postMessage({ tray: held });
-    held = null;
-    release();
+    const entry = held.get(token);
+    reply?.postMessage({ tray: entry?.tray ?? null });
+    entry?.release();
   }
 });
 

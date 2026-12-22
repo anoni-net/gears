@@ -78,6 +78,8 @@ test.describe("換上新版本", () => {
     server = createServer(async (req, res) => {
       let path = decodeURIComponent(new URL(req.url!, "http://x").pathname).replace(/^\/gears/, "");
       if (path.endsWith("/")) path += "index.html";
+      // 同一個網域、不屬於檔案工作台的頁面
+      if (path === "/other/index.html") return void res.writeHead(200, { "content-type": "text/html" }).end("<title>other</title>");
       if (holdModels && path.startsWith("/models/whisper/")) return void held.push(res);
       try {
         let body: Buffer | string = await readFile(join(dist, path));
@@ -107,6 +109,57 @@ test.describe("換上新版本", () => {
     await page.getByTestId("file-input").setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(body) });
     await expect(page.getByText(name).first()).toBeVisible();
   }
+
+  // 直接送訊息給檔案工作台的 service worker，1 秒內沒有回應時回傳 "no reply"
+  const tell = (page: Page, message: unknown, to: "active" | "waiting" = "active") =>
+    page.evaluate(
+      async ({ message, to }) => {
+        const worker = (await navigator.serviceWorker.getRegistration("/gears/"))![to]!;
+        return new Promise<unknown>((resolve) => {
+          const channel = new MessageChannel();
+          channel.port1.onmessage = (e) => resolve(e.data);
+          setTimeout(() => resolve("no reply"), 1000);
+          worker.postMessage(message, [channel.port2]);
+        });
+      },
+      { message, to },
+    );
+
+  test("暫放的暫存區要帶同一個 token 才拿得回來，其他頁面拿不到、也換不掉", async ({ page, context }) => {
+    await page.goto("./");
+    await expect(page.getByTestId("offline-ready")).toBeVisible({ timeout: 30_000 });
+    const other = await context.newPage();
+    await other.goto(`http://127.0.0.1:${port}/other/`);
+
+    expect(await tell(page, { type: "hold", tray: "MINE", token: "a".repeat(32) })).toEqual({ ok: true });
+    // 不是檔案工作台的頁面送來的一律不理，帶對 token 也一樣
+    expect(await tell(other, { type: "take", token: "a".repeat(32) })).toBe("no reply");
+    expect(await tell(other, { type: "hold", tray: "THEIRS", token: "a".repeat(32) })).toBe("no reply");
+    // token 不對、沒有帶時拿不到，另外放一份也不會蓋掉原本的
+    expect(await tell(page, { type: "take", token: "b".repeat(32) })).toEqual({ tray: null });
+    expect(await tell(page, { type: "take" })).toEqual({ tray: null });
+    expect(await tell(page, { type: "hold", tray: "THEIRS", token: "b".repeat(32) })).toEqual({ ok: true });
+    expect(await tell(page, { type: "hold", tray: "THEIRS" })).toEqual({ ok: true });
+    expect(await tell(page, { type: "take", token: "a".repeat(32) })).toEqual({ tray: "MINE" });
+    // 拿走就放掉
+    expect(await tell(page, { type: "take", token: "a".repeat(32) })).toEqual({ tray: null });
+
+    // 等著的新版本也不聽其他頁面的，不會被提早換上
+    await addFile(page);
+    await serveNewVersion(page, "e2e-other");
+    await expect(page.getByRole("button", { name: "重新載入" })).toBeVisible({ timeout: 30_000 });
+    await tell(other, "skipWaiting", "waiting");
+    expect(await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())!.waiting)).toBe(true);
+    await other.close();
+  });
+
+  test("舊頁面沒有帶 token 時，新版本照樣暫放、還得回來", async ({ page }) => {
+    await page.goto("./");
+    await expect(page.getByTestId("offline-ready")).toBeVisible({ timeout: 30_000 });
+    expect(await tell(page, { type: "hold", tray: "OLD PAGE" })).toEqual({ ok: true });
+    expect(await tell(page, { type: "take" })).toEqual({ tray: "OLD PAGE" });
+    expect(await tell(page, { type: "take" })).toEqual({ tray: null });
+  });
 
   // 改掉 sw.js 的版本字串，瀏覽器就當成有新版本
   async function serveNewVersion(page: Page, version: string, edit = (s: string) => s) {
