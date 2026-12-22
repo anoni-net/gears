@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { sniff } from "../../src/core/bytes.ts";
-import { type CheckItem, checkDocument, externalTarget, groupByHost, hostOf, isUnc, remoteTarget, summarizeCheck, urlsIn } from "../../src/tools/doc-check/index.ts";
+import { type CheckItem, checkDocument, externalTarget, groupByHost, hostOf, isUnc, summarizeCheck, urlsIn } from "../../src/tools/doc-check/index.ts";
 import { refineOoxml } from "../../src/core/ooxml-macro.ts";
+import { remoteResources } from "../../src/tools/doc-check/markup.ts";
+import { walkXml } from "../../src/core/xml.ts";
 import { stripMetadata } from "../../src/tools/strip-metadata/index.ts";
 import { PDF_PAGES, TRACKED_HTML, cleanPdf, docxWith, odtWith, oleWith, rawPdf, relationship, trackedDocx, trackedEmail, trackedOdt, trackedPdf, trackedXlsx, xlsxWith } from "../helpers/tracked-docs.ts";
 
@@ -78,12 +80,6 @@ test("HTML：外部圖片、樣式、script 與 CSS 的 url()，本機的檔案�
 });
 
 test("網址與網路芳鄰路徑的判斷", () => {
-  expect(remoteTarget("https://a.example/x")).toBe("https://a.example/x");
-  expect(remoteTarget("//cdn.example/x.js")).toBe("https://cdn.example/x.js");
-  expect(remoteTarget("\\\\host\\share")).toBe("\\\\host\\share");
-  expect(remoteTarget("mailto:a@example.com")).toBeNull();
-  expect(remoteTarget("../media/image1.png")).toBeNull();
-  expect(remoteTarget("#bookmark")).toBeNull();
   // Word 欄位指令裡的反斜線是兩個
   expect(urlsIn(String.raw`INCLUDEPICTURE "\\\\evil.example\\share\\a.png" \d`)).toEqual([String.raw`\\evil.example\share\a.png`]);
   expect(urlsIn('this.submitForm("https://collect.example.com/x");')).toEqual(["https://collect.example.com/x"]);
@@ -330,4 +326,141 @@ test("查證：沒有辦法完整檢查的文件列在需要留意的地方", as
     { index: 1, name: "b.xls", format: "ole", size: 1, hash: "b", evidence: await examine(oleWith("Workbook"), "ole") },
   ] as never).warnings;
   expect(warnings).toEqual([{ code: "doc-unchecked", files: [0] }, { code: "doc-unchecked", files: [1] }]);
+});
+
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+const wordFields = async (runs: string) => summary((await checkDocument(await docxWith("", { "word/document.xml": enc.encode(`<w:document ${W}><w:body>${runs}</w:body></w:document>`) }), "docx")).items);
+const mark = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+const instr = (text: string) => `<w:r><w:instrText xml:space="preserve">${text}</w:instrText></w:r>`;
+const field = (inner: string, result = "") => mark("begin") + inner + (result ? mark("separate") + `<w:r><w:t>${result}</w:t></w:r>` : "") + mark("end");
+
+test("Word 的欄位：包在其他欄位裡、拆成好幾段、寫成 CDATA 都照樣判斷", async () => {
+  const PIXEL = "connect remote-field http://pixel.example.com/a.png";
+  expect(await wordFields(field(instr(" IF 1 = 1 ") + field(instr(' INCLUDEPICTURE "http://pixel.example.com/a.png" \\d '))))).toEqual([PIXEL]);
+  expect(await wordFields(field(instr(" QUOTE ") + field(instr(" DDEAUTO app topic "))))).toEqual(["code dde [DDEAUTO app topic]"]);
+  // 沒有引號，中間的空白在前一段的結尾，或自己一段
+  expect(await wordFields(field(instr(" INCLUDEPICTURE ") + instr("http://pixel.example.com/a.png \\d")))).toEqual([PIXEL]);
+  expect(await wordFields(field(instr("INCLUDEPICTURE") + instr(" ") + instr("http://pixel.example.com/a.png")))).toEqual([PIXEL]);
+  expect(await wordFields(field(instr('<![CDATA[ INCLUDEPICTURE "http://pixel.example.com/a.png" ]]>')))).toEqual([PIXEL]);
+  // 網址由裡層的欄位拼出來：QUOTE 的引數、存檔時留下的結果，都沒有時列出指令
+  const joined = (inner: string) => field(instr(' INCLUDEPICTURE "') + inner + instr('://pixel.example.com/a.png" '));
+  expect(await wordFields(joined(field(instr(' QUOTE "http" '))))).toEqual([PIXEL]);
+  expect(await wordFields(joined(field(instr(" DOCVARIABLE x "), "http")))).toEqual([PIXEL]);
+  expect(await wordFields(joined(field(instr(" DOCVARIABLE x "))))).toEqual(['connect remote-field [INCLUDEPICTURE "://pixel.example.com/a.png"]']);
+  expect(await wordFields(field(instr(' INCLUDEPICTURE "file://files.example/share/p.png" ')))).toEqual(["connect remote-field file://files.example/share/p.png"]);
+  // 少了結尾的欄位、放在欄位外面的指令
+  expect(await wordFields(mark("begin") + instr(' INCLUDETEXT "http://pixel.example.com/a.png" '))).toEqual([PIXEL]);
+  expect(await wordFields(instr(' INCLUDEPICTURE "http://pixel.example.com/a.png" '))).toEqual([PIXEL]);
+  // 本機的圖片、目錄與頁碼不列，連結列在連結
+  expect(await wordFields(field(instr(' INCLUDEPICTURE "logo.png" \\d ')) + field(instr(' TOC \\o "1-3" '), "x") + field(instr(" PAGE "), "1") + field(instr(' HYPERLINK \\l "_Toc1" ')))).toEqual([]);
+  expect(await wordFields(field(instr(' HYPERLINK "https://site.example.org/link" '), "x"))).toEqual(["link hyperlink https://site.example.org/link"]);
+});
+
+test("RTF：欄位包在其他欄位裡，網址由裡層的欄位拼出來", async () => {
+  const items = async (body: string) => summary((await checkDocument(rtf(body), "rtf")).items);
+  const quote = String.raw`{\field{\*\fldinst QUOTE "http"}{\fldrslt http}}`;
+  expect(await items(String.raw`{\field{\*\fldinst INCLUDEPICTURE "${quote}://pixel.example.com/a.png"}}`)).toEqual(["connect remote-field http://pixel.example.com/a.png"]);
+  expect(await items(String.raw`{\field{\*\fldinst IF 1=1 {\field{\*\fldinst DDEAUTO app topic}}}}`)).toEqual(["code dde [DDEAUTO app topic]"]);
+});
+
+test("PDF：名稱寫成 #xx（大小寫都算）的動作", async () => {
+  const check = async (catalog: string, ...more: string[]) => summary((await checkDocument(rawPdf([`<< /Type /Catalog /Pages 2 0 R ${catalog} >>`, ...PDF_PAGES, ...more]), "pdf")).items);
+  const URI = ["connect open-uri http://open.example.com/a"];
+  expect(await check("/#4fpenAction << /S /URI /URI (http://open.example.com/a) >>")).toEqual(URI);
+  expect(await check("/#4F#70enAction << /#53 /#55r#49 /URI (http://open.example.com/a) >>")).toEqual([]); // 名稱分大小寫：UrI 不是動作
+  expect(await check("/#4F#70enAction << /#53 /#55R#49 /URI (http://open.example.com/a) >>")).toEqual(URI);
+  expect(await check('/OpenAction << /S /#4aavaScript /#4aS (app.launchURL\\("http://js.example.com/a"\\)) >>')).toEqual(["code javascript [open]", "connect remote-other http://js.example.com/a"]);
+});
+
+test("PDF：不在頁面上的表單欄位、沒有被引用的動作、內容放在外面的串流", async () => {
+  const js = '<< /S /JavaScript /JS (app.launchURL\\("http://js.example.com/a"\\)) >>';
+  const field = rawPdf(["<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>", ...PDF_PAGES, `<< /FT /Tx /T (a) /Kids [<< /AA << /C ${js} >> >>] >>`]);
+  expect(summary((await checkDocument(field, "pdf")).items)).toEqual(["code javascript [click]", "link hyperlink http://js.example.com/a"]);
+  const image = rawPdf([
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    ...PDF_PAGES,
+    "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /F << /FS /URL /F (http://img.example.com/i.jpg) >> /Length 0 >>\nstream\n\nendstream",
+    "<< /Extra << /S /Launch /F (tool.exe) >> >>",
+  ]);
+  expect(summary((await checkDocument(image, "pdf")).items)).toEqual(["code launch [tool.exe]", "connect remote-image http://img.example.com/i.jpg"]);
+});
+
+test("HTML：照瀏覽器的規則讀標籤、屬性與網址", () => {
+  const P = "https://p.example.com/a.gif";
+  const one: [string, string][] = [
+    [`<img/src="${P}">`, P],
+    [`<img alt="x"src="${P}">`, P],
+    [`<img src=${P}?a="b">`, `${P}?a="b"`],
+    [`<img title="a>b" src="${P}">`, P],
+    [`<IMG\nSRC =\n'${P}'\n>`, P],
+    ['<img src="&#104;ttps://p.example.com/a.gif">', P],
+    ['<img src="&#x68;ttps&colon;&sol;/p.example.com/a.gif">', P],
+    ['<img src=" ht\ttps://p.exa\nmple.com/a.gif ">', P],
+    ['<img src="https:/p.example.com/a.gif">', P],
+    ['<img src="/\\p.example.com/a.gif">', P],
+    ['<img src="https:\\\\p.example.com/a.gif">', P],
+    [`<td background="${P}">`, P],
+    [`<body background="${P}">`, P],
+    [`<video src="a.mp4" poster="${P}">`, P],
+    [`<object src="a" data="${P}">`, P],
+    [`<img srcset="a.png 1x, ${P} 2x">`, P],
+    [`<input type="image" src="${P}">`, P],
+    ['<link rel="preconnect" href="https://p.example.com">', "https://p.example.com"],
+    ['<meta http-equiv="refresh" content="0;url=//p.example.com/a.gif">', P],
+    [`<meta http-equiv=refresh content="3; ${P}">`, P],
+    [`<iframe srcdoc="&lt;img src=${P}&gt;">`, P],
+    ['<base href="https://p.example.com/x/"><img src="../a.gif">', P],
+    [`<!--[if mso]><v:fill src="${P}"/><![endif]-->`, P],
+    [`<div style="background:url(${P})">`, P],
+    [`<div style="background:url(&quot;${P}&quot;)">`, P],
+    ['<div style="background:url(\\68ttps://p.example.com/a.gif)">', P],
+    [`<div style='background:u\\72l("${P}")'>`, P],
+    [`<style>div{background:image-set("${P}" 1x)}</style>`, P],
+    [`<style>@import/**/"${P}";</style>`, P],
+    [`<style>@import url(${P});</style>`, P],
+    [`<svg><title/><image href="${P}"/></svg>`, P],
+    [`<!--> <img src="${P}">`, P],
+  ];
+  for (const [html, url] of one) expect(remoteResources(html), html).toEqual([url]);
+  // 不會載入的：註解、script 與 textarea 裡的文字、一般的連結、本機與內嵌的圖片
+  for (const html of [`<!-- <img src="${P}"> -->`, `<script>var a = '<img src="${P}">';</script>`, `<textarea><img src="${P}"></textarea>`, `<a href="${P}">x</a>`, `<link rel="canonical" href="${P}">`, '<img src="a.gif">', '<img src="cid:1">', '<img src="data:image/gif;base64,AA">', `<style>/* url(x) */ a{content:"${P}"}</style>`, `text ${P} <`]) {
+    expect(remoteResources(html), html).toEqual([]);
+  }
+  // script 之後的標籤照樣讀得到
+  expect(remoteResources(`<script>if (a<b) x = "</scr";</script><img src="${P}">`)).toEqual([P]);
+});
+
+test("HTML 與 SVG：送出表單的按鈕、javascript: 連結、SVG 自己的實體與樣式表", async () => {
+  const items = async (text: string, format: "html" | "svg") => summary((await checkDocument(enc.encode(text), format)).items);
+  expect(await items('<form action="https://a.example.com/f"><button formaction="https://b.example.com/s" onclick="x()">', "html")).toEqual(["code javascript [<button>]", "link submit-form https://a.example.com/f", "link submit-form https://b.example.com/s"]);
+  expect(await items('<a href="javascript:x()">a</a><iframe src="java\nscript:x()">', "html")).toEqual(["code javascript [<a>]", "code javascript [<iframe>]"]);
+  expect(await items('<?xml-stylesheet type="text/css" href="https://s.example.com/a.css"?><svg><image href="&#x68;ttps://i.example.com/a.png"/><rect fill="url(https://f.example.com/a.svg#x)"/></svg>', "svg")).toEqual([
+    "connect remote-image https://f.example.com/a.svg#x",
+    "connect remote-image https://i.example.com/a.png",
+    "connect remote-style https://s.example.com/a.css",
+  ]);
+  expect(await items('<!DOCTYPE svg [<!ENTITY h "https:"><!ENTITY u "&h;//i.example.com/a.png">]><svg><image xlink:href="&u;"/><set attributeName="href" to="https://t.example.com/b.png"/></svg>', "svg")).toEqual(["connect remote-image https://i.example.com/a.png", "connect remote-image https://t.example.com/b.png"]);
+  // 開頭有內嵌 svg 的網頁仍然是網頁
+  expect(sniff(enc.encode("<!DOCTYPE html><html><body><svg></svg></body></html>"))).toBe("html");
+});
+
+test("重複的內容不會讓掃描的時間成平方增加", async () => {
+  const N = 400_000;
+  const start = performance.now();
+  for (const s of ["<a x", "<", "<title>", "<svg><title>", "<style>", "url(", "<a style='url(' ", "<!DOCTYPE", "<img srcset='a, b'>"]) remoteResources(`<svg>${s.repeat(N / s.length)}`);
+  await checkDocument(enc.encode(`<svg>${"<!DOCTYPE".repeat(N / 9)}`), "svg");
+  walkXml(`<r>${"<!a>".repeat(N / 4)}</r>`, () => {});
+  walkXml("<a>".repeat(N / 7) + "</a>".repeat(N / 7), () => {});
+  await checkDocument(rtf("{\\field{\\*\\fldinst QUOTE a".repeat(N / 40)), "rtf");
+  // 成平方增加時單獨一項就要好幾十秒
+  expect(performance.now() - start).toBeLessThan(8000);
+});
+
+test("清除中繼資料：寫成 CDATA 的作者一樣換掉", async () => {
+  const bytes = await xlsxWith({ "xl/comments1.xml": '<comments xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><authors><author><![CDATA[SECRET]]></author></authors></comments>' });
+  const { readParts } = await import("../../src/tools/strip-metadata/package.ts");
+  const parts = await readParts((await stripMetadata.run(bytes, "xlsx")).data);
+  const comments = new TextDecoder().decode(parts.find((p) => p.name === "xl/comments1.xml")!.data);
+  expect(comments).toContain("<author>Author</author>");
+  expect(comments).not.toContain("SECRET");
 });

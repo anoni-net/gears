@@ -164,7 +164,7 @@ export const isHeifBrand = (bytes: Uint8Array) => heifKind(bytes) !== null;
 function looksLikeSvg(bytes: Uint8Array): boolean {
   const head = new TextDecoder().decode(bytes.subarray(0, 2048)).replace(/^\uFEFF/, "").trimStart();
   if (!head.startsWith("<")) return false;
-  return /<svg[\s>]/.test(head) && /^<(\?xml|!--|!DOCTYPE|svg)/i.test(head);
+  return /<svg[\s>]/.test(head) && /^<(\?xml|!--|!DOCTYPE(?!\s+html)|svg)/i.test(head);
 }
 
 // 圖片類的格式。瀏覽器能不能直接顯示因格式而異（HEIC、TIFF、JXL 多半只有 Safari），

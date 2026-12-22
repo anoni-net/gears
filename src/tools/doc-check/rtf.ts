@@ -1,6 +1,6 @@
 import { hasVba } from "../../core/ole.ts";
 import { type Collector, externalTarget, urlsIn } from "./common.ts";
-import { checkField } from "./field.ts";
+import { MAX_RESULT, checkField, quoteResult } from "./field.ts";
 
 // RTF：文字檔，控制字（\object、\field）與大括號的群組。只看打開時會連線或執行的幾種：
 // 內嵌與連結的物件、欄位、遠端範本與外部圖片。RTF 的寫法很多變，這裡認得的只是一部分，
@@ -9,10 +9,11 @@ import { checkField } from "./field.ts";
 interface Group {
   dest: string; // 這個群組放的是什麼（fldinst、objdata、template 這類）
   text: string;
+  quote?: string; // 欄位（\field）裡 QUOTE 的結果，代替存檔時留下的結果接進外層的指令
   object?: { auto: boolean; link: boolean }; // 所在的 \object：打開時更新、連結到別的檔案，裡層的群組共用
 }
 
-const DESTINATIONS = new Set(["fldinst", "template", "objdata", "sn", "sv"]);
+const DESTINATIONS = new Set(["field", "fldinst", "template", "objdata", "sn", "sv"]);
 const REMOTE_PROPS = /^(pibName|fillBlipName|lineFillBlipName)$/;
 
 // 物件資料裡的網址：一般的文字，以及每個字後面多一個 0 的 UTF-16
@@ -43,8 +44,11 @@ export function checkRtf(out: Collector, text: string) {
   let skip = 0;
 
   const close = (g: Group) => {
-    if (g.dest === "fldinst") checkField(out, g.text);
-    else if (g.dest === "template") {
+    if (g.dest === "fldinst") {
+      checkField(out, g.text);
+      const field = stack.at(-1);
+      if (field) field.quote = quoteResult(g.text);
+    } else if (g.dest === "template") {
       const target = externalTarget(g.text);
       if (target) out.add({ kind: "connect", code: "remote-template", ...target });
     } else if (g.dest === "sn") prop = g.text.trim();
@@ -60,6 +64,12 @@ export function checkRtf(out: Collector, text: string) {
       const ole = data.findIndex((b, i) => b === 0xd0 && data[i + 1] === 0xcf && data[i + 2] === 0x11 && data[i + 3] === 0xe0);
       if (ole >= 0 && hasVba(data.subarray(ole))) out.add({ kind: "code", code: "macro", name: "RTF" });
     }
+  };
+
+  // 指令與資料常再包一層設定字型的群組，沒有自己用途的群組把文字交給外層
+  const passUp = (g: Group) => {
+    if (g.dest === "field") top.text += (g.quote ?? g.text).slice(0, MAX_RESULT);
+    else if (!g.dest) top.text += g.text;
   };
 
   const word = (name: string) => {
@@ -85,8 +95,7 @@ export function checkRtf(out: Collector, text: string) {
       const done = top;
       close(done);
       top = stack.pop() ?? { dest: "", text: "" };
-      // 指令與資料常再包一層設定字型的群組，沒有自己用途的群組把文字交給外層
-      if (!done.dest) top.text += done.text;
+      passUp(done);
       i++;
     } else if (c === "\\") {
       const next = text[i + 1] ?? "";
@@ -124,6 +133,6 @@ export function checkRtf(out: Collector, text: string) {
     close(top);
     const done = top;
     top = stack.pop()!;
-    if (!done.dest) top.text += done.text;
+    passUp(done);
   }
 }
