@@ -28,7 +28,8 @@ export type Signal =
   // files 是 false：這次不傳檔案，只互傳文字訊息與視訊通話
   | { t: "via"; rtc: boolean; retry?: boolean; files?: false }
   // 視訊通話（call.ts）：n 是這一通的編號，SDP 與候選跟資料通道的分開
-  | { t: "ring" | "pick" | "bye"; n: string; why?: "unsupported" }
+  // on：通話中定時送出，讓轉送服務知道這個房間還在使用。舊版的頁面不認得，直接丟掉
+  | { t: "ring" | "pick" | "bye" | "on"; n: string; why?: "unsupported" }
   | { t: "coffer" | "canswer"; n: string; sdp: string }
   | { t: "ccand"; n: string; c: RTCIceCandidateInit | null };
 
@@ -53,6 +54,7 @@ export function parseSignal(text: string): Signal | null {
     }
     case "ring":
     case "pick":
+    case "on":
       return n ? { t: m.t, n } : null;
     case "bye":
       return n ? (m.why === "unsupported" ? { t: "bye", n, why: "unsupported" } : { t: "bye", n }) : null;

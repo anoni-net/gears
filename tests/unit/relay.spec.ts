@@ -44,7 +44,7 @@ test("框：文字與二進位分得開，空的或不認得的種類擋下", ()
 
 // ── 轉送服務 ──────────────────────────────────────────────────────────────
 
-const FAST: Partial<RelayOptions> = { port: 0, waitMs: 2000, graceMs: 400, helloMs: 300, pingMs: 60_000 };
+const FAST: Partial<RelayOptions> = { port: 0, waitMs: 2000, graceMs: 400, helloMs: 300, pingMs: 60_000, roomsPerClient: 100 };
 
 async function withRelay(options: Partial<RelayOptions>, run: (relay: Relay) => Promise<void>) {
   const relay = await startRelay({ ...FAST, ...options });
@@ -313,5 +313,115 @@ test("同一段 /64 的 IPv6 位址算同一個鍵", async () => {
     expect((await openAs(relay.url, "2001:db8:1:2::1").reply).t).toBe("room");
     expect(await openAs(relay.url, "2001:db8:1:2:ffff::2").reply).toMatchObject({ t: "error", code: "rate-limited" });
     expect((await openAs(relay.url, "2001:db8:1:3::1").reply).t).toBe("room");
+  });
+});
+
+// 配對好、直接操作 ws 的兩端，可以停下來不讀資料
+async function pairRaw(url: string, client = "203.0.113.7") {
+  const a = new WsClient(url, { headers: { "x-relay-client": client } });
+  const b = new WsClient(url, { headers: { "x-relay-client": client } });
+  const first = (ws: WsClient) => new Promise<Record<string, string>>((resolve) => ws.once("message", (d) => resolve(JSON.parse(d.toString()))));
+  await Promise.all([a, b].map((ws) => new Promise((resolve) => ws.on("open", resolve))));
+  for (const ws of [a, b]) ws.on("error", () => {});
+  const room = first(a);
+  a.send(JSON.stringify({ t: "open", v: RELAY_VERSION }));
+  const paired = first(b);
+  b.send(JSON.stringify({ t: "join", v: RELAY_VERSION, room: (await room).room }));
+  expect((await paired).t).toBe("paired");
+  return { a, b };
+}
+
+test("同一個來源同時開著的房間有上限，關掉一間就能再開，其他來源不受影響", async () => {
+  await withRelay({ roomsPerClient: 2, maxRooms: 100 }, async (relay) => {
+    const first = openAs(relay.url, "203.0.113.7");
+    expect((await first.reply).t).toBe("room");
+    expect((await openAs(relay.url, "203.0.113.7").reply).t).toBe("room");
+    expect(await openAs(relay.url, "203.0.113.7").reply).toMatchObject({ t: "error", code: "rate-limited" });
+    expect((await openAs(relay.url, "203.0.113.8").reply).t).toBe("room");
+    first.ws.close(1000);
+    await until(() => relay.rooms() === 2);
+    expect((await openAs(relay.url, "203.0.113.7").reply).t).toBe("room");
+  });
+});
+
+test("配對之後兩端都沒有送東西就關閉，有在送的留著", async () => {
+  await withRelay({ idleMs: 250, pingMs: 50 }, async (relay) => {
+    const a = await RelayLink.open(relay.url);
+    const b = await RelayLink.join(relay.url, a.room);
+    await a.paired;
+    for (let i = 0; i < 8; i++) {
+      a.send("on");
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    expect(relay.rooms()).toBe(1);
+    for (let i = 0; i < 8; i++) await b.next();
+    await expect(b.next()).rejects.toThrow("gone");
+    expect(relay.rooms()).toBe(0);
+  });
+});
+
+test("接收端不讀資料時，伺服器留著的量有上限，斷線之後歸零", async () => {
+  await withRelay({ bufferBytes: 1024 * 1024 }, async (relay) => {
+    const pairs = await Promise.all(Array.from({ length: 6 }, () => pairRaw(relay.url)));
+    const block = new Uint8Array(64 * 1024);
+    for (const { a, b } of pairs) {
+      b.pause();
+      // 每一端送 32 MB，遠超過作業系統的 socket 緩衝
+      for (let i = 0; i < 512; i++) a.send(block);
+    }
+    await new Promise((r) => setTimeout(r, 500));
+    // 合計超過 1 MB 之後每個房間只留 128 KB，加上暫停之前已經讀進來的幾則
+    expect(relay.buffered()).toBeGreaterThan(0);
+    expect(relay.buffered()).toBeLessThan(6 * 768 * 1024);
+    for (const { a, b } of pairs) for (const ws of [a, b]) ws.terminate();
+    await until(() => relay.buffered() === 0);
+  });
+});
+
+test("接收端收得慢時不會被當成斷線，送出端也不會", async () => {
+  // 送出端暫停的時間遠超過兩次 ping，接收端的緩衝一直沒有清空
+  await withRelay({ pingMs: 100 }, async (relay) => {
+    const { a, b } = await pairRaw(relay.url);
+    const total = 16 * 1024 * 1024;
+    let got = 0;
+    let closed = false;
+    for (const ws of [a, b]) ws.on("close", () => (closed = true));
+    // 收到一則就停一下再讀下一則
+    b.on("message", (d, binary) => {
+      if (!binary) return;
+      got += (d as Buffer).length;
+      b.pause();
+      setTimeout(() => b.resume(), 12);
+    });
+    const block = new Uint8Array(64 * 1024);
+    for (let i = 0; i < total / block.length; i++) a.send(block);
+    await until(() => got === total || closed, 20_000);
+    expect(closed).toBe(false);
+    expect(got).toBe(total);
+    b.terminate();
+    a.terminate();
+  });
+});
+
+test("完全不讀資料的一端照樣當成斷線", async () => {
+  await withRelay({ pingMs: 80, graceMs: 100 }, async (relay) => {
+    const { a, b } = await pairRaw(relay.url);
+    b.pause();
+    const block = new Uint8Array(64 * 1024);
+    for (let i = 0; i < 512; i++) a.send(block);
+    await until(() => relay.rooms() === 0, 5000);
+    a.terminate();
+    b.terminate();
+  });
+});
+
+test("申請不到 TURN 的帳密時當成沒有 TURN，照樣配對與轉送", async () => {
+  await withRelay({ ice: () => Promise.reject(new Error("offline")) }, async (relay) => {
+    const a = await RelayLink.open(relay.url);
+    const b = await RelayLink.join(relay.url, a.room);
+    await a.paired;
+    a.send("hi");
+    expect(await b.next()).toBe("hi");
+    a.close();
   });
 });
