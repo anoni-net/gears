@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 // \0rolldown/runtime.js
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -3610,6 +3610,14 @@ function randomId() {
 	for (const b of bytes) text += String.fromCharCode(b);
 	return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
+JSON.stringify({ t: "ice" });
+function isAskIce(text) {
+	try {
+		return parseJson(text).t === "ice";
+	} catch {
+		return false;
+	}
+}
 var NO_ICE = {
 	policy: "off",
 	servers: []
@@ -3628,7 +3636,7 @@ function parseClientControl(text) {
 	const m = parseJson(text);
 	if (m.t !== "open" && m.t !== "join" && m.t !== "resume") throw new Error("bad-message");
 	if (m.v !== 1) throw new Error("version");
-	const ice = m.ice === true ? { ice: true } : {};
+	const ice = m.ice === true || m.ice === "ask" ? { ice: m.ice } : {};
 	if (m.t === "open") return {
 		t: "open",
 		v: 1,
@@ -3668,7 +3676,9 @@ var DEFAULTS = {
 	roomsPerClient: 10,
 	bufferBytes: 134217728,
 	roomsOnion: 100,
-	ice: async () => NO_ICE
+	turn: "off",
+	ice: async () => NO_ICE,
+	asksPerRoom: 60
 };
 var HIGH_WATER = 524288;
 var LOW_WATER = 131072;
@@ -3717,13 +3727,40 @@ async function startRelay(overrides = {}) {
 		ws.close(1008);
 	};
 	const peerOf = (seat) => seat.room.sides[seat.index === 0 ? 1 : 0];
+	function hold(room, held) {
+		if (room.held === held) return;
+		room.held = held;
+		const n = (open.get(room.key) ?? 0) + (held ? 1 : -1);
+		if (n > 0) open.set(room.key, n);
+		else open.delete(room.key);
+	}
+	function tellIce(room, side) {
+		if (!side.ws) return;
+		side.told = true;
+		if (side.ice === "ask") control(side.ws, {
+			t: "ice",
+			policy: o.turn,
+			servers: []
+		});
+		else if (side.ice) credentials(room).then((ice) => control(side.ws, {
+			t: "ice",
+			...ice
+		}));
+	}
+	async function credentials(room) {
+		if (o.turn === "off" || room.closed || ++room.asks > o.asksPerRoom) return NO_ICE;
+		try {
+			return await o.ice();
+		} catch (error) {
+			console.error("TURN 的帳密申請失敗", error instanceof Error ? error.message : "");
+			return NO_ICE;
+		}
+	}
 	function closeRoom(room, notify) {
 		if (room.closed) return;
 		room.closed = true;
 		rooms.delete(room.id);
-		const left = (open.get(room.key) ?? 1) - 1;
-		if (left > 0) open.set(room.key, left);
-		else open.delete(room.key);
+		hold(room, false);
 		clearTimeout(room.timer);
 		for (const side of room.sides) {
 			if (!side) continue;
@@ -3746,6 +3783,7 @@ async function startRelay(overrides = {}) {
 			room,
 			index
 		});
+		hold(room, true);
 	}
 	function allowOpen(key) {
 		const now = Date.now();
@@ -3772,7 +3810,6 @@ async function startRelay(overrides = {}) {
 			const mine = open.get(key) ?? 0;
 			if (rooms.size >= o.maxRooms || key === "onion" && mine >= o.roomsOnion) return refuse(ws, "busy");
 			if (key !== "onion" && mine >= o.roomsPerClient) return refuse(ws, "rate-limited");
-			open.set(key, mine + 1);
 			const room = {
 				id: randomId(),
 				sides: [{
@@ -3782,6 +3819,8 @@ async function startRelay(overrides = {}) {
 				}, null],
 				bytes: 0,
 				epoch: 0,
+				asks: 0,
+				held: false,
 				key,
 				last: Date.now(),
 				timer: setTimeout(() => closeRoom(room, { t: "gone" }), o.waitMs),
@@ -3814,17 +3853,7 @@ async function startRelay(overrides = {}) {
 			});
 			control(room.sides[0].ws, { t: "paired" });
 			if (!room.sides[0].ws) control(ws, { t: "away" });
-			o.ice().catch((error) => {
-				console.error("TURN 的帳密申請失敗", error instanceof Error ? error.message : "");
-				return NO_ICE;
-			}).then((ice) => {
-				if (room.closed) return;
-				room.ice = ice;
-				for (const side of room.sides) if (side?.ice) control(side.ws, {
-					t: "ice",
-					...ice
-				});
-			});
+			for (const side of room.sides) if (side) tellIce(room, side);
 			return;
 		}
 		const index = room.sides.findIndex((s) => s?.token === m.token);
@@ -3844,10 +3873,7 @@ async function startRelay(overrides = {}) {
 			paired: !!peer,
 			epoch
 		});
-		if (room.ice && side.ice) control(ws, {
-			t: "ice",
-			...room.ice
-		});
+		if (peer && (side.ice === "ask" || !side.told)) tellIce(room, side);
 		if (peer?.ws) control(peer.ws, {
 			t: "back",
 			epoch
@@ -3901,6 +3927,16 @@ async function startRelay(overrides = {}) {
 				clearTimeout(helloTimer);
 				return hello(ws, data.toString(), key);
 			}
+			const mine = seated.room.sides[seated.index];
+			if (!isBinary && peerOf(seated) && mine.ice === "ask" && isAskIce(data.toString())) {
+				state.missed = 0;
+				credentials(seated.room).then((ice) => control(mine.ws, {
+					t: "ice",
+					asked: true,
+					...ice
+				}));
+				return;
+			}
 			if (!isBinary || !peerOf(seated)) {
 				seats.delete(ws);
 				seated.room.sides[seated.index].ws = null;
@@ -3921,6 +3957,7 @@ async function startRelay(overrides = {}) {
 			side.ws = null;
 			if (code === 1e3) return closeRoom(room, { t: "gone" });
 			control(peerOf(seated)?.ws ?? null, { t: "away" });
+			if (room.key !== "onion" && !room.sides.some((x) => x?.ws)) hold(room, false);
 			side.away = setTimeout(() => closeRoom(room, { t: "gone" }), o.graceMs);
 		});
 	});
@@ -3995,10 +4032,10 @@ function cloudflareIce(keyId, token, ttl) {
 		}
 	};
 }
-function coturnIce(secret, urls, ttl, now = () => Date.now()) {
+function coturnIce(secret, urls, ttl, now = () => Date.now(), id = () => randomBytes(9).toString("base64url")) {
 	const turn = urls.filter((u) => /^turns?:/.test(u));
 	return async () => {
-		const username = `${Math.floor(now() / 1e3) + ttl}:gears`;
+		const username = `${Math.floor(now() / 1e3) + ttl}:${id()}`;
 		const credential = createHmac("sha1", secret).update(username).digest("base64");
 		return turn.length ? {
 			policy: "relay",
@@ -4030,18 +4067,22 @@ var options = {
 	roomsOnion: number("RELAY_ROOMS_ONION", DEFAULTS.roomsOnion),
 	roomsPerClient: number("RELAY_ROOMS_PER_CLIENT", DEFAULTS.roomsPerClient)
 };
-var ttl = Math.round(DEFAULTS.maxAgeMs / 1e3);
+var ttl = 1800;
 var turnSecret = env("TURN_SECRET");
 var turnUrls = (env("TURN_URLS") ?? "").split(",").map((u) => u.trim()).filter(Boolean);
 var keyId = env("CF_TURN_KEY_ID");
 var token = env("CF_TURN_KEY_TOKEN");
 var turn = turnSecret && turnUrls.length ? "coturn" : keyId && token ? "Cloudflare" : "";
+if (turn) options.turn = "relay";
 if (turn === "coturn") options.ice = coturnIce(turnSecret, turnUrls, ttl);
 else if (turn === "Cloudflare") options.ice = cloudflareIce(keyId, token, ttl);
-else if (env("RELAY_TEST_ICE") === "all") options.ice = async () => ({
-	policy: "all",
-	servers: []
-});
+else if (env("RELAY_TEST_ICE") === "all") {
+	options.turn = "all";
+	options.ice = async () => ({
+		policy: "all",
+		servers: []
+	});
+}
 var relay = await startRelay(options);
 console.log(`gears relay listening on ${relay.url}${turn ? ` (TURN: ${turn})` : ""}`);
 for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => {

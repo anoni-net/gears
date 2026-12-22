@@ -1,0 +1,1 @@
+import{u as e}from"./bytes-B2gn7q8s.js";import{t}from"./parse-client-Cl2owP-5.js";import{r as n,t as r}from"./wasm-DdAUNWSt.js";async function i(i){try{return await createImageBitmap(i)}catch(t){let n=new Uint8Array(await i.slice(0,256).arrayBuffer());if(!e(n))throw t}if(!n())throw new r;return createImageBitmap(await t(i))}export{i as t};
