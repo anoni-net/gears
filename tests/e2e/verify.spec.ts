@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { bytes, insertIntoJpeg, segment, syntheticJpeg } from "../helpers/fixtures.ts";
 import { incrementalPdf } from "../helpers/pdf-incremental.ts";
 import { proofModeBundle } from "../helpers/proofmode.ts";
-import { makeCert, signedPdf } from "../helpers/signed-pdf.ts";
+import { TIME_STAMPING, makeCert, signedPdf } from "../helpers/signed-pdf.ts";
 import { c2paFixture, hasC2paFixtures } from "../helpers/c2pa-fixtures.ts";
 import { readFileSync } from "node:fs";
 import { downloadFrom, expect, test } from "./guard.ts";
@@ -241,7 +241,7 @@ test("PDF 的時間戳記：附在簽章上的與整份文件的，對不上的�
   const day = 86_400_000;
   const root = await makeCert({ cn: "Gears Test Root", ca: true, serial: 1, from: new Date(Date.now() - 3650 * day), to: new Date(Date.now() + 3650 * day) });
   const leaf = await makeCert({ cn: "測試簽署人", issuer: root, serial: 2, from: new Date(Date.now() - day), to: new Date(Date.now() + 365 * day) });
-  const tsa = await makeCert({ cn: "Gears Test TSA", issuer: root, serial: 3, from: new Date(Date.now() - day), to: new Date(Date.now() + 365 * day) });
+  const tsa = await makeCert({ cn: "Gears Test TSA", issuer: root, serial: 3, eku: [TIME_STAMPING], from: new Date(Date.now() - day), to: new Date(Date.now() + 365 * day) });
   const at = new Date(Date.now() - 3600_000);
   await page.goto("./verify/");
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "選擇檔案" }).first().click()]);

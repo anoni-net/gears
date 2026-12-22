@@ -1481,6 +1481,7 @@ export const zhCN: Record<MessageKey, string> = {
   "verify.pdfsig.document": "整份文件的时间戳，证明签署的范围在 {time} 已经存在（时间戳是第三方服务签发的时间证明）",
   "verify.pdfsig.timestamp.trusted": "时间戳（第三方服务证明签名在这个时间已经存在）：{time}，由 {tsa} 签署，接到内置的根证书 {root}，这个时间可以采信",
   "verify.pdfsig.timestamp.untrusted": "时间戳：{time}，由 {tsa} 签署。这个时间戳服务不在内置的信任列表里（台湾政府凭证总管理中心与 C2PA 的时间戳服务列表），无法确认这个时间是否正确",
+  "verify.pdfsig.timestamp.purpose": "时间戳：{time}，由 {tsa} 签署。这张证书的用途不是时间戳服务，这个时间不能采信",
   "verify.pdfsig.timestamp.mismatch": "时间戳证明的不是这份签名，时间戳或签名可能被换过，它的时间不能用来确认签署时间",
   "verify.pdfsig.timestamp.invalid": "时间戳的签名验证没有通过，它证明的时间不能采信",
   "verify.pdfsig.revocation.source.ocsp": "签发单位的 OCSP 在线查询响应",

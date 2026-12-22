@@ -1480,6 +1480,7 @@ export const en: Record<MessageKey, string> = {
   "verify.pdfsig.document": "Document timestamp: proves the signed range existed at {time} (a timestamp is proof of time issued by a third-party service)",
   "verify.pdfsig.timestamp.trusted": "Timestamp (a third-party service's proof that the signature existed at this time): {time}, signed by {tsa}, chains to the built-in root {root}, so this time can be relied on",
   "verify.pdfsig.timestamp.untrusted": "Timestamp: {time}, signed by {tsa}. This timestamp authority is not on the built-in trust list (Taiwan Government Root Certification Authority and the C2PA timestamp authority list), so there is no way to confirm the time is correct",
+  "verify.pdfsig.timestamp.purpose": "Timestamp: {time}, signed by {tsa}. This certificate was not issued for a timestamp service, so the time cannot be relied on",
   "verify.pdfsig.timestamp.mismatch": "The timestamp does not cover this signature. The timestamp or the signature may have been swapped, so its time can't be used to confirm when the document was signed",
   "verify.pdfsig.timestamp.invalid": "The timestamp's own signature failed verification, so the time it claims cannot be relied on",
   "verify.pdfsig.revocation.source.ocsp": "OCSP certificate status response",

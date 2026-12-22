@@ -3,7 +3,7 @@ import { examine } from "../../src/tools/verify/examine.ts";
 import { readFileSync } from "node:fs";
 import * as pkijs from "pkijs";
 import { gapIsContents, pemToDer, verifyPdfSignature } from "../../src/tools/verify/pdf-signature.ts";
-import { type TestCert, crl, makeCert, ocspResponse, signedPdf } from "../helpers/signed-pdf.ts";
+import { TIME_STAMPING, type TestCert, crl, makeCert, ocspResponse, signedPdf } from "../helpers/signed-pdf.ts";
 import type { PdfSignatureCheck, TrustStore } from "../../src/tools/verify/pdf-signature.ts";
 
 const day = 86_400_000;
@@ -77,7 +77,7 @@ test("簽署者的憑證已經過期，簽章裡寫的簽署時間還在效期�
 
 async function tsaSetup() {
   const tsaRoot = await makeCert({ cn: "Gears Test TSA Root", ca: true, serial: 11, from: new Date(now - 3650 * day), to: new Date(now + 3650 * day) });
-  const tsa = await makeCert({ cn: "Gears Test TSA", issuer: tsaRoot, serial: 12, from: new Date(now - 3650 * day), to: new Date(now + 3650 * day) });
+  const tsa = await makeCert({ cn: "Gears Test TSA", issuer: tsaRoot, serial: 12, eku: [TIME_STAMPING], from: new Date(now - 3650 * day), to: new Date(now + 3650 * day) });
   return { tsaRoot, tsa };
 }
 
@@ -114,6 +114,23 @@ test("簽署者的憑證已經過期，時間戳記證明的時間在效期內",
   const result = await verify(pdf, { roots: [root.der, tsaRoot.der], intermediates: [] });
   expect(result).toMatchObject({ signature: "valid", chain: "trusted-at-timestamp" });
   expect(result.root).toContain("CN=Gears Test Root");
+});
+
+test("簽時間戳記的憑證不是給時間戳記服務用的：不採信它的時間，附在簽章上與整份文件的都一樣", async () => {
+  const { root, leaf } = await setup(new Date(now - 30 * day));
+  // 沒有寫用途、寫了別的用途、時間戳記之外還有別的用途
+  for (const eku of [undefined, ["1.3.6.1.5.5.7.3.4"], [TIME_STAMPING, "1.3.6.1.5.5.7.3.4"]]) {
+    const tsa = await makeCert({ cn: "Someone", issuer: root, serial: 21, from: new Date(now - 365 * day), to: new Date(now + 365 * day), eku });
+    const pdf = await signedPdf(leaf, { signedAt: new Date(now), timestamp: { tsa, at: new Date(now - 60 * day) } });
+    const result = await verify(pdf, { roots: [root.der], intermediates: [] });
+    expect(result.timestamp).toMatchObject({ imprint: "match", signature: "valid", chain: "untrusted", purpose: "other" });
+    // 退回簽署端自己填的時間，不算成時間戳記證明的時間
+    expect(result.chain).not.toBe("trusted-at-timestamp");
+    const { traceLines } = await import("../../src/ui/verify-report.ts");
+    expect(traceLines({ ...(await examine(pdf, "pdf")), signatures: [{ coversWhole: true, check: result }] }).join("\n")).toContain("這張憑證的用途不是時間戳記服務，這個時間不能採信");
+    const document = await verify(await documentTimestamp(tsa), { roots: [root.der], intermediates: [] });
+    expect(document).toMatchObject({ kind: "document", chain: "untrusted" });
+  }
 });
 
 test("時間戳記服務不受信任：不採用它的時間，退回簽章裡寫的時間", async () => {
@@ -301,7 +318,7 @@ test("撤銷狀態：時間戳記服務的中繼憑證被撤銷時，它證明�
   const { root, leaf } = await setup();
   const tsaRoot = await makeCert({ cn: "Gears Test TSA Root", ca: true, serial: 11, from: new Date(now - 3650 * day), to: new Date(now + 3650 * day) });
   const tsaMid = await makeCert({ cn: "Gears Test TSA CA", ca: true, issuer: tsaRoot, serial: 13, from: new Date(now - 3650 * day), to: new Date(now + 3650 * day) });
-  const tsa = await makeCert({ cn: "Gears Test TSA", issuer: tsaMid, serial: 14, from: new Date(now - 3650 * day), to: new Date(now + 3650 * day) });
+  const tsa = await makeCert({ cn: "Gears Test TSA", issuer: tsaMid, serial: 14, eku: [TIME_STAMPING], from: new Date(now - 3650 * day), to: new Date(now + 3650 * day) });
   const at = new Date(now - day);
   const leafRevoked = await ocspResponse(leaf, root, { status: "revoked", at, revokedAt: new Date(now - 2 * day) });
   const trust = { roots: [root.der], intermediates: [tsaMid.der], tsaRoots: [tsaRoot.der] };

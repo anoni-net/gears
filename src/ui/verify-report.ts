@@ -88,6 +88,7 @@ function signatureLines(c: PdfSignatureCheck): string[] {
     if (ts.imprint === "mismatch") return t("verify.pdfsig.timestamp.mismatch");
     if (ts.signature === "invalid") return t("verify.pdfsig.timestamp.invalid");
     const vars = { time: time(ts.time), tsa: ts.tsa ?? "-", root: ts.root ?? "-" };
+    if (ts.purpose === "other") return t("verify.pdfsig.timestamp.purpose", vars);
     return t(ts.chain === "trusted" ? "verify.pdfsig.timestamp.trusted" : "verify.pdfsig.timestamp.untrusted", vars);
   };
   // 簽署者以外的憑證（中繼憑證、時間戳記服務的憑證）的撤銷狀態

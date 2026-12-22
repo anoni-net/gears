@@ -326,7 +326,7 @@ async function examinePdf(ev: Evidence, bytes: Uint8Array) {
   for (const sig of ev.signatures) {
     if (sig.coversWhole || !sig.byteRange) continue;
     const end = sig.byteRange[2]! + sig.byteRange[3]!;
-    if (!later.has(end)) later.set(end, await laterUpdates(lib, bytes, end, doc));
+    if (!later.has(end)) later.set(end, await laterUpdates(lib, bytes, end));
     sig.later = later.get(end);
   }
 
