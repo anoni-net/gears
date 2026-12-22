@@ -10,7 +10,7 @@ import { DINO_MODEL } from "../tools/verify/dino-model.ts";
 // 設計原則頁（src/ui/AboutPage.tsx）的模型表：Gears 的工具用到的開源模型、授權與下載量。
 // 數字一律從各模型的設定讀，不另外手寫：模型換版本或換大小時，這張表跟著變（AGENTS.md「設計原則頁」）。
 // 只放工具用到的模型，裝置量測（實驗頁）的語言模型不列。執行模型的程式（onnxruntime、sherpa-onnx）不是模型，
-// 也不列，頁面另外寫第一次要多下載的大小（src/core/storage.ts 的 RUNTIME_MB）。
+// 也不列，頁面另外寫第一次要多下載的大小（src/core/storage.ts 的 RUNTIME_MB、TRANSFORMERS_RUNTIME_MB）。
 //
 // 新增模型：在 MODEL_CATALOG 加一筆，三個語系加上 about.use.<id>（用在哪個工具），tests/unit/i18n.spec.ts 會檢查。
 // 逐字稿的模型照 models.json 自動列出，WHISPER_NAMES 少了名稱時型別檢查會失敗
@@ -20,7 +20,7 @@ export type LicenseEntry = "redact-detect" | "transcribe" | "verify-similar";
 
 export interface CatalogModel {
   id: string;
-  name: string; // 模型的名稱，三個語系相同
+  names: readonly string[]; // 模型的名稱，三個語系相同。一列有兩個模型時（文字辨識的偵測與辨識）畫面用 list() 接，分隔的標點跟著語系
   license: string;
   source: string; // 原始模型的來源頁
   bytes: number; // 畫面上寫的下載量
@@ -41,7 +41,7 @@ const WHISPER_NAMES: Record<keyof typeof whisper, string> = {
 // 逐字稿的大小照只用 CPU 的版本，跟逐字稿畫面在沒有顯示卡時寫的相同（顯示卡用的 4 位元版另有大小）
 const whisperRows: CatalogModel[] = (Object.keys(whisper) as (keyof typeof whisper)[]).map((id) => ({
   id,
-  name: WHISPER_NAMES[id],
+  names: [WHISPER_NAMES[id]],
   license: whisper[id].license,
   source: whisper[id].source,
   bytes: whisper[id].bytes,
@@ -52,14 +52,14 @@ const whisperRows: CatalogModel[] = (Object.keys(whisper) as (keyof typeof whisp
 // 最後是查證比對相近圖片的 DINOv2 small。個資辨識與標點模型的大小是經過 Cloudflare 的實際傳輸量，跟工具畫面寫的
 // 「約 200 MB」、「約 148 MB」相同。DINOv2 還沒放上 assets.anoni.net，先用沒有壓縮的大小（dino-model.ts 的 transfer）
 export const MODEL_CATALOG: readonly CatalogModel[] = [
-  { id: "yunet", name: "YuNet", license: yunet.license, source: yunet.source, bytes: yunet.bytes, licenses: "redact-detect" },
-  { id: "ppocr", name: "PP-OCRv5 mobile、PP-OCRv6 small", license: ppocr.license, source: ppocr.source, bytes: ppocr.det.bytes + ppocr.rec.bytes, licenses: "redact-detect" },
-  { id: "pii", name: PII_MODEL.name, license: PII_MODEL.license, source: PII_MODEL.source, bytes: PII_MODEL.transfer, licenses: "redact-detect" },
-  { id: "vad", name: `Silero VAD ${vad.version}`, license: vad.license, source: vad.source, bytes: vad.bytes, licenses: "transcribe" },
+  { id: "yunet", names: ["YuNet"], license: yunet.license, source: yunet.source, bytes: yunet.bytes, licenses: "redact-detect" },
+  { id: "ppocr", names: ["PP-OCRv5 mobile", "PP-OCRv6 small"], license: ppocr.license, source: ppocr.source, bytes: ppocr.det.bytes + ppocr.rec.bytes, licenses: "redact-detect" },
+  { id: "pii", names: [PII_MODEL.name], license: PII_MODEL.license, source: PII_MODEL.source, bytes: PII_MODEL.transfer, licenses: "redact-detect" },
+  { id: "vad", names: [`Silero VAD ${vad.version}`], license: vad.license, source: vad.source, bytes: vad.bytes, licenses: "transcribe" },
   ...whisperRows,
-  { id: "speaker", name: "3D-Speaker CAM++", license: speaker.license, source: speaker.source, bytes: speaker.bytes, licenses: "transcribe" },
-  { id: "punct", name: "multilingual-punctuation-truecase-small", license: PUNCT_MODEL.license, source: PUNCT_MODEL.source, bytes: PUNCT_MODEL.transfer, licenses: "transcribe" },
-  { id: "dino", name: DINO_MODEL.name, license: DINO_MODEL.license, source: DINO_MODEL.source, bytes: DINO_MODEL.transfer, licenses: "verify-similar" },
+  { id: "speaker", names: ["3D-Speaker CAM++"], license: speaker.license, source: speaker.source, bytes: speaker.bytes, licenses: "transcribe" },
+  { id: "punct", names: ["multilingual-punctuation-truecase-small"], license: PUNCT_MODEL.license, source: PUNCT_MODEL.source, bytes: PUNCT_MODEL.transfer, licenses: "transcribe" },
+  { id: "dino", names: [DINO_MODEL.name], license: DINO_MODEL.license, source: DINO_MODEL.source, bytes: DINO_MODEL.transfer, licenses: "verify-similar" },
 ];
 
 // 第一次使用時的下載量範圍（代價與取捨那一段）：表格裡最小與最大的模型

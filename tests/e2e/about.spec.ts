@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { MODEL_CATALOG, catalogRange } from "../../src/core/model-catalog.ts";
-import { formatSize } from "../../src/core/storage.ts";
+import { RUNTIME_MB, TRANSFORMERS_RUNTIME_MB, formatSize } from "../../src/core/storage.ts";
 import { LARGE_FILE } from "../../src/core/tool.ts";
 import { MAX_SECONDS } from "../../src/tools/transcribe/segments.ts";
 import { expect, test } from "./guard.ts";
@@ -69,18 +69,26 @@ test("模型表的列與 model-catalog 一致，授權連到授權與來源的�
   for (const [i, m] of MODEL_CATALOG.entries()) {
     const row = rows.nth(i);
     await expect(row).toHaveAttribute("data-model", m.id);
-    await expect(row.locator("th a")).toHaveText(m.name);
+    await expect(row.locator("th a")).toHaveText(m.names.join("、"));
     await expect(row.locator("th a")).toHaveAttribute("href", m.source);
     await expect(row.locator("td").nth(1)).toHaveText(m.license);
     await expect(row.locator("td").nth(2)).toHaveText(formatSize(m.bytes));
   }
+  // 執行模型的程式有兩份，大小都寫出來，實驗頁的語言模型寫明不列
+  await expect(page.getByText("表格只列模型本身")).toContainText(new RegExp(`約 ${RUNTIME_MB} MB。.*最多約 ${TRANSFORMERS_RUNTIME_MB} MB。`));
+  await expect(page.getByText("用的語言模型不列在表裡")).toBeVisible();
   const { min, max } = catalogRange();
-  await expect(page.getByTestId("about-range")).toContainText(`${min.name}（${formatSize(min.bytes)}）`);
-  await expect(page.getByTestId("about-range")).toContainText(`${max.name}（${formatSize(max.bytes)}）`);
+  await expect(page.getByTestId("about-range")).toContainText(`${min.names.join("、")}（${formatSize(min.bytes)}）`);
+  await expect(page.getByTestId("about-range")).toContainText(`${max.names.join("、")}（${formatSize(max.bytes)}）`);
 
   await rows.first().locator("td").nth(1).getByRole("link").click();
   await expect(page).toHaveURL(/\/licenses\/#licenses-redact-detect$/);
   await scrolledTo(page, "licenses-redact-detect");
+});
+
+test("英文版的模型名稱用逗號分隔", async ({ page }) => {
+  await page.goto("./en/about/");
+  await expect(page.getByTestId("about-models").locator('tr[data-model="ppocr"] th a')).toHaveText("PP-OCRv5 mobile, PP-OCRv6 small");
 });
 
 test("手機上模型表每一列排成一張小卡，最長的模型名稱不在字中間斷行，讀螢幕軟體照樣讀得到表格", async ({ page }) => {
