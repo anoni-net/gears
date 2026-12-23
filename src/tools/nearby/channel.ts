@@ -14,16 +14,34 @@ export interface Channel {
   close(): void;
 }
 
+// 還沒取走的訊息最多留這麼多，超過就是對方不照流程一直送。正常的流程一收到就取走：接收端按下「接收」之前
+// 送出端不送檔案，續傳斷線接回來時一次最多補送 8 MB（remote/session.ts 的 WINDOW）
+export const INBOX_BYTES = 32 * 1024 * 1024;
+export const INBOX_ITEMS = 5000;
+
+const sizeOf = (item: Data) => (typeof item === "string" ? item.length * 2 : item.byteLength);
+
 // 對方送來的訊息排成佇列。要在拿到通道的當下就建好，對方早一步送來的訊息才不會漏掉
 export class Inbox {
   private queue: Data[] = [];
   private waiting: { resolve: (v: Data) => void; reject: (e: Error) => void }[] = [];
   private closed: Error | null = null;
+  private bytes = 0;
 
+  // 排得太多時丟出 bad-message，已經排著的一起放掉。呼叫的人要跟著關掉底下的連線，不然對方還能繼續送
   push(item: Data) {
+    if (this.closed) return;
     const w = this.waiting.shift();
-    if (w) w.resolve(item);
-    else this.queue.push(item);
+    if (w) return w.resolve(item);
+    this.queue.push(item);
+    this.bytes += sizeOf(item);
+    if (this.bytes > INBOX_BYTES || this.queue.length > INBOX_ITEMS) {
+      this.queue = [];
+      this.bytes = 0;
+      const error = new Error("bad-message");
+      this.end(error);
+      throw error;
+    }
   }
 
   // 通道關掉之後，已經排進來的訊息仍然取得到，取完才 reject
@@ -35,7 +53,10 @@ export class Inbox {
 
   next(): Promise<Data> {
     const item = this.queue.shift();
-    if (item !== undefined) return Promise.resolve(item);
+    if (item !== undefined) {
+      this.bytes -= sizeOf(item);
+      return Promise.resolve(item);
+    }
     if (this.closed) return Promise.reject(this.closed);
     return new Promise((resolve, reject) => this.waiting.push({ resolve, reject }));
   }

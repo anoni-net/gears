@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import models from "../../src/tools/transcribe/models.json" with { type: "json" };
-import { REMOTE_ERROR, hfUrl, readVerified } from "../../src/core/models.ts";
+import { MAX_FILE, REMOTE_ERROR, hfUrl, readVerified } from "../../src/core/models.ts";
 
 const sha256 = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
 
@@ -42,4 +42,19 @@ test("沒有 Content-Length 或長度寫錯時照樣讀完", async () => {
 test("SHA-256 對不上就丟出錯誤，訊息以 Hugging Face 開頭", async () => {
   const data = new Uint8Array([1, 2, 3]);
   await expect(readVerified(chunked(data, 2), sha256(new Uint8Array([1, 2, 4])))).rejects.toThrow(new RegExp(`^${REMOTE_ERROR}: SHA-256`));
+});
+
+test("比最大的模型檔還長時停下來，不先配置那麼多記憶體，也不讀到完", async () => {
+  await expect(readVerified(chunked(new Uint8Array(10), 5, MAX_FILE + 1), "")).rejects.toThrow(`${REMOTE_ERROR}: longer than`);
+  // 沒有寫長度、一直送的回應
+  const block = new Uint8Array(16 * 1024 * 1024);
+  let sent = 0;
+  const endless = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      sent += block.length;
+      controller.enqueue(block);
+    },
+  });
+  await expect(readVerified(new Response(endless), "")).rejects.toThrow(`${REMOTE_ERROR}: longer than`);
+  expect(sent).toBeLessThan(MAX_FILE + 4 * block.length);
 });

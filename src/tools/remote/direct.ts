@@ -87,6 +87,10 @@ function candidate(v: unknown): RTCIceCandidateInit | null | undefined {
   };
 }
 
+// 沒有人取走的信令與候選最多留幾則，多的丟掉。一次協商的候選通常幾十個以內
+export const MAX_SIGNALS = 50;
+export const MAX_CANDIDATES = 200;
+
 interface Waiter {
   match: (s: Signal) => boolean;
   resolve: (s: Signal | null) => void;
@@ -165,13 +169,13 @@ export class Signals {
   private deliver(s: Signal) {
     if (s.t === "cand") {
       if (this.onCand) this.onCand(s.c);
-      else this.candidates.push(s.c);
+      else if (this.candidates.length < MAX_CANDIDATES) this.candidates.push(s.c);
       return;
     }
     if (this.listeners.some((fn) => fn(s))) return;
     const at = this.waiters.findIndex((w) => w.match(s));
     if (at >= 0) this.waiters.splice(at, 1)[0]!.resolve(s);
-    else this.queue.push(s);
+    else if (this.queue.length < MAX_SIGNALS) this.queue.push(s);
   }
 }
 
@@ -191,8 +195,10 @@ export async function connectDirect(signals: Signals, ice: Ice, role: "opener" |
   const pc = new RTCPeerConnection({ iceServers: ice.servers, iceTransportPolicy: ice.policy === "relay" ? "relay" : "all" });
   let remoteSet = false;
   const pending: RTCIceCandidateInit[] = [];
+  let seen = 0;
   signals.onCandidate((c) => {
     if (!c) return;
+    if (++seen > MAX_CANDIDATES) return;
     if (remoteSet) void pc.addIceCandidate(c).catch(() => {});
     else pending.push(c);
   });

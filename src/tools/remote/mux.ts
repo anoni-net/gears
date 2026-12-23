@@ -51,6 +51,8 @@ export function split(inner: Channel): Lanes {
       }
     } catch (error) {
       for (const box of Object.values(boxes)) box.end(error as Error);
+      // 收到不合格的訊息、或某一條排得太多時，底下的連線一起關掉，沒有人讀了
+      inner.close();
     }
   })();
   const lane = (name: Lane): Channel => ({
