@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { findPiiInLineTexts, findPiiInText } from "../../src/tools/redact/pii.ts";
 import { htmlToText, parseAddress, parseAuth, parseEmail } from "../../src/tools/email/parse.ts";
+import { inspectHtml, stripHtml } from "../../src/tools/strip-metadata/html.ts";
 import { factsOf } from "../../src/tools/writing-style/facts.ts";
 import { findHabits, fixHabits, replaceTerm } from "../../src/tools/writing-style/index.ts";
 
@@ -14,6 +15,7 @@ const LIMIT = 2500;
 const REPEAT = [
   ".", "a", "1", "1 ", "-", "@", "a@b.", "a@b.c ", "www.", "www.a ", "0912", "0912 ", "0966***", "12345678 ", "1.1.1.", "AB-123 ",
   "<", "<a ", "<a>", "<script ", "<script>", "<!--", "</p", "&#", "&amp;",
+  "<meta ", "<meta \"", "<meta '\"", "<meta name=a ", "<meta content=\"", "</script ", "<script></script ",
   "(", "\"", "\"a", "\"字", "「", "「字", "“字", " ", "\n", " \n", "　", "字 ", "字", ",", "a=", "a=b ",
   "!", "!?", "…", "~", "一", "一年", "其實", "啦", "嘅", "視頻", "😀 ", "哈 ", "XD ", "a.\n",
 ];
@@ -28,6 +30,8 @@ const TARGETS: Record<string, (text: string) => unknown> = {
   "改寫前後的事實": factsOf,
   "信件的地址": parseAddress,
   "信件的驗證結果": (text) => parseAuth(`mx; spf=pass ${text}`),
+  "HTML 的清除": (text) => stripHtml(new TextEncoder().encode(`<html>${text}`)),
+  "HTML 的檢查": (text) => inspectHtml(new TextEncoder().encode(`<html>${text}">`)),
   "HTML 內文": htmlToText,
   "整封信": (text) => parseEmail(`From: ${text.replace(/\n/g, " ")}\nContent-Type: text/html\n\n${text}`),
 };
