@@ -3,7 +3,7 @@ import type { Format } from "../../src/core/bytes.ts";
 import type { Finding } from "../../src/core/tool.ts";
 import type { Intent, TrayFile } from "../../src/core/tray.ts";
 import { type Signals, buildShelf } from "../../src/ui/shelf.ts";
-import { looksLikeText } from "../../src/ui/shelf-signals.ts";
+import { looksLikeText } from "../../src/core/text-sniff.ts";
 
 let id = 1;
 function file(name: string, format: Format, findings: Finding["code"][] = [], intent?: Intent, extra: { tools?: string[] } = {}): TrayFile {

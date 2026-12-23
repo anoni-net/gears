@@ -66,6 +66,18 @@ function recorder(record: AuthRecord, msg: Message): { authserv?: string; receiv
   return { authserv, receiver, confirmed: !!site(authserv) && site(authserv) === site(receiver) };
 }
 
+// 名稱裡看起來像 email 的字。先切成一段一段，再看有沒有小老鼠與後面的網域，一次用一個正規表示式比對時，
+// 很長的名稱要好幾十秒
+function addressIn(name: string): string | undefined {
+  for (const word of name.split(/[\s<>"]+/)) {
+    const at = word.indexOf("@", 1);
+    if (at < 0) continue;
+    const last = [...word.matchAll(/\.[a-z]{2,}/gi)].at(-1);
+    if (last && last.index > at + 1) return word.slice(0, last.index + last[0].length);
+  }
+  return undefined;
+}
+
 export function assess(msg: Message): Assessment {
   const domain = msg.from?.domain;
   const record = topRecord(msg);
@@ -101,7 +113,7 @@ export function assess(msg: Message): Assessment {
   if (msg.from && msg.otherFrom.length) notes.push({ code: "multiple-from", value: msg.otherFrom.map((f) => f.address).join(" "), other: msg.from.address });
   const reply = msg.replyTo.find((r) => !same(r.domain, domain));
   if (reply && msg.from) notes.push({ code: "reply-to", value: reply.address, other: msg.from.address });
-  const shown = msg.from?.name && /[^\s<>"]+@[^\s<>"]+\.[a-z]{2,}/i.exec(msg.from.name)?.[0];
+  const shown = msg.from?.name && addressIn(msg.from.name);
   if (shown && msg.from && shown.toLowerCase() !== msg.from.address.toLowerCase()) notes.push({ code: "display-name", value: shown, other: msg.from.address });
   const bounce = msg.returnPath?.split("@").pop();
   if (bounce && domain && !same(bounce, domain)) notes.push({ code: "return-path", value: bounce.toLowerCase() });

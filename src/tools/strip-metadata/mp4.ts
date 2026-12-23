@@ -249,7 +249,7 @@ function timedFindings(bytes: Uint8Array, timed: Timed[]): Finding[] {
   return findings;
 }
 
-const decodeText = (data: Uint8Array) => new TextDecoder().decode(data).replace(/\0+$/, "");
+const decodeText = (data: Uint8Array) => new TextDecoder().decode(data).replace(/(?<!\0)\0+$/, "");
 
 // iTunes 的 ilst 與 QuickTime 的 mdta：每一項裡有一個 data box，前 8 個位元組是型別與語系
 function ilstFindings(bytes: Uint8Array, ilst: Box, keys: string[] | null): Finding[] {

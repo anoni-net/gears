@@ -164,3 +164,11 @@ test("HTML 內文：script、樣式與註解拿掉，沒有結尾時後面的字
   expect(htmlToText("a&#99999999;b&#xFFFFFFFF;c&#0;")).toBe("a\ufffdb\ufffdc\ufffd");
   expect(parseEmail("From: a@example.org\n\nhttps://example.org/&#99999999;").links).toHaveLength(1);
 });
+
+test("名稱裡看起來像 email 的字：前後有別的字、好幾個小老鼠都找得到，不完整的不算", () => {
+  const shown = (name: string) => assess(parseEmail(`From: "${name}" <a@example.com>\n\nx`)).notes.find((n) => n.code === "display-name")?.value;
+  expect(shown("Bank service@bank.example (support)")).toBe("service@bank.example");
+  expect(shown("x@y z@mail.bank.example.")).toBe("z@mail.bank.example");
+  expect(shown("a@b@bank.example")).toBe("a@b@bank.example");
+  for (const name of ["Alice", "@bank.example", "a@.example", "a@bank", "a@example.com"]) expect(shown(name)).toBeUndefined();
+});

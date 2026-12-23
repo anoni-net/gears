@@ -25,12 +25,22 @@ const NAMED: Record<string, string> = {
   grave: "`", Hat: "^", Tab: "\t", NewLine: "\n", nbsp: "\u00a0", AMP: "&", LT: "<", GT: ">", QUOT: '"',
 };
 
-// extra 是 SVG 的 DOCTYPE 裡自己定義的實體
-export function decodeEntities(text: string, extra?: Map<string, string>): string {
+// SVG 的 DOCTYPE 裡自己定義的實體。幾個字的實體可以展開成幾千個字，整份檔案展開的合計有上限，
+// 超過時出錯，由 checkDocument 標成沒有完整檢查
+export class OwnEntities extends Map<string, string> {
+  left = 4 * 1024 * 1024;
+}
+
+export function decodeEntities(text: string, extra?: OwnEntities): string {
   if (!text.includes("&")) return text;
   return text.replace(/&(?:#x([0-9a-f]{1,8});?|#(\d{1,10});?|([a-z][a-z0-9]*)(;?))/gi, (all, hex: string, dec: string, name: string, semi: string) => {
     if (name) {
-      if (semi && extra?.has(name)) return extra.get(name)!;
+      if (semi && extra?.has(name)) {
+        const value = extra.get(name)!;
+        extra.left -= value.length;
+        if (extra.left < 0) throw new Error("entities");
+        return value;
+      }
       // 沒有分號也認得的只有這幾個
       if (!semi && !/^(amp|lt|gt|quot|nbsp)$/i.test(name)) return all;
       return NAMED[name] ?? all;
@@ -42,7 +52,7 @@ export function decodeEntities(text: string, extra?: Map<string, string>): strin
 
 const SPACE = /[\t\n\f\r ]/;
 
-export function scanHtml(text: string, on: HtmlHandlers, entities?: Map<string, string>) {
+export function scanHtml(text: string, on: HtmlHandlers, entities?: OwnEntities) {
   const missing = new Set<string>(); // 後面已經沒有結束標籤的，不再找
   const n = text.length;
   let i = 0;
@@ -102,7 +112,7 @@ export function scanHtml(text: string, on: HtmlHandlers, entities?: Map<string, 
 
 const COMMENT_END = /--!?>/g;
 
-function readTag(text: string, start: number, entities?: Map<string, string>): { tag: HtmlTag; end: number } | null {
+function readTag(text: string, start: number, entities?: OwnEntities): { tag: HtmlTag; end: number } | null {
   const n = text.length;
   let i = start;
   while (i < n && !SPACE.test(text[i]!) && text[i] !== "/" && text[i] !== ">") i++;

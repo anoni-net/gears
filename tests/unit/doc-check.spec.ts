@@ -483,3 +483,17 @@ test("PDF：被後面同號的物件蓋掉的動作另外列出，跟現在這�
   expect(summary((await check(enc.encode(text))).items)).toEqual(["connect open-uri http://open.example.com/a"]);
   expect((await check(shadow("/Extra << /S /URI /URI (http://old.example.com/) >>"))).items).toEqual([]);
 });
+
+test("SVG 自己定義的實體展開之後太長，標成沒有完整檢查", async () => {
+  const entity = "x".repeat(4000);
+  const svg = `<svg><image href="https://a.example/1.png"/><text a="${"&e;".repeat(3000)}"/></svg>`;
+  const check = await checkDocument(new TextEncoder().encode(`<!DOCTYPE svg [<!ENTITY e "${entity}">]>${svg}`), "svg");
+  expect(check.partial).toBe("broken");
+  expect(check.items.map((i) => i.url)).toEqual(["https://a.example/1.png"]);
+});
+
+test("很長的 <base href> 只留主機，相對路徑仍然列得出連到哪裡", async () => {
+  const html = `<base href="https://track.example/${"a".repeat(5000)}/"><img src="p.png">`;
+  const { items } = await checkDocument(new TextEncoder().encode(html), "html");
+  expect(items.map((i) => i.url)).toEqual(["https://track.example/p.png"]);
+});
