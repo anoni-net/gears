@@ -60,7 +60,7 @@
 
 | 事件 | 欄位 | 記在哪裡 |
 |---|---|---|
-| 頁面瀏覽 | 只有路徑，不含查詢字串與 `#`。第一次的 referrer 只留網域 | `src/app.tsx`，換工具或語系時 |
+| 頁面瀏覽 | 路徑。第一次另外帶 referrer 的網域與網址裡的 `utm_source`、`utm_medium`、`utm_campaign`、`utm_content`（每個連同名稱最多 64 個字元，`campaignQuery`），其餘查詢字串與 `#` 不送 | `src/app.tsx`，換工具或語系時 |
 | `task` | `task`：桌面任務的 id | `src/app.tsx` 的 `onTask` |
 | `file-add` | `kind`：image、document、pdf、media、archive、email、other | 暫存區的 `added`（`src/state.ts`），只算讀者加入的檔案 |
 | `tool-done` | `tool`：工具 id | 暫存區產生新版本時，從空白開始的工具在結果第一次出現時（`useDoneOnce`），逐字稿在轉完時 |

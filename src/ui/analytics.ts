@@ -11,8 +11,8 @@ import { IS_ONION } from "../site.ts";
 // 有沒有處理完、在哪裡失敗。不載入 Umami 的 script，由這裡直接送到 /api/send，CSP 也只開這個網址。
 //
 // 每個事件只能帶 EVENTS 列出的欄位與值，對不上就整筆不送。檔名、大小、檔案內容、讀者輸入的
-// 文字、網址檢查的網址、信件的網域、查證的結果一律不送。頁面瀏覽只送路徑，不含查詢字串，
-// referrer 只送網域，螢幕尺寸取到百位數。
+// 文字、網址檢查的網址、信件的網域、查證的結果一律不送。頁面瀏覽只送路徑，第一次另外保留四個
+// utm_ 參數（campaignQuery），其餘查詢字串不送。referrer 只送網域，螢幕尺寸取到百位數。
 //
 // 不送的情況：不在 anoni.net 上（本機預覽與測試）、瀏覽器開了 Do Not Track 或 Global Privacy
 // Control、讀者在頁尾選了不要記錄（存在這個瀏覽器的 localStorage）。送不出去就算了，不重試。
@@ -118,6 +118,19 @@ export function referrerHost(referrer: string, self: string): string {
   }
 }
 
+// 查詢字串只留標示來源的四個 utm_ 參數（電子報的連結、AI 搜尋引用時加上的），每個連同名稱最多 64 個字元，
+// 其餘一律拿掉。參數與長度跟新聞導讀的 templates/_analytics.html.j2 相同，這裡另外限制重複的只取第一個
+const UTM = ["utm_source", "utm_medium", "utm_campaign", "utm_content"];
+
+export function campaignQuery(search: string): string {
+  const kept = new Map<string, string>();
+  for (const part of search.replace(/^\?/, "").split("&")) {
+    const name = part.split("=")[0]!;
+    if (UTM.includes(name) && part.length <= 64 && !kept.has(name)) kept.set(name, part);
+  }
+  return kept.size ? `?${[...kept.values()].join("&")}` : "";
+}
+
 export function optedOut(): boolean {
   try {
     return localStorage.getItem(OPT_OUT) === "1";
@@ -153,14 +166,15 @@ let firstView = true;
 
 function send(extra: { name?: string; data?: Record<string, string> }) {
   if (IS_ONION || !enabled()) return;
+  // 只有第一次頁面瀏覽帶 referrer 與 utm_ 參數，站內換工具不是從別的網站來的
+  const landing = firstView && !extra.name;
   const payload = {
     website: ANALYTICS_WEBSITE,
     hostname: HOST,
     language: navigator.language,
     screen: coarseScreen(screen.width, screen.height),
-    url: location.pathname,
-    // 只有第一次頁面瀏覽帶 referrer，站內換工具不是從別的網站來的
-    referrer: firstView && !extra.name ? referrerHost(document.referrer, location.host) : "",
+    url: location.pathname + (landing ? campaignQuery(location.search) : ""),
+    referrer: landing ? referrerHost(document.referrer, location.host) : "",
     ...extra,
   };
   if (!extra.name) firstView = false;
@@ -174,7 +188,7 @@ function send(extra: { name?: string; data?: Record<string, string> }) {
   }).catch(() => {});
 }
 
-// 頁面瀏覽：路徑由 location.pathname 決定，不含查詢字串與 #
+// 頁面瀏覽：路徑由 location.pathname 決定，第一次加上 utm_ 參數，不含其他查詢字串與 #
 export function trackView() {
   send({});
 }
