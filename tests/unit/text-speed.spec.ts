@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { findPiiInLineTexts, findPiiInText } from "../../src/tools/redact/pii.ts";
 import { htmlToText, parseAddress, parseAuth, parseEmail } from "../../src/tools/email/parse.ts";
+import { inspectHtml, stripHtml } from "../../src/tools/strip-metadata/html.ts";
 import { assess } from "../../src/tools/email/assess.ts";
 import { checkDocument } from "../../src/tools/doc-check/index.ts";
 import { factsOf } from "../../src/tools/writing-style/facts.ts";
@@ -16,6 +17,7 @@ const LIMIT = 2500;
 const REPEAT = [
   ".", "a", "1", "1 ", "-", "@", "a@b.", "a@b.c ", "www.", "www.a ", "0912", "0912 ", "0966***", "12345678 ", "1.1.1.", "AB-123 ",
   "<", "<a ", "<a>", "<script ", "<script>", "<!--", "</p", "&#", "&amp;",
+  "<meta ", "<meta \"", "<meta '\"", "<meta name=a ", "<meta content=\"", "</script ", "<script></script ",
   "(", "\"", "\"a", "\"字", "「", "「字", "“字", " ", "\n", " \n", "　", "字 ", "字", ",", "a=", "a=b ",
   "!", "!?", "…", "~", "一", "一年", "其實", "啦", "嘅", "視頻", "😀 ", "哈 ", "XD ", "a.\n",
 ];
@@ -30,6 +32,8 @@ const TARGETS: Record<string, (text: string) => unknown> = {
   "改寫前後的事實": factsOf,
   "信件的地址": parseAddress,
   "信件的驗證結果": (text) => parseAuth(`mx; spf=pass ${text}`),
+  "HTML 的清除": (text) => stripHtml(new TextEncoder().encode(`<html>${text}`)),
+  "HTML 的檢查": (text) => inspectHtml(new TextEncoder().encode(`<html>${text}">`)),
   "寄件人的名稱": (text) => assess(parseEmail(`From: "${text.replace(/["\n]/g, " ")}!" <a@example.com>\n\n`)),
   "HTML 的開啟前檢查": (text) => checkDocument(new TextEncoder().encode(`<a href="${text.replace(/"/g, "'")}!">${text}`), "html"),
   "SVG 的開啟前檢查": (text) => checkDocument(new TextEncoder().encode(`<svg><image href="${text.replace(/"/g, "'")}!"/>${text}</svg>`), "svg"),

@@ -43,7 +43,11 @@ export class ConnectTimeoutError extends Error {
   }
 }
 
-const sessionId = () => String(Math.floor(Math.random() * 2 ** 52));
+// SDP 的連線編號，只用來分辨是不是同一次連線
+const sessionId = () => {
+  const [high, low] = crypto.getRandomValues(new Uint32Array(2));
+  return String((high! % 2 ** 20) * 2 ** 32 + low!);
+};
 
 function gathered(pc: RTCPeerConnection): Promise<void> {
   return new Promise((resolve) => {

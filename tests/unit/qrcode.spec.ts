@@ -45,6 +45,7 @@ test("聯絡資料用 vCard 3.0，跳脫分號與逗號，解碼回來一字不�
     text: ["BEGIN:VCARD", "VERSION:3.0", "N:陳小明;;;;", "FN:陳小明", "ORG:anoni.net；社群\\, 志工", "TEL:+886912345678", "EMAIL:ming@example.org", "URL:https://anoni.net/?a=1,2", "END:VCARD"].join("\n"),
   });
   expect(roundTrip((r as { text: string }).text)).toBe((r as { text: string }).text);
+  expect(vcardPayload({ name: "A\\B;C", phone: "", email: "", org: "", url: "" })).toMatchObject({ text: expect.stringContaining(String.raw`FN:A\\B\;C`) });
   expect(vcardPayload({ name: "", phone: "", email: "", org: "", url: "" })).toBeNull();
   expect(vcardPayload({ name: "A", phone: "09ab", email: "", org: "", url: "" })).toEqual({ error: "phone" });
   expect(vcardPayload({ name: "A", phone: "", email: "not-an-email", org: "", url: "" })).toEqual({ error: "email" });
