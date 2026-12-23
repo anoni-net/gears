@@ -36,13 +36,15 @@ CI（`.github/workflows/ci.yml`）依瀏覽器拆開，每個瀏覽器再用 Pla
 
 - `.github/workflows/deploy.yml`：main 的 CI 通過之後執行（`workflow_run`），每週一另外重建一次更新 165 清單，也可以手動觸發。產物沒變時不推
 - CI 觸發的部署建置的是那一次 CI 的 commit，只有它是 main 最新的一筆時才部署（`latest` job），比較舊的略過，等最新那一筆的 CI。好幾個 PR 接連合併時，CI 完成的順序不一定照合併的順序，2026-11-21 合併四個 PR，倒數第二個的 CI 最晚完成，它的部署把最後一個的版本蓋了回去，靠手動觸發才換回最新版。手動觸發（`gh workflow run deploy.yml --ref main`）一律部署 main 最新的一筆
-- `build` 分支的 `site/` 是網站，`deploy/models.txt` 是逐字稿的模型清單（`node scripts/fetch-whisper.mjs --manifest`），`deploy/nginx-headers.conf` 是 nginx 送的標頭（`vite.config.ts` 的 `nginxHeaders`，跟預覽伺服器送的同一組 CSP 與 cross-origin isolation），`deploy/nginx-worker-headers.conf` 是解析用的 Worker 那一份（見「文件」的 Worker 專用的 CSP），onion 版各另有一份
+- `build` 分支的 `site/` 是網站，`deploy/models.txt` 是逐字稿的模型清單（`node scripts/fetch-whisper.mjs --manifest`），`deploy/nginx-headers.conf` 是 nginx 送的標頭（`vite.config.ts` 的 `nginxHeaders`，跟預覽伺服器送的同一組 CSP、cross-origin isolation、`Permissions-Policy` 與 `Referrer-Policy`），`deploy/nginx-worker-headers.conf` 是解析用的 Worker 那一份（見「文件」的 Worker 專用的 CSP），onion 版各另有一份
 - Whisper small、base 與 CAM++ 不進 `build` 分支（單一檔案超過 GitHub 的 100 MB）。m6 照清單下載到 `/srv/anoni-net-gears/models/`，比對 SHA-256，nginx 的 `/gears/models/whisper/`、`/gears/models/speaker/` 讀那裡。路徑帶著模型的版本，換版本時舊的目錄不會自動刪除
 - `assets/` 的檔名帶雜湊，上一版的檔案多留一輪：已經開著舊頁面的讀者，之後才載入的工具還會要舊的檔案
 - 複製到 `build` 分支時 rsync 用 `--checksum` 比對內容，推送前用 `node scripts/check-site.mjs` 確認頁面、`sw.js` 與程式參照到的檔案都在。2026-10-17 曾因 rsync 只比大小與時間，頁面只換了雜湊、大小不變，建置與 checkout 又在同一秒，新的頁面沒有複製過去，`sw.js` 清單裡的檔案也已經刪掉，service worker 裝不起來
 - m6：`/srv/anoni-net-gears/build` 是 `build` 分支的 clone，ubuntu 的 crontab `*/5 * * * * /home/ubuntu/gears-pull.sh`（原始檔 `tools/m6-pull.sh`，改了要再複製一次），log 在 `/home/ubuntu/gears-pull.log`。新版本上線前先把模型下載齊、把標頭換上（`/etc/nginx/snippets/gears-headers.conf` 與解析用的 Worker 的 `gears-worker-headers.conf`，`nginx -t` 通過才 reload），service worker 預先存的檔案連當時的標頭一起存，順序反過來的話，讀者的 Worker 會一直帶著舊的 CSP
 - nginx 的 location 與快取標頭的範本在 `tools/nginx-gears.conf`，實際設定在 m6 的 `/etc/nginx/conf.d/anoninet.conf`，改了要手動同步。頁面與圖片帶 `no-transform`，Cloudflare 不在頁面注入 Web Analytics 與 JS Detections 的 script，也不用 Polish 重新壓縮圖片。其他檔案不能帶：帶了 `no-transform` 的回應 Cloudflare 完全不壓縮，連 nginx 送出的 gzip 也會解開，讀者取得的是原始大小（`.wasm` 用 `application/wasm` 送出，onnxruntime 的 WebAssembly 壓縮後約小四分之三）。pdf.js 的 `.mjs` 另外指定 JavaScript 的 MIME
 - Cloudflare：Cache Rule「gears respect origin」讓 `/gears/` 的邊緣與瀏覽器都照 nginx 的快取標頭，頁面、manifest 與 165 清單是 `no-cache`，每次回來確認，`sw.js` 另由「docs sw.js no-cache」整個不快取。Transform Rule `onion-anoni.net` 排除 `/gears`，`onion-gears` 對 `/gears/` 送 `Onion-Location`，指到 onion 版的同一頁（見下方「onion 版與 Tor Browser」）
+- Cloudflare 的 Managed Transform「Add security headers」對整個 `anoni.net` 開著，會蓋掉原站送的 `Referrer-Policy` 與 `X-Frame-Options`，換成 `same-origin` 與 `SAMEORIGIN`（2026-12-23 比對原站與 Cloudflare 之後的標頭）。`Permissions-Policy` 不受影響。Gears 的頁面用 meta 標籤維持 `no-referrer`，不能嵌進頁框靠 CSP 的 `frame-ancestors`，兩項都不受影響
+- 相機與麥克風的權限以網域為單位，讀者在 Gears 允許之後，`anoni.net` 底下的其他網站也能使用。文件站的小工具用到相機與定位，不能用 `Permissions-Policy` 關掉。只關首頁、新聞導讀與遊戲擋不住同一個網域的程式，所以沒有做，要分開只能換網域
 - 轉送服務：`build` 分支的 `server/relay.mjs`，m6 在容器裡執行，見上方「遠端傳送的轉送服務」
 - 自己建置時（例如本機預覽）先執行 `node scripts/fetch-165.mjs` 與 `node scripts/fetch-whisper.mjs`（含遮蔽的文字辨識模型 `ppocr`，沒有的話找個資會失敗，以及逐字稿的語音偵測 `vad`，沒有的話退回音量判斷）
 

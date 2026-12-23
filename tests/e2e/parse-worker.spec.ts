@@ -29,11 +29,14 @@ test("檢查在 Worker 裡執行，找到的資訊照常列出", async ({ page }
   const csp = await page.evaluate(async (u) => {
     const worker = await fetch(u);
     const doc = await fetch(location.href);
-    return { worker: worker.headers.get("content-security-policy"), page: doc.headers.get("content-security-policy"), coep: worker.headers.get("cross-origin-embedder-policy") };
+    return { worker: worker.headers.get("content-security-policy"), page: doc.headers.get("content-security-policy"), coep: worker.headers.get("cross-origin-embedder-policy"), permissions: doc.headers.get("permissions-policy"), referrer: doc.headers.get("referrer-policy") };
   }, url!);
   expect(csp.worker).toBe("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'");
   expect(csp.coep).toBe("require-corp");
   expect(csp.page).toContain("https://*.hf.co");
+  // 相機與麥克風只給頁面自己，其他裝置權限關掉
+  expect(csp.permissions).toContain("camera=(self), microphone=(self), geolocation=()");
+  expect(csp.referrer).toBe("no-referrer");
 });
 
 test("卡住的檔案標成沒有完成檢查，其他檔案照常，卡住的仍然可以清除", async ({ page }) => {
