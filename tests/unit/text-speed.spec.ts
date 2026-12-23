@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { findPiiInLineTexts, findPiiInText } from "../../src/tools/redact/pii.ts";
 import { htmlToText, parseAddress, parseAuth, parseEmail } from "../../src/tools/email/parse.ts";
+import { assess } from "../../src/tools/email/assess.ts";
+import { checkDocument } from "../../src/tools/doc-check/index.ts";
 import { factsOf } from "../../src/tools/writing-style/facts.ts";
 import { findHabits, fixHabits, replaceTerm } from "../../src/tools/writing-style/index.ts";
 
@@ -28,17 +30,20 @@ const TARGETS: Record<string, (text: string) => unknown> = {
   "改寫前後的事實": factsOf,
   "信件的地址": parseAddress,
   "信件的驗證結果": (text) => parseAuth(`mx; spf=pass ${text}`),
+  "寄件人的名稱": (text) => assess(parseEmail(`From: "${text.replace(/["\n]/g, " ")}!" <a@example.com>\n\n`)),
+  "HTML 的開啟前檢查": (text) => checkDocument(new TextEncoder().encode(`<a href="${text.replace(/"/g, "'")}!">${text}`), "html"),
+  "SVG 的開啟前檢查": (text) => checkDocument(new TextEncoder().encode(`<svg><image href="${text.replace(/"/g, "'")}!"/>${text}</svg>`), "svg"),
   "HTML 內文": htmlToText,
   "整封信": (text) => parseEmail(`From: ${text.replace(/\n/g, " ")}\nContent-Type: text/html\n\n${text}`),
 };
 
 for (const [name, run] of Object.entries(TARGETS)) {
-  test(`${name}：長的重複文字不會愈跑愈慢`, () => {
+  test(`${name}：長的重複文字不會愈跑愈慢`, async () => {
     test.setTimeout(240_000);
     for (const unit of REPEAT) {
       const text = unit.repeat(Math.ceil(LENGTH / unit.length));
       const from = performance.now();
-      run(text);
+      await run(text);
       expect(performance.now() - from, JSON.stringify(unit)).toBeLessThan(LIMIT);
     }
   });

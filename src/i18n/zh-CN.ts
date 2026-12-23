@@ -1900,6 +1900,7 @@ export const zhCN: Record<MessageKey, string> = {
   "docCheck.partial.encrypted": "这份 PDF 有加密，部分内容读不到，列出的可能不完整。打开之前，请照下方「接下来」的建议处理。",
   "docCheck.partial.broken": "文件的结构有问题，或整份加密过，没办法完整检查，列出的可能不完整。打开之前，请照下方「接下来」的建议处理。",
   "docCheck.partial.limited": "RTF 的写法很多，这里只认得常见的对象、域、模板与图片，列出的可能不完整。打开之前，请按下方「接下来」的建议处理。",
+  "docCheck.partial.stopped": "检查太久，已经停下来。文件可能刻意做成让检查读不完，不能当成没有问题。打开之前，请照下方「接下来」的建议处理。",
   "docCheck.section.connect": "打开时会联网",
   "docCheck.section.code": "会执行的程序",
   "docCheck.section.replaced": "文件里有、但目前的版本没有用到的",

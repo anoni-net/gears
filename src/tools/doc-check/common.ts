@@ -44,7 +44,7 @@ export interface CheckItem {
 export interface DocCheck {
   items: CheckItem[];
   // 有部分內容讀不到：encrypted 是加密，broken 是結構有問題，limited 是這種格式只檢查得到一部分（RTF）
-  partial?: "encrypted" | "broken" | "limited";
+  partial?: "encrypted" | "broken" | "limited" | "stopped"; // stopped：時間到，結束了檢查的 Worker
 }
 
 // file: 後面的路徑指到本機還是別台電腦。斜線的寫法各家不一（file:////主機/分享、file:///\\主機\分享），
@@ -70,7 +70,7 @@ function uncHost(target: string): string | null {
 // 所以反過來判斷：確定留在本機或文件裡的才略過，其他的都列出，認不得的標成 unknown
 export function externalTarget(target: string): { url: string; unknown?: true } | null {
   // 開頭的空白與控制字元、網址中間的換行與 Tab，打開的軟體多半會略過
-  const url = target.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, "").replace(/[\t\r\n]/g, "");
+  const url = target.replace(/^[\u0000-\u0020]+|(?<![\u0000-\u0020])[\u0000-\u0020]+$/g, "").replace(/[\t\r\n]/g, "");
   if (/^[\\/]{2}/.test(url)) return uncHost(url) ? { url } : null;
   const scheme = /^([a-z][a-z0-9+.-]+):/i.exec(url)?.[1]?.toLowerCase();
   if (!scheme) return null; // 相對路徑、# 錨點與磁碟機代號
@@ -131,7 +131,7 @@ export function urlsIn(text: string): string[] {
   for (const m of text.matchAll(/(?:https?|ftp):\/\/[^\s\0-\x1f"'<>()\\]+|\\{2,4}[A-Za-z0-9._-]+(?:\\{1,2}[^\s\0-\x1f"'<>\\]+)*/gi)) {
     let url = m[0];
     if (url.startsWith("\\\\\\\\")) url = url.replace(/\\\\/g, "\\");
-    found.add(url.replace(/[.,;]+$/, ""));
+    found.add(url.replace(/(?<![.,;])[.,;]+$/, ""));
   }
   return [...found];
 }

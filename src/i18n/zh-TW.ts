@@ -1922,6 +1922,7 @@ export const zhTW = {
   "docCheck.partial.encrypted": "這份 PDF 有加密，部分內容讀不到，列出的可能不完整。打開之前，請照下方「接下來」的建議處理。",
   "docCheck.partial.broken": "檔案的結構有問題，或整份加密過，沒辦法完整檢查，列出的可能不完整。打開之前，請照下方「接下來」的建議處理。",
   "docCheck.partial.limited": "RTF 的寫法很多，這裡只認得常見的物件、欄位、範本與圖片，列出的可能不完整。打開之前，請照下方「接下來」的建議處理。",
+  "docCheck.partial.stopped": "檢查太久，已經停下來。檔案可能刻意做成讓檢查讀不完，不能當成沒有問題。打開之前，請照下方「接下來」的建議處理。",
   "docCheck.section.connect": "打開時會連線",
   "docCheck.section.code": "會執行的程式",
   "docCheck.section.replaced": "檔案裡有、但目前的版本沒有用到的",

@@ -100,7 +100,7 @@ function clusterEnd(bytes: Uint8Array, start: number, end: number): number {
 }
 
 const find = (list: Element[], id: number) => list.find((e) => e.id === id);
-const textOf = (bytes: Uint8Array, e: Element) => new TextDecoder().decode(bytes.subarray(e.data, e.end)).replace(/\0+$/, "");
+const textOf = (bytes: Uint8Array, e: Element) => new TextDecoder().decode(bytes.subarray(e.data, e.end)).replace(/(?<!\0)\0+$/, "");
 
 function topLevel(bytes: Uint8Array): { docType: string; segment: Element } {
   const top = children(bytes, 0, bytes.length);

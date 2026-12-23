@@ -183,7 +183,7 @@ function element(t: { name: string; attrs: XmlAttr[] }, scope: Scope, parent: Xm
 // 開頭與結尾的空白照抄，只改中間的內容
 function replaceText(raw: string, value: string): string {
   const lead = /^\s*/.exec(raw)![0];
-  const trail = /\s*$/.exec(raw.slice(lead.length))![0];
+  const trail = /(?<!\s)\s*$/.exec(raw.slice(lead.length))![0];
   return lead + escapeXml(value) + trail;
 }
 
