@@ -177,7 +177,7 @@ function userComment(data: Uint8Array, little: boolean): string | undefined {
   } else {
     text = new TextDecoder().decode(body);
   }
-  text = text.replace(/\0+$/, "").trim();
+  text = text.replace(/(?<!\0)\0+$/, "").trim();
   return text || undefined;
 }
 

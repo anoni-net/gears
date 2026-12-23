@@ -1,6 +1,6 @@
 import type { Format } from "../../core/bytes.ts";
 import { type CheckCode, Collector, isUnc } from "./common.ts";
-import { type HtmlTag, decodeEntities, scanHtml } from "./html-scan.ts";
+import { type HtmlTag, OwnEntities, decodeEntities, scanHtml } from "./html-scan.ts";
 
 // ── HTML 與 SVG ────────────────────────────────────────────────────────────
 
@@ -39,7 +39,7 @@ const LINK_LOADS = /stylesheet|icon|preload|prefetch|preconnect|prerender|manife
 // 照瀏覽器的規則整理網址：前後的空白與中間的 Tab、換行拿掉，反斜線當成斜線，https:/主機 也連得到主機。
 // base 是 <base href> 指到外面時的位址，相對路徑接在它後面
 function webTarget(value: string, base?: string): string | null {
-  const v = value.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, "").replace(/[\t\r\n]/g, "");
+  const v = value.replace(/^[\u0000-\u0020]+|(?<![\u0000-\u0020])[\u0000-\u0020]+$/g, "").replace(/[\t\r\n]/g, "");
   if (!v) return null;
   const scheme = /^(https?|ftp|wss?):[\\/]*/i.exec(v);
   if (scheme) return v.length > scheme[0].length ? `${scheme[1]!.toLowerCase()}://${v.slice(scheme[0].length)}` : null;
@@ -84,8 +84,8 @@ function cssUrls(css: string): string[] {
 const srcsetUrls = (value: string) => value.split(/,(?=\s)|\s,/).map((s) => s.trim().split(/\s+/)[0] ?? "");
 
 // SVG 的 DOCTYPE 裡可以自己定義實體，值又可以用其他實體組成
-function ownEntities(text: string): Map<string, string> {
-  const own = new Map<string, string>();
+function ownEntities(text: string): OwnEntities {
+  const own = new OwnEntities();
   const at = text.search(/<!DOCTYPE/i);
   const doctype = at < 0 ? undefined : /^<!DOCTYPE[^[>]*\[([\s\S]*?)\]\s*>/i.exec(text.slice(at))?.[1];
   for (const m of (doctype ?? "").matchAll(/<!ENTITY\s+([\w.-]+)\s+(?:"([^"]*)"|'([^']*)')/g)) {
@@ -93,6 +93,16 @@ function ownEntities(text: string): Map<string, string> {
     own.set(m[1]!, decodeEntities(m[2] ?? m[3] ?? "", own).slice(0, 4096));
   }
   return own;
+}
+
+// 每個相對路徑都會接上一次 <base href>，很長的只留主機，不然合起來是檔案的好幾千倍
+function shortBase(url: string | null): string | undefined {
+  if (!url || url.length <= 2048) return url ?? undefined;
+  try {
+    return `${new URL(url).origin}/`;
+  } catch {
+    return undefined;
+  }
 }
 
 const MAX_SRCDOC = 3;
@@ -126,7 +136,7 @@ export function checkMarkup(out: Collector, text: string, format: Format, depth 
     if (local === "svg" || local === "math") foreign = true;
     if (local === "script") out.add({ kind: "code", code: "javascript", url: webTarget(get("src") ?? href ?? "", base) ?? undefined });
     else if (local === "base") {
-      base ??= webTarget(href ?? "") ?? undefined;
+      base ??= shortBase(webTarget(href ?? ""));
     } else if (local === "a" || local === "area") {
       link("hyperlink", href);
       if (href && /^\s*javascript:/i.test(href)) out.add({ kind: "code", code: "javascript", name: `<${name}>` });

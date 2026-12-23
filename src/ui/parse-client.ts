@@ -6,6 +6,7 @@ import type { Outcome } from "../tools/software-verify/index.ts";
 import type { Doc, PreviewRequest } from "./preview-read.ts";
 import type { Evidence } from "../tools/verify/examine.ts";
 import type { VerifyRequest } from "./verify-read.ts";
+import type { DocCheckRequest, DocCheckResult } from "./doc-check-read.ts";
 import workerUrl from "./parse.worker.ts?worker&url";
 
 // 暫存區的檢查與清除（src/core/tray.ts 的 Inspector、Runner）在 Worker 裡執行。
@@ -29,7 +30,7 @@ export const parseTimeout = (size: number) => testTimeout() ?? Math.min(120_000,
 let workers = 0;
 const PAGE = Date.now().toString(36);
 
-const DONE = ["result", "ran", "previewed", "verified", "signed", "decoded", "barcode"] as const;
+const DONE = ["result", "ran", "previewed", "verified", "signed", "decoded", "barcode", "checked"] as const;
 type Done = Extract<ParseReply, { type: (typeof DONE)[number] }>;
 const isDone = (reply: ParseReply): reply is Done => (DONE as readonly string[]).includes(reply.type);
 
@@ -140,6 +141,24 @@ export async function verifyInWorker(request: VerifyRequest, signal?: AbortSigna
     const { verifyFile } = await import("./verify-read.ts");
     return verifyFile(request);
   }
+}
+
+// 文件開啟前檢查（src/ui/DocCheckEditor.tsx），打開檔案時工具列表也自動執行一次（src/ui/shelf-signals.ts）。
+// 時間到（stopped）或 Worker 裡出錯（broken）時不丟出例外，回報沒有完整檢查：當成沒有找到的話，
+// 刻意讓檢查卡住的檔案看起來反而沒有問題
+export async function checkDocInWorker(request: DocCheckRequest, signal?: AbortSignal): Promise<DocCheckResult> {
+  try {
+    const reply = await call({ kind: "doc-check", ...request }, { timeout: parseTimeout(request.blob.size), signal });
+    if (reply.type === "checked") return reply.result;
+  } catch (error) {
+    if (error instanceof Stopped) throw error;
+    if (error instanceof WorkerUnavailable) {
+      const { readDocCheck } = await import("./doc-check-read.ts");
+      return readDocCheck(request);
+    }
+    if (error instanceof InspectIncomplete) return { check: { items: [], partial: "stopped" } };
+  }
+  return { check: { items: [], partial: "broken" } };
 }
 
 // 下載的軟體驗證（src/ui/SoftwareVerifyTool.tsx）。讀者選好兩個檔案才執行，幾 GB 的映像檔本來就要一段時間，

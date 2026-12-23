@@ -167,7 +167,7 @@ export function parseAddress(text: string): Address | undefined {
   const address = angle ? inner : text.split(/[\s<>"]+/).find(hasAt);
   if (!address) return undefined;
   const name = (angle ? value.slice(0, open) : undefined)?.trim().replace(/^"(.*)"$/, "$1").replace(/\\(.)/g, "$1").trim();
-  return { name: name || undefined, address, domain: address.split("@").pop()!.toLowerCase().replace(/[>.]+$/, "") };
+  return { name: name || undefined, address, domain: address.split("@").pop()!.toLowerCase().replace(/(?<![>.])[>.]+$/, "") };
 }
 
 const addresses = (value: string | undefined) => (value ? splitList(value).map(parseAddress).filter((a): a is Address => !!a) : []);
@@ -419,7 +419,7 @@ export function parseEmail(input: Uint8Array | string): Message {
   for (const text of collected.texts) {
     for (const m of unescapeHtml(text).matchAll(LINK)) {
       if (links.size >= 50) break;
-      const url = m[0].replace(/[.,;:!?]+$/, "");
+      const url = m[0].replace(/(?<![.,;:!?])[.,;:!?]+$/, "");
       if (!remote.includes(url)) links.add(url);
     }
   }

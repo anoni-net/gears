@@ -77,7 +77,7 @@ function ebmlDocType(bytes: Uint8Array): string | null {
     const length = id && vint(bytes, at + id[1], false);
     if (!id || !length) return null;
     const data = at + id[1] + length[1];
-    if (id[0] === 0x4282) return ascii(bytes, data, Math.min(length[0], end - data)).replace(/\0+$/, "");
+    if (id[0] === 0x4282) return ascii(bytes, data, Math.min(length[0], end - data)).replace(/(?<!\0)\0+$/, "");
     at = data + length[0];
   }
   return null;

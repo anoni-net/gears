@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Version } from "../core/tray.ts";
 import { SIGNATURE_MAX, looksLikeSignature } from "../tools/software-verify/signature.ts";
+import { checkDocInWorker } from "./parse-client.ts";
 import type { Signals } from "./shelf.ts";
 import { TEXT_SAMPLE, looksLikeText } from "../core/text-sniff.ts";
 
@@ -11,19 +12,7 @@ import { TEXT_SAMPLE, looksLikeText } from "../core/text-sniff.ts";
 const cache = new Map<number, Signals>();
 const DOC_MAX = 64 * 1024 * 1024;
 
-// PDF 每一次存檔結尾是一個 %%EOF，線性化的 PDF 開頭多一個。舊版本的確切數量由查證判斷
-// （src/tools/verify/examine.ts 會切開每一版確認讀得出來），這裡只估一個數字當成建議的理由
-export function pdfRevisionCount(bytes: Uint8Array): number {
-  const text = new TextDecoder("latin1").decode(bytes);
-  let eofs = 0;
-  for (let at = text.indexOf("%%EOF"); at >= 0; at = text.indexOf("%%EOF", at + 5)) eofs++;
-  const linearized = text.slice(0, 1024).includes("/Linearized");
-  return Math.max(0, eofs - (linearized ? 1 : 0) - 1);
-}
-
-export { TEXT_SAMPLE, looksLikeText } from "../core/text-sniff.ts";
-
-async function compute(version: Version): Promise<Signals> {
+async function compute(version: Version, signal: AbortSignal): Promise<Signals> {
   const signals: Signals = {};
   const { format, blob } = version;
   if (format === "unknown") {
@@ -34,11 +23,12 @@ async function compute(version: Version): Promise<Signals> {
     return signals;
   }
   if (version.large) return signals;
-  const { CHECK_FORMATS, checkDocument, summarizeCheck } = await import("../tools/doc-check/index.ts");
+  const { CHECK_FORMATS, summarizeCheck } = await import("../tools/doc-check/index.ts");
   if (!CHECK_FORMATS.includes(format) || blob.size > DOC_MAX) return signals;
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  signals.docCheck = summarizeCheck(await checkDocument(bytes, format));
-  if (format === "pdf") signals.pdfRevisions = pdfRevisionCount(bytes);
+  // 在 Worker 裡讀，刻意做壞的檔案卡住時不影響頁面，時間到就標成沒有完整檢查
+  const { check, revisions } = await checkDocInWorker({ blob, format }, signal);
+  signals.docCheck = summarizeCheck(check);
+  if (revisions !== undefined) signals.pdfRevisions = revisions;
   return signals;
 }
 
@@ -47,17 +37,17 @@ export function useSignals(version: Version): Signals {
   useEffect(() => {
     const known = cache.get(version.id);
     if (known) return setSignals(known);
-    let alive = true;
+    const control = new AbortController();
     setSignals({});
-    void compute(version)
+    void compute(version, control.signal)
       .catch(() => ({}))
       .then((s) => {
+        // 換到別的檔案時結束還在讀的 Worker，不記下結果，之後打開再讀一次
+        if (control.signal.aborted) return;
         cache.set(version.id, s);
-        if (alive) setSignals(s);
+        setSignals(s);
       });
-    return () => {
-      alive = false;
-    };
+    return () => control.abort();
   }, [version.id]);
   return signals;
 }

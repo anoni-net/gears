@@ -230,7 +230,8 @@ type Lib = typeof PdfLib;
 const latin1 = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes);
 
 // 每一個 %%EOF 是一次存檔的結尾。修改 PDF 時常把新的內容接在後面（增量更新），
-// 舊的版本留在檔案前段，切到那個 %%EOF 就是當時的檔案
+// 舊的版本留在檔案前段，切到那個 %%EOF 就是當時的檔案。存檔的結尾一定是 startxref、位置與 %%EOF，
+// 只有 %%EOF 的不算，後面每一個都要重新讀一次檔案
 function eofEnds(bytes: Uint8Array): number[] {
   const text = latin1(bytes);
   const ends: number[] = [];
@@ -238,7 +239,7 @@ function eofEnds(bytes: Uint8Array): number[] {
     let end = at + 5;
     if (text[end] === "\r") end++;
     if (text[end] === "\n") end++;
-    ends.push(end);
+    if (/startxref\s+\d{1,12}\s+$/.test(text.slice(Math.max(0, at - 64), at))) ends.push(end);
   }
   return ends;
 }

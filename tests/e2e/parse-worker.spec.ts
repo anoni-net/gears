@@ -368,3 +368,42 @@ test("查證一次最多兩個 Worker，檔案多時排隊，每個檔案都讀�
   expect(count).toBe(12);
   expect(max).toBe(2);
 });
+
+test("文件開啟前檢查在 Worker 裡執行，卡住時標成沒有完整檢查，不當成沒有找到", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __gearsParseTimeout: number; __kinds: string[]; __ended: number };
+    w.__gearsParseTimeout = 1500;
+    w.__kinds = [];
+    w.__ended = 0;
+    // 開啟前檢查的結果攔下來，模擬解析卡住。放進暫存區時的檢查照常
+    const Original = window.Worker;
+    window.Worker = class extends Original {
+      kind = "";
+      override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+        this.kind = (message as { kind?: string } | null)?.kind ?? "";
+        w.__kinds.push(this.kind);
+        super.postMessage(message, options as StructuredSerializeOptions);
+      }
+      override terminate() {
+        if (this.kind === "doc-check") w.__ended++;
+        super.terminate();
+      }
+      override set onmessage(handler: ((event: MessageEvent) => void) | null) {
+        super.onmessage = handler && ((event: MessageEvent) => (event.data?.type === "checked" ? undefined : handler.call(this, event)));
+      }
+      override get onmessage() {
+        return super.onmessage;
+      }
+    };
+  });
+  await page.goto("./");
+  await page.getByTestId("file-input").setInputFiles({ name: "page.html", mimeType: "text/html", buffer: html("a") });
+  // 打開檔案時工具列表自動檢查一次，時間到之後建議仔細檢查
+  await expect(page.getByText(/^建議/).first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __ended: number }).__ended)).toBe(1);
+  await page.goto("./doc-check/");
+  await page.getByTestId("file-input").setInputFiles({ name: "page.html", mimeType: "text/html", buffer: html("a") });
+  await expect(page.getByTestId("doc-check-verdict")).toContainText("沒有辦法完整檢查", { timeout: 15_000 });
+  await expect(page.getByText("檢查太久，已經停下來。", { exact: false })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __kinds: string[] }).__kinds)).toContain("doc-check");
+});

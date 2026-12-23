@@ -1899,6 +1899,7 @@ export const en: Record<MessageKey, string> = {
   "docCheck.partial.encrypted": "This PDF is encrypted and some content could not be read, so the list may be incomplete. Before opening it, follow the advice under “What next” below.",
   "docCheck.partial.broken": "The file's structure is damaged, or the whole file is encrypted, so it could not be fully checked and the list may be incomplete. Before opening it, follow the advice under “What next” below.",
   "docCheck.partial.limited": "RTF can be written in many ways. Only common objects, fields, templates and images are recognized here, so the list may be incomplete. Before opening it, follow the advice under “What next” below.",
+  "docCheck.partial.stopped": "The check took too long and was stopped. The file may have been made so that checks never finish, so don’t take this as all clear. Before opening it, follow the advice under “What next” below.",
   "docCheck.section.connect": "Connects when opened",
   "docCheck.section.code": "Code that can run",
   "docCheck.section.replaced": "In the file, but not used by the current version",

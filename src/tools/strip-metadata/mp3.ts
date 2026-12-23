@@ -1,4 +1,4 @@
-import { startsWith, u32le } from "../../core/bytes.ts";
+import { ascii, startsWith, u32le } from "../../core/bytes.ts";
 import { type Finding, type RunResult, InspectFailed, ToolError } from "../../core/tool.ts";
 import { findMp3Frame, id3v2Size } from "../../core/media.ts";
 import { id3v1Findings, id3v2Findings } from "./id3.ts";
@@ -32,12 +32,14 @@ function layout(bytes: Uint8Array): Layout {
     } else if (end - 32 >= start && startsWith(bytes, end - 32, "APETAGEX")) {
       const size = u32le(bytes, end - 32 + 12);
       const header = u32le(bytes, end - 32 + 20) & 0x80000000 ? 32 : 0;
-      if (size + header > end - start) throw new ToolError("broken");
+      // 長度包含檔尾這 32 個位元組。比它小的是壞的，照著走會停在原地一直繞
+      if (size < 32 || size + header > end - start) throw new ToolError("broken");
       end -= size + header;
       tail.push({ kind: "ape", at: end });
     } else if (end - 15 >= start && startsWith(bytes, end - 9, "LYRICS200")) {
-      const size = Number(new TextDecoder().decode(bytes.subarray(end - 15, end - 9)));
-      if (!Number.isFinite(size) || size + 15 > end - start) throw new ToolError("broken");
+      const digits = ascii(bytes, end - 15, 6);
+      const size = Number(digits);
+      if (!/^\d{6}$/.test(digits) || size + 15 > end - start) throw new ToolError("broken");
       end -= size + 15;
       tail.push({ kind: "lyrics", at: end });
     } else break;
