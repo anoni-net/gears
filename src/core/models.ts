@@ -24,16 +24,26 @@ export const REMOTE_ERROR = "Model download";
 
 const hex = (buffer: ArrayBuffer) => Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, "0")).join("");
 
-// 讀完整個回應並比對 SHA-256。onBytes 回報目前讀到的位元組數。
+// 沒有切段的檔案最大多少。社群的伺服器上超過 512 MB 的都切成段（見下方），Hugging Face 的都比這小
+export const MAX_FILE = 600 * 1024 * 1024;
+
+const tooLong = () => new Error(`${REMOTE_ERROR}: longer than ${MAX_FILE} bytes`);
+
+// 讀完整個回應並比對 SHA-256。內容不對時要讀完才比對得出來，所以先看大小，超過 MAX_FILE 就停。onBytes 回報目前讀到的位元組數。
 // 有 Content-Length 時先配置好整塊記憶體，大檔案不必另外複製一次
 export async function readVerified(response: Response, sha256: string, onBytes: (n: number) => void = () => {}): Promise<Uint8Array<ArrayBuffer>> {
   const length = Number(response.headers.get("content-length")) || 0;
+  if (length > MAX_FILE) throw tooLong();
   const reader = response.body!.getReader();
   let buffer: Uint8Array<ArrayBuffer> = new Uint8Array(length);
   let at = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
+    if (at + value.length > MAX_FILE) {
+      void reader.cancel().catch(() => {});
+      throw tooLong();
+    }
     if (at + value.length > buffer.length) {
       const bigger = new Uint8Array(Math.max(at + value.length, buffer.length * 2));
       bigger.set(buffer.subarray(0, at));

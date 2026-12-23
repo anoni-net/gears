@@ -10,7 +10,13 @@ const LOW_WATER = 1024 * 1024;
 export function rtcChannel(dc: RTCDataChannel): Channel {
   dc.binaryType = "arraybuffer";
   const inbox = new Inbox();
-  dc.addEventListener("message", (e) => inbox.push(e.data));
+  dc.addEventListener("message", (e) => {
+    try {
+      inbox.push(e.data);
+    } catch {
+      dc.close();
+    }
+  });
   dc.addEventListener("close", () => inbox.end());
   dc.addEventListener("error", () => inbox.end());
   return {

@@ -16,7 +16,7 @@
 
 import type { Ice } from "./relay.ts";
 import { randomId } from "./relay.ts";
-import type { Signal, Signals } from "./direct.ts";
+import { MAX_CANDIDATES, type Signal, type Signals } from "./direct.ts";
 
 export const RING_TIMEOUT = 45_000;
 export const CONNECT_TIMEOUT = 20_000;
@@ -70,6 +70,8 @@ interface Active {
   remote: MediaStream | null;
   pc: RTCPeerConnection | null;
   remoteSet: boolean;
+  candidates: number; // 這一次協商收到幾個候選
+  answering?: boolean; // 正在回應對方的 offer
   pending: RTCIceCandidateInit[];
   timer: ReturnType<typeof setTimeout> | null;
   beat?: ReturnType<typeof setInterval>;
@@ -113,7 +115,7 @@ export class CallDesk {
   // 發起通話。取得相機與麥克風之後才送出邀請
   async start(): Promise<void> {
     if (this.call || !this.supported) return;
-    const c: Active = { n: randomId(), mine: true, state: "ringing", local: null, remote: null, pc: null, remoteSet: false, pending: [], timer: null };
+    const c: Active = { n: randomId(), mine: true, state: "ringing", local: null, remote: null, pc: null, remoteSet: false, candidates: 0, pending: [], timer: null };
     this.call = c;
     this.emit();
     const local = await this.media();
@@ -176,7 +178,7 @@ export class CallDesk {
         if (!this.supported) {
           this.signals.send({ t: "bye", n: s.n, why: "unsupported" });
         } else if (!c) {
-          this.call = { n: s.n, mine: false, state: "incoming", local: null, remote: null, pc: null, remoteSet: false, pending: [], timer: null };
+          this.call = { n: s.n, mine: false, state: "incoming", local: null, remote: null, pc: null, remoteSet: false, candidates: 0, pending: [], timer: null };
           this.arm(RING_TIMEOUT + 5_000, "cancelled", false);
           this.emit();
         } else if (c.mine && c.state === "ringing" && s.n > c.n) {
@@ -201,7 +203,7 @@ export class CallDesk {
         if (c?.n === s.n && c.mine && c.pc) void this.setRemote(c, { type: "answer", sdp: s.sdp }).catch(() => this.end("failed", true));
         return true;
       case "ccand":
-        if (c?.n === s.n && c.pc && s.c) {
+        if (c?.n === s.n && c.pc && s.c && ++c.candidates <= MAX_CANDIDATES) {
           if (c.remoteSet) void c.pc.addIceCandidate(s.c).catch(() => {});
           else c.pending.push(s.c);
         }
@@ -305,6 +307,7 @@ export class CallDesk {
     c.pc!.restartIce();
     // 對方的候選等它的回應套上之後再加
     c.remoteSet = false;
+    c.candidates = 0;
     await c.pc!.setLocalDescription();
     if (this.call === c) this.signals.send({ t: "coffer", n: c.n, sdp: c.pc!.localDescription!.sdp });
     return true;
@@ -332,8 +335,12 @@ export class CallDesk {
 
   // again：通話中對方換了帳密，這一端也換一組
   private async answer(c: Active, sdp: string, again = false) {
+    // 還在回應上一個 offer 時不接新的，對方等不到回應會再送
+    if (c.answering) return;
+    c.answering = true;
     if (again) {
       c.remoteSet = false;
+      c.candidates = 0;
       await this.reconfigure(c).catch(() => false);
       if (this.call !== c) return;
     }
@@ -343,6 +350,8 @@ export class CallDesk {
       if (this.call === c) this.signals.send({ t: "canswer", n: c.n, sdp: c.pc!.localDescription!.sdp });
     } catch {
       this.end("failed", true);
+    } finally {
+      c.answering = false;
     }
   }
 

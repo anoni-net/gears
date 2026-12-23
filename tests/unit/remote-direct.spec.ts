@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { startRelay } from "../../server/relay.ts";
 import { coturnIce, filterIce } from "../../server/turn.ts";
-import { Signals, connectDirect, parseSignal } from "../../src/tools/remote/direct.ts";
+import { MAX_CANDIDATES, MAX_SIGNALS, Signals, connectDirect, parseSignal } from "../../src/tools/remote/direct.ts";
 import { NO_ICE, parseServerControl } from "../../src/tools/remote/relay.ts";
 import { RelayLink } from "../../src/tools/remote/relay-client.ts";
 import { wire } from "../helpers/channel-pair.ts";
@@ -73,6 +73,23 @@ test("信令依序交給等著的人，候選另外交出去，逾時是 null", 
   theirs.onCandidate((c) => cands.push(c));
   expect(cands).toEqual([null]);
   expect(await theirs.next((s) => s.t === "answer", 50)).toBeNull();
+});
+
+test("沒有人取走的信令與候選有上限，多的丟掉，連線照樣可以用", async () => {
+  const [a, b] = wire();
+  const theirs = new Signals(b);
+  for (let i = 0; i < MAX_SIGNALS * 3; i++) a.send(JSON.stringify({ t: "no" }));
+  const cand = { candidate: "candidate:1 1 udp 1 192.0.2.1 9 typ relay", sdpMid: "0", sdpMLineIndex: 0 };
+  for (let i = 0; i < MAX_CANDIDATES * 3; i++) a.send(JSON.stringify({ t: "cand", c: cand }));
+  await new Promise((r) => setTimeout(r, 20));
+  let got = 0;
+  theirs.onCandidate(() => got++);
+  expect(got).toBe(MAX_CANDIDATES);
+  let queued = 0;
+  while (await theirs.next((s) => s.t === "no", 10)) queued++;
+  expect(queued).toBe(MAX_SIGNALS);
+  a.send(JSON.stringify({ t: "via", rtc: false }));
+  expect((await theirs.next((s) => s.t === "via", 1000))?.t).toBe("via");
 });
 
 test("沒有 WebRTC 或伺服器沒有發 TURN 時不試，兩端都回傳 null", async () => {

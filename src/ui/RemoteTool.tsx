@@ -23,6 +23,9 @@ import { ProgressBar } from "./ProgressBar.tsx";
 
 type Reason = "noRoom" | "wrongKey" | "gone" | "busy" | "rateLimited" | "version" | "connect" | "quota" | "tooLarge" | "failed";
 
+// 畫面上最多留幾則文字訊息
+const MESSAGES_KEPT = 500;
+
 type Phase =
   | { kind: "idle" }
   | { kind: "creating" }
@@ -93,6 +96,8 @@ export function RemoteTool(_props: CreateToolProps) {
   // 訊息只在這個元件的記憶體裡，不寫進任何儲存空間
   const lanes = useRef<Lanes | null>(null);
   const [messages, setMessages] = useState<{ mine: boolean; text: string }[]>([]);
+  // 只留最近的，對方一直送也不會把記憶體用完
+  const addMessage = (message: { mine: boolean; text: string }) => setMessages((m) => [...m, message].slice(-MESSAGES_KEPT));
   const [draft, setDraft] = useState("");
   const [ended, setEnded] = useState<"" | "self" | "peer">("");
   // 「結束連線」跟「送出」在同一列，很容易按錯，按下時先問一次，焦點停在「繼續連線」
@@ -186,7 +191,7 @@ export function RemoteTool(_props: CreateToolProps) {
         for (;;) {
           const text = await l.messages.next();
           if (typeof text !== "string" || !text.trim() || text.length > MAX_MESSAGE) continue;
-          setMessages((m) => [...m, { mine: false, text }]);
+          addMessage({ mine: false, text });
         }
       } catch {
         if (lanes.current === l) setEnded((e) => e || "peer");
@@ -209,7 +214,7 @@ export function RemoteTool(_props: CreateToolProps) {
     } catch {
       return;
     }
-    setMessages((m) => [...m, { mine: true, text: text.slice(0, MAX_MESSAGE) }]);
+    addMessage({ mine: true, text: text.slice(0, MAX_MESSAGE) });
     setDraft("");
   };
 

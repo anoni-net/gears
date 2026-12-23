@@ -9,13 +9,13 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { sha256Blob } from "../verify/hash.ts";
-import type { Channel } from "./channel.ts";
+import type { Channel, Data } from "./channel.ts";
 import { CHUNK, type FileMeta, MAX_TOTAL, type Message, parseMessage, totalSize } from "./protocol.ts";
 
 const send = (channel: Channel, m: Message) => channel.send(JSON.stringify(m));
 
-async function message(channel: Channel): Promise<Message> {
-  const item = await channel.next();
+async function message(channel: Channel, next: Promise<Data> = channel.next()): Promise<Message> {
+  const item = await next;
   if (typeof item !== "string") throw new Error("bad-message");
   return parseMessage(item);
 }
@@ -70,12 +70,27 @@ export async function receiveFiles(channel: Channel): Promise<Incoming> {
   const offer = await message(channel);
   if (offer.t !== "files") throw new Error("bad-message");
   const metas = offer.files;
+  // 讀者決定之前對方不該再送任何東西。送了就關掉連線，按下「接收」時當成出錯
+  let decided = false;
+  let early = false;
+  const first = channel.next();
+  first.then(
+    () => {
+      if (decided) return;
+      early = true;
+      channel.close();
+    },
+    () => {},
+  );
   return {
     files: metas,
     decline() {
+      decided = true;
       send(channel, { t: "decline" });
     },
     async accept(onProgress) {
+      if (early) throw new Error("bad-message");
+      decided = true;
       const total = totalSize(metas);
       if (total > MAX_TOTAL) {
         send(channel, { t: "decline" });
@@ -86,7 +101,7 @@ export async function receiveFiles(channel: Channel): Promise<Incoming> {
       const out: File[] = [];
       const ok: boolean[] = [];
       for (const [i, meta] of metas.entries()) {
-        const start = await message(channel);
+        const start = await message(channel, i === 0 ? first : undefined);
         if (start.t !== "file" || start.i !== i) throw new Error("bad-message");
         const buffer = new Uint8Array(meta.size);
         const hash = sha256.create();
