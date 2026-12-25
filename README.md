@@ -25,8 +25,10 @@ Gears 處理要交出去的檔案：清除照片與文件的中繼資料、遮�
 - 下載的軟體驗證：用官方的簽章確認下載的 Tor Browser 與 Tails 沒有被改過，不必安裝 GnuPG
 - 信件檢查：貼上原始郵件，看寄件驗證有沒有通過、實際的寄件網域、回覆地址有沒有被換掉，信裡的連結交給網址檢查
 - 把錄音或影片的聲音轉成帶時間的逐字稿，支援華語、台語、粵語、英語、日語、韓語，以及東南亞與南亞的多種語言，可以分辨說話者，下載 TXT 與 SRT 字幕
-- 用密語或 age 公鑰加密任何檔案或一段文字，以及解密
+- 寫作習慣檢查：找出表情符號、語助詞、中英夾雜與地區用語這類會讓人認出作者的寫作習慣
+- 用密語或 age 公鑰加密任何檔案或一段文字，以及解密，也可以產生自己的 age 金鑰
 - 面對面傳送：兩台裝置連上同一個 Wi-Fi 或手機熱點，互掃 QR code 配對，用 WebRTC 直接傳暫存區的檔案，不經過任何伺服器
+- 遠端傳送：產生一個連結交給不在身邊的人，傳送暫存區的檔案，連上之後也能互傳文字訊息、視訊通話。內容在兩端之間加密，經過社群的中繼伺服器或 Cloudflare 的 TURN 中繼，各自經過哪裡寫在[伺服器說明](https://anoni.net/gears/remote-server/)，onion 版不提供視訊通話
 - 網址檢查：比對 165 反詐騙的停止解析清單、標出真正的網域、清除追蹤碼
 - QR code 的產生與讀取：文字、Wi-Fi、聯絡資料、活動、位置、Email、電話與簡訊，讀取時拆成欄位，也讀得出登機證、商品條碼、台灣的電子發票、Tor bridge、VPN 設定與付款碼，有風險的另外提醒
 - 密語與密碼產生器
@@ -93,13 +95,16 @@ Tools in the first version:
 - Verify downloaded software: check a Tor Browser or Tails download against the official signature, without installing GnuPG
 - Read an email: paste the original message to see whether it passed sender authentication, the real sending domain, and whether the reply address was swapped, with links handed to the link checker
 - Turn the audio of a recording or video into a timestamped transcript in Mandarin, Taiwanese Hokkien, Cantonese, English, Japanese, Korean and many Southeast and South Asian languages, telling speakers apart, downloadable as TXT or SRT subtitles
-- Encrypt any file or a piece of text with a passphrase or an age public key, and decrypt
+- Writing habit check: find emoji, sentence particles, mixed English, regional words and other writing habits that can reveal the author
+- Encrypt any file or a piece of text with a passphrase or an age public key, decrypt, and generate your own age key
 - Nearby transfer: pair two devices on the same Wi-Fi or phone hotspot by scanning each other's QR code, and send files from the tray directly over WebRTC, without going through any server
+- Remote transfer: create a link for someone who isn't with you and send the files in your tray, then exchange text messages or make a video call once connected. Everything is encrypted between the two ends and passes through the community's relay server or Cloudflare's TURN relay; the [server page](https://anoni.net/gears/en/remote-server/) says what goes where. The onion version has no video calls
 - Check a link against Taiwan's 165 anti-fraud blocklist, show the real domain, and remove tracking parameters
 - Generate and read QR codes: text, Wi-Fi, contacts, events, locations, email, phone and SMS. Scanned codes are broken into fields, including boarding passes, product barcodes, Taiwan e-invoices, Tor bridges, VPN settings and payment codes, with warnings where sharing or scanning carries a risk
 - Generate passphrases and passwords
 - Clean many files at once and download them as one archive
 - Examples to try or demo without files of your own: a photo with its location, a Word file that connects out, a phishing email, an edited PDF and 22 QR codes and barcodes, all made up
+- Practice: three exercises that chain metadata removal, redaction, encryption and nearby transfer, for workshops to follow and for redoing on your own afterwards, with a printable checklist
 - Works offline after the first visit
 - Interface in Traditional Chinese, Simplified Chinese and English
 
