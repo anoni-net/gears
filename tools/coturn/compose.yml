@@ -8,6 +8,13 @@ services:
     image: coturn/coturn:4.15.0@sha256:0feee4fc1f45c7c053c8fee3e1ab941b1a1b9a0429bc01e18126735410770bfd
     network_mode: host
     read_only: true
+    # 只留聽 443 需要的權限。映像預設用一般使用者執行、靠檔案上的權限標記聽 443，no-new-privileges 會讓
+    # 那個標記失效，所以改用容器裡的 root，其他權限全部拿掉。還沒有在主機上執行過，上線時先確認
+    # 啟動得起來、443 有在聽
+    user: root
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
     tmpfs: [/var/lib/coturn, /tmp]
     volumes:
       - /srv/gears-turn/turnserver.conf:/etc/coturn/turnserver.conf:ro

@@ -38,6 +38,7 @@ export type WarningCode =
   | "email-remote-content"
   | "doc-connects"
   | "doc-code"
+  | "doc-unchecked"
   | "proofmode-mismatch"
   | "c2pa-changed"
   | "c2pa-invalid"
@@ -83,6 +84,7 @@ const ALIASES: Partial<Record<Format, string[]>> = {
   mp4: ["mp4", "m4v"],
   ogg: ["ogg", "oga", "ogv"],
   gz: ["gz", "tgz"],
+  ole: ["doc", "dot", "xls", "xlt", "ppt", "pot", "pps", "docx", "docm", "xlsx", "xlsm", "pptx", "pptm"],
 };
 
 export function extensionMatches(name: string, format: Format): boolean {
@@ -134,7 +136,9 @@ function fileWarnings(f: CaseFile): Warning[] {
 
   const editor = ev.software.find((s) => EDITORS.test(s));
   if (editor) out.push({ code: "editing-software", files: [f.index], value: editor });
-  if (ev.signatures.length && !ev.signatures.some((s) => s.coversWhole || s.later?.validationOnly)) out.push({ code: "signed-then-modified", files: [f.index] });
+  // 整份文件的時間戳記涵蓋到檔案結尾，只證明檔案在那個時間的樣子，不代表簽署者簽過後來加入的內容
+  const signers = ev.signatures.filter((s) => s.subFilter !== "ETSI.RFC3161");
+  if (ev.signatures.length && !(signers.length ? signers : ev.signatures).some((s) => s.coversWhole || s.later?.validationOnly)) out.push({ code: "signed-then-modified", files: [f.index] });
   // 簽章跟簽署的內容對不上：簽完之後涵蓋的範圍被改過，或簽章本身被改過
   if (ev.signatures.some((s) => s.check?.signature === "invalid")) out.push({ code: "pdf-signature-invalid", files: [f.index] });
   // 附在簽章上的時間戳記驗不過。整份文件的時間戳記對不上時，簽章本身就算驗不過，列在上一項
@@ -153,6 +157,8 @@ function fileWarnings(f: CaseFile): Warning[] {
   if (ev.revisions.length) out.push({ code: "pdf-revisions", files: [f.index], value: String(ev.revisions.length + 1) });
   if (ev.docCheck?.connect) out.push({ code: "doc-connects", files: [f.index], value: String(ev.docCheck.connect) });
   else if (ev.docCheck?.code) out.push({ code: "doc-code", files: [f.index] });
+  // 檢查到的部分沒有找到，但有一部分沒有檢查到。舊版 Office 格式完全檢查不了
+  else if (ev.docCheck?.incomplete || f.format === "ole") out.push({ code: "doc-unchecked", files: [f.index] });
   // C2PA 內容憑證：簽署之後內容被改過、簽章無效、簽署者的憑證已被撤銷（只看檔案內附的資料）
   const c2pa = ev.provenance?.c2paCheck && "check" in ev.provenance.c2paCheck ? ev.provenance.c2paCheck.check : undefined;
   if (c2pa?.problems.includes("content-changed")) out.push({ code: "c2pa-changed", files: [f.index] });

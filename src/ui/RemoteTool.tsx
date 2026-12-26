@@ -23,6 +23,9 @@ import { ProgressBar } from "./ProgressBar.tsx";
 
 type Reason = "noRoom" | "wrongKey" | "gone" | "busy" | "rateLimited" | "version" | "connect" | "quota" | "tooLarge" | "failed";
 
+// 畫面上最多留幾則文字訊息
+const MESSAGES_KEPT = 500;
+
 type Phase =
   | { kind: "idle" }
   | { kind: "creating" }
@@ -93,6 +96,8 @@ export function RemoteTool(_props: CreateToolProps) {
   // 訊息只在這個元件的記憶體裡，不寫進任何儲存空間
   const lanes = useRef<Lanes | null>(null);
   const [messages, setMessages] = useState<{ mine: boolean; text: string }[]>([]);
+  // 只留最近的，對方一直送也不會把記憶體用完
+  const addMessage = (message: { mine: boolean; text: string }) => setMessages((m) => [...m, message].slice(-MESSAGES_KEPT));
   const [draft, setDraft] = useState("");
   const [ended, setEnded] = useState<"" | "self" | "peer">("");
   // 「結束連線」跟「送出」在同一列，很容易按錯，按下時先問一次，焦點停在「繼續連線」
@@ -169,11 +174,11 @@ export function RemoteTool(_props: CreateToolProps) {
     lanes.current = l;
     const sig = new Signals(l.signals);
     signals.current = sig;
-    // 伺服器配對之後才發 TURN 設定。送出端在產生連結時就呼叫這裡，對方可能幾分鐘後才加入，
+    // 伺服器配對之後才說有沒有 TURN。送出端在產生連結時就呼叫這裡，對方可能幾分鐘後才加入，
     // 要等配對完成才開始計時，否則 5 秒一到就被當成不能視訊
     void link.paired.then(() => iceOf(link)).then((ice) => {
       if (lanes.current !== l) return;
-      const d = new CallDesk(sig, ice);
+      const d = new CallDesk(sig, ice, () => link.askIce());
       desk.current = d;
       setCanCall(d.supported);
       d.onChange((view, end) => {
@@ -186,7 +191,7 @@ export function RemoteTool(_props: CreateToolProps) {
         for (;;) {
           const text = await l.messages.next();
           if (typeof text !== "string" || !text.trim() || text.length > MAX_MESSAGE) continue;
-          setMessages((m) => [...m, { mine: false, text }]);
+          addMessage({ mine: false, text });
         }
       } catch {
         if (lanes.current === l) setEnded((e) => e || "peer");
@@ -209,7 +214,7 @@ export function RemoteTool(_props: CreateToolProps) {
     } catch {
       return;
     }
-    setMessages((m) => [...m, { mine: true, text: text.slice(0, MAX_MESSAGE) }]);
+    addMessage({ mine: true, text: text.slice(0, MAX_MESSAGE) });
     setDraft("");
   };
 
@@ -218,9 +223,12 @@ export function RemoteTool(_props: CreateToolProps) {
     direct.current = null;
   };
 
-  // 伺服器配對之後發的 TURN 設定。onion 版不用：TURN 走 UDP、不經過 Tor
+  // 伺服器配對之後說有沒有 TURN 可以用。onion 版不用：TURN 走 UDP、不經過 Tor
   const iceOf = (link: RelayLink): Promise<Ice> =>
     IS_ONION ? Promise.resolve(NO_ICE) : Promise.race([link.ice, new Promise<Ice>((r) => setTimeout(() => r(NO_ICE), 5000))]);
+
+  // 建立資料通道用的帳密，要用時才要
+  const credentialsOf = (link: RelayLink): Promise<Ice> => (IS_ONION ? Promise.resolve(NO_ICE) : link.askIce());
 
   const closeCall = () => {
     desk.current?.close();
@@ -267,7 +275,7 @@ export function RemoteTool(_props: CreateToolProps) {
       }
       // 送出端決定檔案走哪一條，用 via 告訴接收端。檔案預設走轉送服務，不建立資料通道，
       // 雙方的 IP 只在開始視訊時才交給 TURN
-      const d = FILES_OVER_DIRECT ? await connectDirect(signals.current!, await iceOf(link), "opener") : null;
+      const d = FILES_OVER_DIRECT ? await connectDirect(signals.current!, await credentialsOf(link), "opener") : null;
       direct.current = d;
       signals.current!.send({ t: "via", rtc: !!d });
       setVia(d ? "direct" : "relay");
@@ -300,7 +308,7 @@ export function RemoteTool(_props: CreateToolProps) {
       const s = new RemoteSession(link, invite.key, "joiner");
       const files = watch(s, link);
       await s.confirm;
-      const d = FILES_OVER_DIRECT ? await connectDirect(signals.current!, await iceOf(link), "joiner") : null;
+      const d = FILES_OVER_DIRECT ? await connectDirect(signals.current!, await credentialsOf(link), "joiner") : null;
       const v = await signals.current!.next((m) => m.t === "via", 30_000);
       if (v?.t !== "via" || (v.rtc && !d)) throw new Error("failed");
       if (v.files === false) {
@@ -420,7 +428,7 @@ export function RemoteTool(_props: CreateToolProps) {
     return (
       <>
         <p role="status" data-testid="remote-call-status" data-state={call.state}>
-          {t(`remote.call.${call.state}`)}
+          {call.lost ? t("remote.call.lost") : t(`remote.call.${call.state}`)}
         </p>
         <div class="remote-videos">
           {call.remote ? <CallVideo stream={call.remote} label={t("remote.call.remote")} testid="remote-video-peer" /> : null}

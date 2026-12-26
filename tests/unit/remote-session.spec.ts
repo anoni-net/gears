@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { type Relay, type RelayOptions, startRelay } from "../../server/relay.ts";
+import { INBOX_BYTES } from "../../src/tools/nearby/channel.ts";
 import { CHUNK } from "../../src/tools/nearby/protocol.ts";
 import { receiveFiles, sendFiles } from "../../src/tools/nearby/transfer.ts";
 import { RelayLink } from "../../src/tools/remote/relay-client.ts";
@@ -200,5 +201,46 @@ test("連結金鑰不對，兩端都結束在握手", async () => {
     const settled = await Promise.allSettled([a.confirm, b.confirm]);
     expect(settled.some((r) => r.status === "rejected" && (r.reason as { code: string }).code === "wrong-key")).toBe(true);
     for (const r of settled) expect(r.status).toBe("rejected");
+  });
+});
+
+// 對方的程式被改過：直接用加密過的通道送東西，不照流程
+const peer = (session: RemoteSession) => (session as unknown as { live: { send(data: string | ArrayBuffer): void } }).live;
+
+test("同一段連線送第二次 sync：停下來並關掉連線，不會一直重送", async () => {
+  await withRelay({}, async (relay) => {
+    const { a, b } = await sessions(relay);
+    b.send("hi");
+    expect(await a.next()).toBe("hi");
+    peer(a).send(JSON.stringify({ t: "sync", got: 0 }));
+    await expect(b.next()).rejects.toThrow("bad-message");
+    await expect.poll(() => relay.rooms()).toBe(0);
+  });
+});
+
+test("對方送來不合格的訊息：關掉連線，房間跟著關閉，不能繼續送", async () => {
+  await withRelay({}, async (relay) => {
+    const { a, b } = await sessions(relay);
+    peer(a).send("not json");
+    await expect(b.next()).rejects.toThrow("bad-message");
+    await expect.poll(() => relay.rooms()).toBe(0);
+    await expect(a.next()).rejects.toThrow();
+  });
+});
+
+test("沒有人取走時對方一直送：超過上限就停下來", async () => {
+  await withRelay({}, async (relay) => {
+    const { a, b } = await sessions(relay);
+    const block = new ArrayBuffer(64 * 1024);
+    try {
+      for (let sent = 0; sent < 2 * INBOX_BYTES; sent += block.byteLength) {
+        a.send(block);
+        await a.drained();
+      }
+    } catch {
+      // 接收端關掉連線之後就送不出去
+    }
+    await expect.poll(() => relay.rooms(), { timeout: 10_000 }).toBe(0);
+    await expect(b.next()).rejects.toThrow("bad-message");
   });
 });

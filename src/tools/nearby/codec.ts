@@ -36,6 +36,16 @@ export interface Description {
 
 export class CodecError extends Error {}
 
+// ICE 的帳密只能用這些字元（RFC 8839 的 ice-char），長度也照規格。兩個值會原樣寫進組回的 SDP，
+// 其他字元不收
+const UFRAG = /^[A-Za-z0-9+/]{4,255}$/;
+const PWD = /^[A-Za-z0-9+/]{22,255}$/;
+
+// 一份描述最多帶幾個候選。一台裝置同時有好幾張網路卡與 IPv6 位址時也用不到這麼多
+export const MAX_CANDIDATES = 16;
+// WebRTC 用的是系統臨時分配的 port，不會落在保留給系統服務的範圍
+const MIN_PORT = 1024;
+
 // ── 候選 ────────────────────────────────────────────────────────────────────
 
 const MDNS = /^([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})\.local$/i;
@@ -57,28 +67,47 @@ function ipv6(address: string): number[] | null {
   return groups.flatMap((g) => [parseInt(g, 16) >> 8, parseInt(g, 16) & 0xff]);
 }
 
-// 交出去的候選只留可能在區網裡連得到的：
+// 交出去的候選只留可能在區網裡連得到的，收到的描述裡有其他位址時整份不收：
 // - 只留 UDP 的 host 候選（不用 STUN 與 TURN，也就不會有 srflx 與 relay）
-// - 丟掉 loopback、link-local、CGNAT 的 100.64.0.0/10，以及 Tailscale 的 fd7a:115c:a1e0::/48。
+// - 丟掉 loopback、群播、link-local、CGNAT 的 100.64.0.0/10，以及 Tailscale 的 fd7a:115c:a1e0::/48。
 //   流量走 Tailscale 會經過 DERP 中繼繞到網際網路，也不必把這些位址交給對方
 export function usable(address: string): boolean {
   if (MDNS.test(address)) return true;
   const v4 = ipv4(address);
   if (v4) {
     const [a, b] = v4 as [number, number];
-    if (a === 127 || a === 0) return false;
+    if (a === 127 || a === 0 || a >= 224) return false; // 224 以上是群播與廣播
     if (a === 169 && b === 254) return false;
     if (a === 100 && b >= 64 && b <= 127) return false;
     return true;
   }
   const v6 = ipv6(address);
   if (v6) {
-    if (v6.slice(0, 15).every((x) => x === 0)) return false; // :: 與 ::1
+    if (v6.slice(0, 10).every((x) => x === 0)) return false; // ::、::1 與包著 IPv4 的 ::ffff:0:0/96
+    if (v6[0] === 0xff) return false; // 群播
     if (v6[0] === 0xfe && (v6[1]! & 0xc0) === 0x80) return false; // fe80::/10
     if (v6[0] === 0xfd && v6[1] === 0x7a && v6[2] === 0x11 && v6[3] === 0x5c && v6[4] === 0xa1 && v6[5] === 0xe0) return false;
     return true;
   }
   return false;
+}
+
+// 區域網路裡的位址：mDNS 名稱、私有的 IPv4（RFC 1918）與 IPv6 的 ULA（fc00::/7）
+export function isLan(address: string): boolean {
+  if (MDNS.test(address)) return true;
+  const v4 = ipv4(address);
+  if (v4) {
+    const [a, b] = v4 as [number, number];
+    return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  }
+  const v6 = ipv6(address);
+  return !!v6 && (v6[0]! & 0xfe) === 0xfc;
+}
+
+// 從連結打開時只留區網的位址，公開的位址不連：連結可以從任何地方傳到讀者手上，連過去對方會得知
+// 讀者的 IP。讀者在工具裡自己掃碼或貼上代碼時不限制，有的校園網路直接發公開的 IP
+export function lanOnly(d: Description): Description {
+  return { ...d, candidates: d.candidates.filter((c) => isLan(c.address)) };
 }
 
 // ── SDP 解析 ────────────────────────────────────────────────────────────────
@@ -96,7 +125,7 @@ export function parseSdp(sdp: string, answer: boolean): Description {
   if (algo?.toLowerCase() !== "sha-256" || !hex) throw new CodecError("指紋不是 SHA-256");
   const fingerprint = Uint8Array.from(hex.split(":").map((h) => parseInt(h, 16)));
   if (fingerprint.length !== 32 || fingerprint.some(Number.isNaN)) throw new CodecError("指紋");
-  if (ufrag.length > 255 || pwd.length > 255 || /[^\x21-\x7e]/.test(ufrag + pwd)) throw new CodecError("帳密");
+  if (!UFRAG.test(ufrag) || !PWD.test(pwd)) throw new CodecError("帳密");
 
   const candidates: Candidate[] = [];
   for (const line of lines) {
@@ -104,8 +133,9 @@ export function parseSdp(sdp: string, answer: boolean): Description {
     const m = /^a=candidate:\S+ 1 udp \d+ (\S+) (\d+) typ host\b/i.exec(line);
     if (!m) continue;
     const address = m[1]!.toLowerCase();
-    if (!usable(address) || candidates.some((c) => c.address === address)) continue;
-    candidates.push({ address, port: Number(m[2]) });
+    const port = Number(m[2]);
+    if (!usable(address) || port < MIN_PORT || candidates.length >= MAX_CANDIDATES || candidates.some((c) => c.address === address)) continue;
+    candidates.push({ address, port });
   }
   if (!candidates.length) throw new CodecError("沒有可用的候選");
   return { answer, setup, ufrag, pwd, fingerprint, candidates };
@@ -193,8 +223,10 @@ export function decode(bytes: Uint8Array): Description {
   const text = () => String.fromCharCode(...take(take(1)[0]!));
   const ufrag = text();
   const pwd = text();
+  if (!UFRAG.test(ufrag) || !PWD.test(pwd)) throw new CodecError("帳密");
   const fingerprint = Uint8Array.from(take(32));
   const count = take(1)[0]!;
+  if (!count || count > MAX_CANDIDATES) throw new CodecError("候選的數量");
   const candidates: Candidate[] = [];
   for (let i = 0; i < count; i++) {
     const kind = take(1)[0];
@@ -210,7 +242,9 @@ export function decode(bytes: Uint8Array): Description {
           : (hex.match(/.{4}/g)!.map((g) => g.replace(/^0{1,3}/, "")).join(":"));
     }
     const [p0, p1] = take(2);
-    candidates.push({ address, port: (p0! << 8) | p1! });
+    const port = (p0! << 8) | p1!;
+    if (!usable(address) || port < MIN_PORT) throw new CodecError("候選的位址");
+    candidates.push({ address, port });
   }
   if (at !== bytes.length) throw new CodecError("多出的位元組");
   return { answer, setup, ufrag, pwd, fingerprint, candidates, ...(answer ? { tag } : {}) };

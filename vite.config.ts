@@ -25,9 +25,10 @@ const ONION = process.env.GEARS_TARGET === "onion";
 const BASE = ONION ? "/" : "/gears/";
 const OUT_DIR = ONION ? "dist-onion" : "dist";
 
-// 頁面能連線的對象寫死在 CSP 裡。就算某個相依套件被植入程式，檔案也送不出去，
-// 讀者也能從頁面原始碼自行確認。connect-src 只有自己的網域，之後的伺服器處理與
-// 統計都要在這裡明列。只在正式建置加上，開發伺服器需要的內嵌腳本會被它擋掉。
+// 頁面能連線的對象寫死在 CSP 裡，讀者也能從頁面原始碼自行確認。connect-src 只有自己的網域，
+// 之後的伺服器處理與統計都要在這裡明列。它管得到 fetch、XHR、WebSocket、sendBeacon、圖片、樣式與表單，
+// 管不到 WebRTC（面對面傳送與視訊通話的直接連線）與換到別的網頁（連結、location），所以相依套件
+// 被植入程式時，CSP 讓檔案比較難送出去，不保證送不出去，新增與升級套件時仍要檢查內容。只在正式建置加上，開發伺服器需要的內嵌腳本會被它擋掉。
 const policy = (connect: string, extra: string[] = []) => [
   "default-src 'none'",
   // WebAssembly（HEIC 的解碼器 libheif）需要 wasm-unsafe-eval，它只允許編譯 WebAssembly，
@@ -55,7 +56,8 @@ const CSP = policy(ONION ? `'self' ${FEEDBACK_ENDPOINT}` : `'self' ${ANALYTICS_E
 // src/core/models.ts）。Worker 只吃標頭的 CSP。頁面同時有標頭與 meta 標籤時兩者
 // 都要符合，頁面本身仍然只能連自己的網域。
 // - Hugging Face（讀者選擇之後才連）：huggingface.co 限定在每個模型的下載路徑，不開放上傳用的
-//   API，下載會轉址到 *.hf.co 的 CDN（轉址之後 CSP 不比對路徑，只能寫主機）。語言模型速度量測的
+//   API，下載會轉址到 *.hf.co 的 CDN（轉址之後 CSP 不比對路徑，只能寫主機）。2026-12-23 從台灣與 m6 查，
+//   大檔案都轉到 us.aws.cdn.hf.co。主機名帶著區域，別的國家可能轉到別的主機，所以不逐一列舉。語言模型速度量測的
 //   實驗頁（src/tools/llm-bench/models.json）也一樣，每個模型鎖定 commit
 // - assets.anoni.net：社群轉檔的模型與個資辨識模型（src/tools/redact/pii-model.ts），限定在模型的目錄
 //   （onion 版由自己的網域提供）
@@ -336,7 +338,7 @@ function nginxHeaders(): Plugin {
       const lines = [
         "# 由 anoni-net/gears 的建置產生（vite.config.ts 的 nginxHeaders），不要手改",
         `add_header Content-Security-Policy "${HEADER_CSP}" always;`,
-        ...Object.entries(isolation).map(([name, value]) => `add_header ${name} "${value}" always;`),
+        ...Object.entries(headers).map(([name, value]) => `add_header ${name} "${value}" always;`),
         'add_header X-Content-Type-Options "nosniff" always;',
         `add_header Cache-Control ${ONION ? "$gears_onion_cache_control" : "$gears_cache_control"} always;`,
       ];
@@ -373,14 +375,29 @@ const version = () => {
 // 工作台所有的資源都來自自己的網域，加上之後不影響其他功能。部署時 nginx 也要送一樣的標頭
 const isolation = { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
 
+// 用不到的裝置權限一律關掉，相機與麥克風只給頁面自己（QR code、面對面傳送、視訊通話）。只有 Chromium
+// 認得這個標頭。沒有列的照瀏覽器的預設值：剪貼簿、分享、螢幕喚醒都是自己的頁面可以用。新功能要用到
+// 清單裡的權限時先改這裡，寫了 Chromium 不認得的名稱會在主控台留下警告
+const permissions = [
+  "camera=(self)",
+  "microphone=(self)",
+  ...["geolocation", "payment", "usb", "serial", "bluetooth", "hid", "midi", "display-capture", "browsing-topics"].map((name) => `${name}=()`),
+].join(", ");
+
+// 每個回應都送的標頭，CSP 另外加。值只能是一段沒有雙引號、反斜線與 $ 的字串，m6 的拉取腳本才會裝
+// （tools/m6-pull.sh 的 HEADER_LINE）。
+// Referrer-Policy 在 clearnet 會被 Cloudflare 的 Add security headers 換成 same-origin，頁面靠 index.html
+// 的 meta 標籤維持 no-referrer，onion 版照這裡的
+const headers = { ...isolation, "Permissions-Policy": permissions, "Referrer-Policy": "no-referrer" };
+
 export default defineConfig({
   base: BASE,
-  server: { headers: isolation },
+  server: { headers },
   // 預覽伺服器另外用標頭送 CSP：Web Worker 不受頁面 meta 標籤的 CSP 約束，要靠標頭。
   // 部署時 nginx 也要送一樣的 CSP 標頭（開發伺服器需要內嵌腳本，不加）
   // anoni.net：使用統計的測試把這個主機名指到預覽伺服器（tests/e2e/analytics.spec.ts）
   preview: {
-    headers: { ...isolation, "Content-Security-Policy": HEADER_CSP },
+    headers: { ...headers, "Content-Security-Policy": HEADER_CSP },
     allowedHosts: ["anoni.net"],
     // 遠端傳送的轉送服務（server/）。正式環境由 nginx 轉過去，瀏覽器測試由 playwright.config.ts
     // 另外起一個轉送服務，網址跟正式環境一樣在網站底下，CSP 的 'self' 就涵蓋

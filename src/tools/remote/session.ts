@@ -278,12 +278,17 @@ export class RemoteSession implements Channel {
       return true;
     }
     this.end(error instanceof RelayError || error instanceof SecureError ? error : new Error("bad-message"));
+    // 對方送來不合格的訊息時關掉連線，不然沒有人讀了、對方還能繼續送。版本不同時由畫面關掉，
+    // 剛送出的 hello 要讓對方收到
+    if (!(error instanceof SecureError && error.code === "version")) this.link.close();
     return false;
   }
 
   private receive(item: Data) {
     if (typeof item === "string") {
       const m = parseControl(item);
+      // 每一段連線只有一次 sync。再送一次會讓這一端把還沒確認的（最多 WINDOW）全部重送一遍
+      if (m.t === "sync" && this.synced) throw new Error("bad-message");
       this.release(m.got);
       // 對方報上它收到的位置，從下一則開始重送
       if (m.t === "sync") {

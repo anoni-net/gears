@@ -76,6 +76,25 @@ test("找人臉：載入模型與尋找時顯示進度，完成後拿掉", async
   expect(await canvasTop()).toBe(top);
 });
 
+test("下載量的說明晚一步出現時，圖片等它出現才顯示，不會被往下推", async ({ page }) => {
+  // 查快取慢一點才回來
+  await page.addInitScript(() => {
+    const original = CacheStorage.prototype.has;
+    CacheStorage.prototype.has = async function (name) {
+      await new Promise((r) => setTimeout(r, 200));
+      return original.call(this, name);
+    };
+    const open = CacheStorage.prototype.open;
+    CacheStorage.prototype.open = async function (name) {
+      await new Promise((r) => setTimeout(r, 200));
+      return open.call(this, name);
+    };
+  });
+  await openRedact(page, await screenshot(page, false));
+  // openRedact 等到圖片看得見才回來，這時說明已經在了（手機上收在「說明」裡）
+  expect(await page.getByTestId("redact-download").count()).toBe(1);
+});
+
 test("還沒辨識過文字時按框起所有文字，先辨識再把每一行框起來", async ({ page }) => {
   test.setTimeout(120_000);
   await openRedact(page, await screenshot(page, true));

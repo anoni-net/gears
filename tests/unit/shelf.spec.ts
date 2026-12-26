@@ -3,7 +3,7 @@ import type { Format } from "../../src/core/bytes.ts";
 import type { Finding } from "../../src/core/tool.ts";
 import type { Intent, TrayFile } from "../../src/core/tray.ts";
 import { type Signals, buildShelf } from "../../src/ui/shelf.ts";
-import { looksLikeText } from "../../src/ui/shelf-signals.ts";
+import { looksLikeText } from "../../src/core/text-sniff.ts";
 
 let id = 1;
 function file(name: string, format: Format, findings: Finding["code"][] = [], intent?: Intent, extra: { tools?: string[] } = {}): TrayFile {
@@ -46,6 +46,12 @@ test("收到的文件：打開時會連線就建議開啟前檢查，有巨集�
     "check: doc-check(doc-connect) verify",
   ]);
   expect(ids(shelf(file("a.docm", "docm")))).toEqual(["check: doc-check(doc-code) verify", "send: encrypt"]);
+});
+
+test("檢查不完整的文件也建議開啟前檢查，RTF 與舊版 Office 當成收到的", () => {
+  expect(ids(shelf(file("a.docx", "docx"), { signals: { docCheck: { connect: 0, code: 0, incomplete: true } } })).join("|")).toContain("doc-check(doc-incomplete)");
+  expect(ids(shelf(file("a.rtf", "rtf"), { signals: { docCheck: { connect: 0, code: 0, incomplete: true } } }))).toEqual(["check: doc-check(doc-incomplete) verify", "send: encrypt"]);
+  expect(ids(shelf(file("a.doc", "ole")))).toEqual(["check: verify", "send: encrypt"]);
 });
 
 test("PDF 有舊版本：檢查收到的時候建議查證", () => {

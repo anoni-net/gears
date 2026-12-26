@@ -55,6 +55,6 @@ test("暫存區：原檔的類型照判斷出來的格式，不用檔案宣告�
   expect(file!.versions[0]!.format).toBe("jpeg");
   expect(file!.versions[0]!.blob.type).toBe("image/jpeg");
   // 判斷不出格式的一律是 application/octet-stream
-  await tray.add([new File(["<script></script>"], "page.txt", { type: "text/html" })]);
+  await tray.add([new File(["text <script></script>"], "page.txt", { type: "text/html" })]);
   expect(tray.get().files[1]!.versions[0]!.blob.type).toBe("application/octet-stream");
 });

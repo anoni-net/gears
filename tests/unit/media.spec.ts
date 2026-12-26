@@ -138,3 +138,13 @@ test("其他欄位列出名稱與內容，二進位資料抽出可讀的字串",
   const findings = await stripMetadata.inspect(syntheticMp3(), "mp3");
   expect(findings.find((f) => f.code === "other")?.value).toMatch(/^PRIV: SECRET-PRIVATE$/m);
 });
+
+test("MP3 檔尾標籤的長度比標籤本身小，當成壞的，不會停在原地", async () => {
+  const ape = new Uint8Array(32);
+  ape.set(new TextEncoder().encode("APETAGEX"));
+  const lyrics = (size: string) => new TextEncoder().encode(`${size}LYRICS200`);
+  for (const tail of [ape, lyrics("-00015"), lyrics("   -15"), lyrics("  1e01")]) {
+    const file = new Uint8Array([...mp3Frames(), ...tail]);
+    await expect(stripMetadata.run(file, "mp3")).rejects.toThrow(ToolError);
+  }
+});

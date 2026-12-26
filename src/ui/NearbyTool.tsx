@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { t } from "../i18n/index.ts";
 import { routeUrl } from "../router.ts";
 import { tray } from "../state.ts";
-import { CodecError, decode, fromText, offerTag } from "../tools/nearby/codec.ts";
+import { CodecError, type Description, decode, fromText, lanOnly, offerTag } from "../tools/nearby/codec.ts";
 import { agreeNonces } from "../tools/nearby/confirm.ts";
 import { MAX_TOTAL, type FileMeta } from "../tools/nearby/protocol.ts";
 import { type Incoming, TooLargeError, receiveFiles, sendFiles } from "../tools/nearby/transfer.ts";
@@ -25,6 +25,7 @@ import { decodeQrFromVideo } from "./qr-scan.ts";
 import { EmptyTrayPicker, size, useOutgoing, useWakeLock } from "./transfer-ui.tsx";
 import type { CreateToolProps } from "./types.ts";
 import { useWorking } from "./working.ts";
+import { PrivacyLink } from "./PrivacyLink.tsx";
 import { ProgressBar } from "./ProgressBar.tsx";
 
 type Phase =
@@ -32,6 +33,7 @@ type Phase =
   | { kind: "preparing" }
   | { kind: "offering" } // 送出端：顯示 QR code，等回應
   | { kind: "scanning" } // 接收端：掃送出端的 QR code
+  | { kind: "invited"; code: string } // 接收端：從網址打開，按「配對」才回應
   | { kind: "answering" } // 接收端：顯示回應的 QR code，等連上
   | { kind: "connecting" }
   | { kind: "review"; incoming: Incoming }
@@ -40,7 +42,7 @@ type Phase =
   | { kind: "sent"; ok: boolean[] }
   | { kind: "declined" }
   | { kind: "received"; count: number; failed: number }
-  | { kind: "error"; reason: "timeout" | "closed" | "tooLarge" | "noNetwork" | "version" | "failed" };
+  | { kind: "error"; reason: "timeout" | "closed" | "tooLarge" | "noNetwork" | "version" | "notLan" | "failed" };
 
 function QrCode({ text, label }: { text: string; label: string }) {
   const matrix = encodeQr(text, "M");
@@ -61,6 +63,16 @@ async function openCamera(): Promise<MediaStream | null> {
   if (!cameraSupported()) return null;
   try {
     return await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+  } catch {
+    return null;
+  }
+}
+
+// 送出端的連線描述，不是的話回傳 null。只解析文字，不建立連線
+function readOffer(text: string): Description | null {
+  try {
+    const d = decode(fromText(text));
+    return d.answer ? null : d;
   } catch {
     return null;
   }
@@ -133,6 +145,7 @@ export function NearbyTool(_props: CreateToolProps) {
   );
 
   // 從送出端的 QR code 打開時，網址的 # 後面是連線描述。讀完就從網址清掉，不留在瀏覽紀錄裡。
+  // 不自動回應：同樣的網址也可能是別人傳來的連結，讀者按「配對」才連到對方的裝置
   // 頁面已經開著、只有 # 後面換了的時候瀏覽器不會重新載入，另外聽 hashchange
   const fromHash = useRef<() => void>(() => {});
   fromHash.current = () => {
@@ -140,12 +153,17 @@ export function NearbyTool(_props: CreateToolProps) {
     if (!hash || !rtcAvailable()) return;
     history.replaceState(history.state, "", location.pathname + location.search);
     // 正在配對或傳送時不打斷。上一次傳完、拒絕或出錯之後要接得住新的代碼
-    if (!["idle", "scanning", "sent", "received", "declined", "error"].includes(phase.kind)) return;
+    if (!["idle", "scanning", "invited", "sent", "received", "declined", "error"].includes(phase.kind)) return;
     close(pending.current);
+    pending.current = null;
     setConfirm("");
     setCode("");
     setMode("receive");
-    void receive(hash);
+    const offer = readOffer(hash);
+    setNotCode(!offer);
+    if (!offer) setPhase({ kind: "scanning" });
+    // 連結裡只有公開的位址時不連，請讀者改在工具裡掃碼
+    else setPhase(lanOnly(offer).candidates.length ? { kind: "invited", code: hash } : { kind: "error", reason: "notLan" });
   };
   useEffect(() => {
     fromHash.current();
@@ -153,6 +171,13 @@ export function NearbyTool(_props: CreateToolProps) {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+
+  // 手機上使用方式佔滿第一屏，掃完碼要往下捲才看得到「配對」，直接捲過去
+  const invite = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (phase.kind !== "invited" || !invite.current) return;
+    if (invite.current.getBoundingClientRect().bottom > window.innerHeight) invite.current.scrollIntoView({ block: "start" });
+  }, [phase.kind]);
 
   const fail = (error: unknown) => {
     close(pending.current);
@@ -209,10 +234,10 @@ export function NearbyTool(_props: CreateToolProps) {
   };
 
   // ── 接收端 ──
-  const receive = async (text: string): Promise<boolean> => {
+  const receive = async (text: string, fromLink = false): Promise<boolean> => {
     try {
       setPhase({ kind: "preparing" });
-      const p = await answerOffer(text);
+      const p = await answerOffer(text, fromLink);
       pending.current = p;
       setCode(p.code);
       setPhase({ kind: "answering" });
@@ -248,9 +273,7 @@ export function NearbyTool(_props: CreateToolProps) {
 
   const scanning = (mode === "send" && phase.kind === "offering") || (mode === "receive" && phase.kind === "scanning");
   const gotOffer = (text: string): boolean => {
-    try {
-      if (decode(fromText(text)).answer) throw new CodecError("這是回應，不是發起");
-    } catch {
+    if (!readOffer(text)) {
       setNotCode(true);
       return false;
     }
@@ -412,6 +435,22 @@ export function NearbyTool(_props: CreateToolProps) {
       </div>
     );
     actions = cancel;
+  } else if (mode === "receive" && phase.kind === "invited") {
+    body = (
+      <div class="remote-invite" data-testid="nearby-invite" ref={invite}>
+        <h3>{t("nearby.inviteTitle")}</h3>
+        <p>{t("nearby.invite")}</p>
+        <div class="buttons">
+          <button type="button" class="primary" onClick={() => void receive(phase.code, true)}>
+            {t("nearby.pair")}
+          </button>
+          {cancel}
+        </div>
+        <p class="hint">
+          <PrivacyLink section="local" />
+        </p>
+      </div>
+    );
   } else if (mode === "receive" && phase.kind === "scanning") {
     body = (
       <>

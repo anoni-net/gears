@@ -29,11 +29,14 @@ test("檢查在 Worker 裡執行，找到的資訊照常列出", async ({ page }
   const csp = await page.evaluate(async (u) => {
     const worker = await fetch(u);
     const doc = await fetch(location.href);
-    return { worker: worker.headers.get("content-security-policy"), page: doc.headers.get("content-security-policy"), coep: worker.headers.get("cross-origin-embedder-policy") };
+    return { worker: worker.headers.get("content-security-policy"), page: doc.headers.get("content-security-policy"), coep: worker.headers.get("cross-origin-embedder-policy"), permissions: doc.headers.get("permissions-policy"), referrer: doc.headers.get("referrer-policy") };
   }, url!);
   expect(csp.worker).toBe("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'");
   expect(csp.coep).toBe("require-corp");
   expect(csp.page).toContain("https://*.hf.co");
+  // 相機與麥克風只給頁面自己，其他裝置權限關掉
+  expect(csp.permissions).toContain("camera=(self), microphone=(self), geolocation=()");
+  expect(csp.referrer).toBe("no-referrer");
 });
 
 test("卡住的檔案標成沒有完成檢查，其他檔案照常，卡住的仍然可以清除", async ({ page }) => {
@@ -367,4 +370,43 @@ test("查證一次最多兩個 Worker，檔案多時排隊，每個檔案都讀�
   });
   expect(count).toBe(12);
   expect(max).toBe(2);
+});
+
+test("文件開啟前檢查在 Worker 裡執行，卡住時標成沒有完整檢查，不當成沒有找到", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __gearsParseTimeout: number; __kinds: string[]; __ended: number };
+    w.__gearsParseTimeout = 1500;
+    w.__kinds = [];
+    w.__ended = 0;
+    // 開啟前檢查的結果攔下來，模擬解析卡住。放進暫存區時的檢查照常
+    const Original = window.Worker;
+    window.Worker = class extends Original {
+      kind = "";
+      override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+        this.kind = (message as { kind?: string } | null)?.kind ?? "";
+        w.__kinds.push(this.kind);
+        super.postMessage(message, options as StructuredSerializeOptions);
+      }
+      override terminate() {
+        if (this.kind === "doc-check") w.__ended++;
+        super.terminate();
+      }
+      override set onmessage(handler: ((event: MessageEvent) => void) | null) {
+        super.onmessage = handler && ((event: MessageEvent) => (event.data?.type === "checked" ? undefined : handler.call(this, event)));
+      }
+      override get onmessage() {
+        return super.onmessage;
+      }
+    };
+  });
+  await page.goto("./");
+  await page.getByTestId("file-input").setInputFiles({ name: "page.html", mimeType: "text/html", buffer: html("a") });
+  // 打開檔案時工具列表自動檢查一次，時間到之後建議仔細檢查
+  await expect(page.getByText(/^建議/).first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __ended: number }).__ended)).toBe(1);
+  await page.goto("./doc-check/");
+  await page.getByTestId("file-input").setInputFiles({ name: "page.html", mimeType: "text/html", buffer: html("a") });
+  await expect(page.getByTestId("doc-check-verdict")).toContainText("沒有辦法完整檢查", { timeout: 15_000 });
+  await expect(page.getByText("檢查太久，已經停下來。", { exact: false })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __kinds: string[] }).__kinds)).toContain("doc-check");
 });

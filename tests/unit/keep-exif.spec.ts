@@ -8,7 +8,8 @@ test("重組的 EXIF 保留時間、地點與型號，拿掉縮圖，旋轉方�
   expect(parseExif(source)).toMatchObject({ orientation: 6, thumbnail: true, gps: true });
   const rebuilt = rebuildExif(source)!;
   const info = parseExif(rebuilt);
-  expect(info).toMatchObject({ orientation: 1, thumbnail: false, gps: true, model: "SECRET-MODEL", serial: "SN-123456", dateTime: "2026:10:14 09:30:00" });
+  expect(info).toMatchObject({ orientation: 1, thumbnail: false, gps: true, model: "SECRET-MODEL", dateTime: "2026:10:14 09:30:00" });
+  expect(info.serial).toBeUndefined();
   expect(info.latitude).toBeCloseTo(25.033, 3);
   expect(exifFindings(info).map((f) => f.code)).not.toContain("thumbnail");
 });

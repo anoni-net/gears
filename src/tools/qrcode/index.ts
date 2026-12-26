@@ -89,7 +89,7 @@ export type InputError = "phone" | "email" | "coords" | "eventOrder";
 export type Payload = { text: string } | { error: InputError } | null;
 
 // vCard 與 iCalendar 的文字欄位要跳脫反斜線、分號、逗號與換行
-const escText = (s: string) => s.replace(/([\;,])/g, "\\$1").replace(/\r?\n/g, "\\n");
+const escText = (s: string) => s.replace(/([\\;,])/g, "\\$1").replace(/\r?\n/g, "\\n");
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
 
 // 電話號碼去掉空白、連字號、括號與點，剩下的只能是數字與 +、*、#

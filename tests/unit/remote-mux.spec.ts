@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { INBOX_ITEMS } from "../../src/tools/nearby/channel.ts";
 import { receiveFiles, sendFiles } from "../../src/tools/nearby/transfer.ts";
 import { split } from "../../src/tools/remote/mux.ts";
 import { wire } from "../helpers/channel-pair.ts";
@@ -38,4 +39,12 @@ test("底下的通道關掉時兩條一起結束", async () => {
   a.files.close();
   await expect(waiting).rejects.toThrow("closed");
   await expect(b.files.next()).rejects.toThrow("closed");
+});
+
+test("其中一條沒有人取走、排得太多時，每一條都結束，底下的通道關掉", async () => {
+  const [a, b] = wire();
+  const lanes = split(b);
+  for (let i = 0; i <= INBOX_ITEMS; i++) a.send("mx");
+  await expect(a.next()).rejects.toThrow("closed");
+  await expect(lanes.files.next()).rejects.toThrow("bad-message");
 });

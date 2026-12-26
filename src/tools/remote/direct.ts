@@ -28,7 +28,8 @@ export type Signal =
   // files 是 false：這次不傳檔案，只互傳文字訊息與視訊通話
   | { t: "via"; rtc: boolean; retry?: boolean; files?: false }
   // 視訊通話（call.ts）：n 是這一通的編號，SDP 與候選跟資料通道的分開
-  | { t: "ring" | "pick" | "bye"; n: string; why?: "unsupported" }
+  // on：通話中定時送出，讓轉送服務知道這個房間還在使用。舊版的頁面不認得，直接丟掉
+  | { t: "ring" | "pick" | "bye" | "on"; n: string; why?: "unsupported" }
   | { t: "coffer" | "canswer"; n: string; sdp: string }
   | { t: "ccand"; n: string; c: RTCIceCandidateInit | null };
 
@@ -53,6 +54,7 @@ export function parseSignal(text: string): Signal | null {
     }
     case "ring":
     case "pick":
+    case "on":
       return n ? { t: m.t, n } : null;
     case "bye":
       return n ? (m.why === "unsupported" ? { t: "bye", n, why: "unsupported" } : { t: "bye", n }) : null;
@@ -84,6 +86,10 @@ function candidate(v: unknown): RTCIceCandidateInit | null | undefined {
     sdpMLineIndex: typeof c.sdpMLineIndex === "number" ? c.sdpMLineIndex : null,
   };
 }
+
+// 沒有人取走的信令與候選最多留幾則，多的丟掉。一次協商的候選通常幾十個以內
+export const MAX_SIGNALS = 50;
+export const MAX_CANDIDATES = 200;
 
 interface Waiter {
   match: (s: Signal) => boolean;
@@ -163,13 +169,13 @@ export class Signals {
   private deliver(s: Signal) {
     if (s.t === "cand") {
       if (this.onCand) this.onCand(s.c);
-      else this.candidates.push(s.c);
+      else if (this.candidates.length < MAX_CANDIDATES) this.candidates.push(s.c);
       return;
     }
     if (this.listeners.some((fn) => fn(s))) return;
     const at = this.waiters.findIndex((w) => w.match(s));
     if (at >= 0) this.waiters.splice(at, 1)[0]!.resolve(s);
-    else this.queue.push(s);
+    else if (this.queue.length < MAX_SIGNALS) this.queue.push(s);
   }
 }
 
@@ -189,8 +195,10 @@ export async function connectDirect(signals: Signals, ice: Ice, role: "opener" |
   const pc = new RTCPeerConnection({ iceServers: ice.servers, iceTransportPolicy: ice.policy === "relay" ? "relay" : "all" });
   let remoteSet = false;
   const pending: RTCIceCandidateInit[] = [];
+  let seen = 0;
   signals.onCandidate((c) => {
     if (!c) return;
+    if (++seen > MAX_CANDIDATES) return;
     if (remoteSet) void pc.addIceCandidate(c).catch(() => {});
     else pending.push(c);
   });

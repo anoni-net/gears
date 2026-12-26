@@ -54,9 +54,10 @@ export function tokenizeXml(text: string): XmlToken[] {
       i = end;
     } else if (text.startsWith("<!", lt)) {
       // DOCTYPE，可能帶 [ ] 包起來的內部子集
-      const bracket = text.indexOf("[", lt);
-      const gt = text.indexOf(">", lt);
-      const end = bracket >= 0 && bracket < gt ? until("]>", bracket) : until(">", lt);
+      // [ 只在第一個 > 之前找，不必每次掃到檔案結尾
+      const gt = until(">", lt);
+      const bracket = text.slice(lt, gt).indexOf("[");
+      const end = bracket >= 0 ? until("]>", lt + bracket) : gt;
       tokens.push({ kind: "other", raw: text.slice(lt, end) });
       i = end;
     } else {
@@ -116,7 +117,8 @@ export interface XmlName {
 
 export interface XmlElement extends XmlName {
   attrs: (XmlName & { value: string })[]; // value 已經解開跳脫
-  parents: XmlName[]; // 由外到內
+  parent?: XmlElement;
+  readonly parents: XmlName[]; // 由外到內。用到時才從 parent 往上收集，巢狀很深時不必每個元素都複製一份
   index: number; // 在檔案裡是第幾個標記，先用 walkXml 掃描、再用 rewriteXml 改寫時對得上
 }
 
@@ -164,11 +166,16 @@ function resolve(name: string, scope: Scope, isAttr: boolean): XmlName {
   return { name, local, ns: scope.get(prefix) ?? null };
 }
 
-function element(t: { name: string; attrs: XmlAttr[] }, scope: Scope, parents: XmlName[], index: number): XmlElement {
+function element(t: { name: string; attrs: XmlAttr[] }, scope: Scope, parent: XmlElement | undefined, index: number): XmlElement {
   return {
     ...resolve(t.name, scope, false),
     attrs: t.attrs.map((a) => ({ ...resolve(a.name, scope, true), value: unescapeXml(a.value) })),
-    parents,
+    parent,
+    get parents() {
+      const list: XmlElement[] = [];
+      for (let p = parent; p; p = p.parent) list.push(p);
+      return list.reverse();
+    },
     index,
   };
 }
@@ -176,9 +183,11 @@ function element(t: { name: string; attrs: XmlAttr[] }, scope: Scope, parents: X
 // 開頭與結尾的空白照抄，只改中間的內容
 function replaceText(raw: string, value: string): string {
   const lead = /^\s*/.exec(raw)![0];
-  const trail = /\s*$/.exec(raw.slice(lead.length))![0];
+  const trail = /(?<!\s)\s*$/.exec(raw.slice(lead.length))![0];
   return lead + escapeXml(value) + trail;
 }
+
+const CDATA = /^<!\[CDATA\[([\s\S]*)\]\]>$/;
 
 export function rewriteXml(source: string, rules: XmlRules): XmlRewrite {
   const tokens = tokenizeXml(source);
@@ -202,7 +211,7 @@ export function rewriteXml(source: string, rules: XmlRules): XmlRewrite {
         continue;
       }
       const ownScope = declare(t.attrs, scope);
-      const el = element(t, ownScope, stack.map((s) => s.el), index);
+      const el = element(t, ownScope, stack.at(-1)?.el, index);
       if (rules.dropElement?.(el)) {
         result.elements++;
         if (t.kind === "open") skipDepth = 1;
@@ -247,7 +256,14 @@ export function rewriteXml(source: string, rules: XmlRules): XmlRewrite {
         out.push(replaceText(t.raw, next));
       }
     } else {
-      out.push(t.raw);
+      // CDATA 也是文字，換掉時改成一般的寫法
+      const cdata = t.kind === "other" && stack.length ? CDATA.exec(t.raw)?.[1]?.trim() : undefined;
+      const next = cdata ? rules.text?.(cdata, stack.at(-1)!.el) : undefined;
+      if (next === undefined || next === cdata) out.push(t.raw);
+      else {
+        result.texts++;
+        out.push(escapeXml(next));
+      }
     }
   }
   if (skipDepth > 0 || stack.length) throw new ToolError("broken");
@@ -255,8 +271,9 @@ export function rewriteXml(source: string, rules: XmlRules): XmlRewrite {
   return result;
 }
 
-// 逐一走過每個元素，檢查時用，不改寫
-export function walkXml(source: string, visit: (el: XmlElement, text: string | null) => void) {
+// 逐一走過每個元素，檢查時用，不改寫。文字拿掉前後的空白，只有空白的略過，keepSpace 時照原樣。
+// CDATA 也是文字
+export function walkXml(source: string, visit: (el: XmlElement, text: string | null) => void, keepSpace = false) {
   const stack: { el: XmlElement; scope: Scope }[] = [];
   let scope: Scope = new Map();
   for (const [index, t] of tokenizeXml(source).entries()) {
@@ -265,14 +282,17 @@ export function walkXml(source: string, visit: (el: XmlElement, text: string | n
       scope = stack.at(-1)?.scope ?? new Map();
     } else if (t.kind === "open" || t.kind === "empty") {
       const ownScope = declare(t.attrs, scope);
-      const el = element(t, ownScope, stack.map((s) => s.el), index);
+      const el = element(t, ownScope, stack.at(-1)?.el, index);
       visit(el, null);
       if (t.kind === "open") {
         stack.push({ el, scope: ownScope });
         scope = ownScope;
       }
-    } else if (t.kind === "text" && stack.length) {
-      const text = unescapeXml(t.raw).trim();
+    } else if (stack.length && (t.kind === "text" || t.kind === "other")) {
+      const cdata = t.kind === "other" ? CDATA.exec(t.raw)?.[1] : undefined;
+      if (t.kind === "other" && cdata === undefined) continue;
+      const raw = cdata ?? unescapeXml(t.raw);
+      const text = keepSpace ? raw : raw.trim();
       if (text) visit(stack.at(-1)!.el, text);
     }
   }

@@ -12,7 +12,7 @@ test.use({ launchOptions: { args: ["--host-resolver-rules=MAP anoni.net localhos
 
 const SEND = "https://aa.anoni.net/api/send";
 
-async function open(page: Page, baseURL: string) {
+async function open(page: Page, baseURL: string, query = "?q=SECRET_QUERY") {
   const sent: Record<string, unknown>[] = [];
   await page.route(SEND, async (route) => {
     if (route.request().method() === "POST") sent.push(route.request().postDataJSON().payload);
@@ -24,7 +24,7 @@ async function open(page: Page, baseURL: string) {
   page.on("console", (m) => m.type() === "error" && !m.text().includes("Cross-Origin-Opener-Policy header has been ignored") && errors.push(m.text()));
   const url = new URL(baseURL);
   url.hostname = "anoni.net";
-  await page.goto(`${url.href}?utm_source=test#top`);
+  await page.goto(`${url.href}${query}#top`);
   return { sent, errors, home: url.href };
 }
 
@@ -75,7 +75,19 @@ test("頁面瀏覽、任務、加入檔案、處理完成與下載，不含檔�
     save: { how: "download" },
   });
   expect(JSON.stringify(sent)).not.toContain("SECRET");
-  expect(JSON.stringify(sent)).not.toContain("utm_source");
+  expect(errors).toEqual([]);
+});
+
+test("第一次頁面瀏覽保留 utm_ 參數，其他查詢字串不送，站內換頁與事件都不帶", async ({ page, baseURL }) => {
+  const { sent, errors } = await open(page, baseURL!, "?q=SECRET&utm_source=newsletter&utm_medium=email&utm_term=SECRET");
+  await expect.poll(() => sent.length).toBe(1);
+  await page.getByRole("link", { name: /照片的拍攝位置/ }).click();
+  await expect.poll(() => sent.map((s) => [s.name ?? "view", s.url])).toEqual([
+    ["view", "/gears/?utm_source=newsletter&utm_medium=email"],
+    ["task", expect.stringMatching(/^\/gears\/[a-z-/]*$/)],
+    ["view", "/gears/strip-metadata/"],
+  ]);
+  expect(JSON.stringify(sent)).not.toContain("SECRET");
   expect(errors).toEqual([]);
 });
 

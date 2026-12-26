@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 // 放進暫存區的檔案在這裡判斷格式、檢查中繼資料，按「清除」時也在這裡處理（src/ui/parse-client.ts）。
-// 視窗式外殼的預覽（src/ui/preview-read.ts）、查證（src/ui/verify-read.ts）、下載的軟體驗證（openpgp）、
+// 視窗式外殼的預覽（src/ui/preview-read.ts）、查證（src/ui/verify-read.ts）、文件開啟前檢查（src/ui/doc-check-read.ts）、下載的軟體驗證（openpgp）、
 // HEIC 的解碼（libheif）與圖片裡的條碼（zxing-wasm）也在這裡執行。
 // 一次一件事一個 Worker：檢查卡住時畫面那一側時間到就結束這個 Worker，清除時讀者可以按「停止」結束它，只影響那一個檔案。
 //
@@ -10,6 +10,7 @@ import type { ReadResult, RunOutput, RunRequest } from "../core/tray.ts";
 import type { Doc, PreviewRequest } from "./preview-read.ts";
 import type { Evidence } from "../tools/verify/examine.ts";
 import type { VerifyRequest } from "./verify-read.ts";
+import type { DocCheckRequest, DocCheckResult } from "./doc-check-read.ts";
 import type { Outcome } from "../tools/software-verify/index.ts";
 import type { Barcode, BarcodeFormats } from "./zxing-read.ts";
 
@@ -32,6 +33,7 @@ export type ParseRequest =
   | ({ kind: "run" } & RunRequest)
   | ({ kind: "preview" } & PreviewRequest)
   | ({ kind: "verify" } & VerifyRequest)
+  | ({ kind: "doc-check" } & DocCheckRequest)
   | ({ kind: "software" } & SoftwareRequest)
   | { kind: "heif"; blob: Blob }
   | ({ kind: "barcode" } & BarcodeRequest);
@@ -44,6 +46,7 @@ export type ParseReply =
   | { type: "ran"; output: RunOutput }
   | { type: "previewed"; doc: Doc }
   | { type: "verified"; evidence: Evidence }
+  | { type: "checked"; result: DocCheckResult }
   | { type: "signed"; result: { outcome: Outcome; sha256: string } }
   | { type: "decoded"; width: number; height: number; data: ArrayBuffer } // HEIC 解碼出來的 RGBA，用 transfer 交回，不複製
   | { type: "barcode"; result: Barcode | null }
@@ -89,6 +92,9 @@ self.onmessage = async ({ data }: MessageEvent<ParseRequest>) => {
     } else if (data.kind === "verify") {
       const { verifyFile } = await import("./verify-read.ts");
       work = async () => ({ type: "verified", evidence: await verifyFile(data) });
+    } else if (data.kind === "doc-check") {
+      const { readDocCheck } = await import("./doc-check-read.ts");
+      work = async () => ({ type: "checked", result: await readDocCheck(data) });
     } else {
       const parse = await import("./parse-read.ts");
       work = async () => (data.kind === "inspect" ? { type: "result", result: await parse.read(data.blob) } : { type: "ran", output: await parse.run(data) });

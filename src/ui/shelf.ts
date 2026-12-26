@@ -11,7 +11,7 @@ import { type GroupId, TOOL_GROUPS, groupOf } from "./tool-meta.ts";
 
 // 讀檔案結構才知道的訊號，由 src/ui/shelf-signals.ts 在打開檔案時算一次
 export interface Signals {
-  docCheck?: { connect: number; code: number }; // 文件打開時會連線的位址與會執行的程式
+  docCheck?: { connect: number; code: number; incomplete?: true }; // 文件打開時會連線的位址與會執行的程式
   pdfRevisions?: number; // PDF 裡的舊版本
   signature?: boolean; // 這個檔案是 OpenPGP 簽章
   text?: boolean; // 判斷不出格式、開頭看起來是純文字（TXT、CSV 這類），不是安裝檔
@@ -46,6 +46,8 @@ export interface ShelfInput {
 }
 
 const MACRO_FORMATS: readonly Format[] = ["docm", "xlsm", "pptm"];
+// 常被用來夾帶程式、又檢查不完整的格式
+const RISKY_FORMATS: readonly Format[] = ["rtf", "ole"];
 const CAMERA_FORMATS: readonly Format[] = ["jpeg", "heic", "avif", "webp"];
 // 理由裡列得出名字的資訊，其他的寫成「中繼資料」
 const NAMED_FINDINGS: readonly FindingCode[] = ["location", "device", "serial", "owner", "path", "printer", "datetime", "software"];
@@ -78,7 +80,7 @@ function leadGroup({ file, preferred, signals }: ShelfInput, current: Version): 
   const fromRoute = preferred ? groupOf(preferred) : undefined;
   if (fromRoute) return fromRoute;
   if (file.intent) return file.intent;
-  if (current.format === "eml" || MACRO_FORMATS.includes(current.format) || signals.signature) return "check";
+  if (current.format === "eml" || MACRO_FORMATS.includes(current.format) || RISKY_FORMATS.includes(current.format) || signals.signature) return "check";
   return undefined;
 }
 
@@ -116,6 +118,7 @@ export function buildShelf(input: ShelfInput): ShelfGroup[] {
         const d = signals.docCheck;
         if (d?.connect) return { key: "doc-connect", n: d.connect };
         if (d?.code || MACRO_FORMATS.includes(current.format)) return { key: "doc-code" };
+        if (d?.incomplete) return { key: "doc-incomplete" };
         return undefined;
       },
     ],

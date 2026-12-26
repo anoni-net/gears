@@ -6,7 +6,7 @@
 // 不要直接拿這一層傳檔案。
 
 import { type Channel, type Data, Inbox } from "../nearby/channel.ts";
-import { type ClientControl, type Ice, NO_ICE, RELAY_VERSION, type RelayErrorCode, type ServerControl, frame, parseServerControl, unframe } from "./relay.ts";
+import { ASK_ICE, type ClientControl, type Ice, NO_ICE, RELAY_VERSION, type RelayErrorCode, type ServerControl, frame, parseServerControl, unframe } from "./relay.ts";
 
 // 本機的轉送服務（瀏覽器測試與單元測試），只有這裡接受 policy: "all"
 const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])$/;
@@ -26,6 +26,9 @@ export type LinkState = "away" | "back" | "gone" | "disconnected";
 const HIGH_WATER = 4 * 1024 * 1024;
 const LOW_WATER = 1024 * 1024;
 
+// 等伺服器給 TURN 帳密的上限。伺服器自己向 Cloudflare 申請最多等 5 秒
+const ICE_TIMEOUT = 8_000;
+
 // 斷線重連時關掉舊連線用的代碼。1000 代表離開，伺服器會關閉房間
 const REPLACED = 4001;
 
@@ -39,9 +42,10 @@ export class RelayLink implements Channel {
   room = "";
   token = "";
   readonly paired: Promise<void>;
-  // 配對之後伺服器發的 TURN 設定。沒有收到就結束時是 off
+  // 配對之後伺服器說有沒有 TURN 可以用，不帶帳密。沒有收到就結束時是 off
   readonly ice: Promise<Ice>;
   private resolveIce!: (ice: Ice) => void;
+  private asking: { promise: Promise<Ice>; done(ice: Ice): void } | null = null;
   private resolvePaired!: () => void;
   private rejectPaired!: (e: Error) => void;
   private ws: WebSocket | null = null;
@@ -64,7 +68,7 @@ export class RelayLink implements Channel {
   // 開房間，拿到房間代碼就回傳，對方加入時 paired 才完成
   static async open(url: string): Promise<RelayLink> {
     const link = new RelayLink(url);
-    const m = await link.connect({ t: "open", v: RELAY_VERSION, ice: true }, ["room"]);
+    const m = await link.connect({ t: "open", v: RELAY_VERSION, ice: "ask" }, ["room"]);
     if (m.t === "room") {
       link.room = m.room;
       link.token = m.token;
@@ -76,7 +80,7 @@ export class RelayLink implements Channel {
   static async join(url: string, room: string): Promise<RelayLink> {
     const link = new RelayLink(url);
     link.room = room;
-    await link.connect({ t: "join", v: RELAY_VERSION, room, ice: true }, ["paired"]);
+    await link.connect({ t: "join", v: RELAY_VERSION, room, ice: "ask" }, ["paired"]);
     return link;
   }
 
@@ -86,12 +90,31 @@ export class RelayLink implements Channel {
     const old = this.ws;
     this.ws = null;
     old?.close(REPLACED);
-    await this.connect({ t: "resume", v: RELAY_VERSION, room: this.room, token: this.token, ice: true }, ["resumed"]);
+    await this.connect({ t: "resume", v: RELAY_VERSION, room: this.room, token: this.token, ice: "ask" }, ["resumed"]);
   }
 
   onState(listener: (state: LinkState) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  // 向伺服器要一組短效的 TURN 帳密，開始視訊與通話中換新的時候用。要不到時是 off
+  askIce(timeout = ICE_TIMEOUT): Promise<Ice> {
+    if (this.asking) return this.asking.promise;
+    const ws = this.ws;
+    if (this.ended || !ws || ws.readyState !== WebSocket.OPEN) return Promise.resolve(NO_ICE);
+    let done!: (ice: Ice) => void;
+    const promise = new Promise<Ice>((resolve) => {
+      const timer = setTimeout(() => done(NO_ICE), timeout);
+      done = (ice) => {
+        clearTimeout(timer);
+        this.asking = null;
+        resolve(ice);
+      };
+    });
+    this.asking = { promise, done };
+    ws.send(ASK_ICE);
+    return promise;
   }
 
   send(data: Data) {
@@ -218,9 +241,13 @@ export class RelayLink implements Channel {
         this.emit(m.t);
         break;
       case "ice":
-        // all 會讓兩端交出自己的位址，只給本機的測試用。正式的網域收到時當成沒有 TURN，改走轉送服務
-        if (m.policy === "all" && !LOOPBACK.test(new URL(this.url).hostname)) this.resolveIce(NO_ICE);
-        else this.resolveIce({ policy: m.policy, servers: m.servers });
+        {
+          // all 會讓兩端交出自己的位址，只給本機的測試用。正式的網域收到時當成沒有 TURN，改走轉送服務
+          const usable = m.policy !== "all" || LOOPBACK.test(new URL(this.url).hostname);
+          const ice = usable ? { policy: m.policy, servers: m.servers } : NO_ICE;
+          if (m.asked) this.asking?.done(ice);
+          else this.resolveIce(ice);
+        }
         break;
     }
     if (this.waiter?.types.includes(m.t)) this.waiter.resolve(m);
@@ -239,6 +266,7 @@ export class RelayLink implements Channel {
     this.inbox.end(error);
     this.rejectPaired(error);
     this.resolveIce(NO_ICE);
+    this.asking?.done(NO_ICE);
   }
 
   private emit(state: LinkState) {

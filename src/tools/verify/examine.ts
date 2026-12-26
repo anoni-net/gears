@@ -5,7 +5,7 @@ import { decodeUtf8, unescapeXml, walkXml } from "../../core/xml.ts";
 import { entryData, readZip } from "../../core/zip.ts";
 import { type Note, type Verdict, assess } from "../email/assess.ts";
 import { parseEmail } from "../email/parse.ts";
-import { CHECK_FORMATS, checkDocument } from "../doc-check/index.ts";
+import { CHECK_FORMATS, type DocCheckSummary, checkDocument, summarizeCheck } from "../doc-check/index.ts";
 import { extractExif } from "../redact/keep-exif.ts";
 import { parseExif } from "../strip-metadata/exif.ts";
 import type { PdfSignatureCheck, RevocationData } from "./pdf-signature.ts";
@@ -62,7 +62,7 @@ export interface Evidence {
   pages?: number; // PDF 的頁數
   email?: EmailEvidence;
   // 文件打開時會連線的位址與會執行的程式各有幾項（文件開啟前檢查，src/tools/doc-check/）
-  docCheck?: { connect: number; code: number };
+  docCheck?: DocCheckSummary;
   provenance?: Provenance; // 來源標示（provenance.ts），有找到才有
   proofmode?: ProofModeEvidence; // ProofMode 的證明檔（proofmode.ts）
 }
@@ -230,7 +230,8 @@ type Lib = typeof PdfLib;
 const latin1 = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes);
 
 // 每一個 %%EOF 是一次存檔的結尾。修改 PDF 時常把新的內容接在後面（增量更新），
-// 舊的版本留在檔案前段，切到那個 %%EOF 就是當時的檔案
+// 舊的版本留在檔案前段，切到那個 %%EOF 就是當時的檔案。存檔的結尾一定是 startxref、位置與 %%EOF，
+// 只有 %%EOF 的不算，後面每一個都要重新讀一次檔案
 function eofEnds(bytes: Uint8Array): number[] {
   const text = latin1(bytes);
   const ends: number[] = [];
@@ -238,7 +239,7 @@ function eofEnds(bytes: Uint8Array): number[] {
     let end = at + 5;
     if (text[end] === "\r") end++;
     if (text[end] === "\n") end++;
-    ends.push(end);
+    if (/startxref\s+\d{1,12}\s+$/.test(text.slice(Math.max(0, at - 64), at))) ends.push(end);
   }
   return ends;
 }
@@ -326,7 +327,7 @@ async function examinePdf(ev: Evidence, bytes: Uint8Array) {
   for (const sig of ev.signatures) {
     if (sig.coversWhole || !sig.byteRange) continue;
     const end = sig.byteRange[2]! + sig.byteRange[3]!;
-    if (!later.has(end)) later.set(end, await laterUpdates(lib, bytes, end, doc));
+    if (!later.has(end)) later.set(end, await laterUpdates(lib, bytes, end));
     sig.later = later.get(end);
   }
 
@@ -488,12 +489,7 @@ export async function examine(bytes: Uint8Array, format: Format, findings: Findi
     // 結構有問題的檔案，讀到哪裡算哪裡
   }
   if (CHECK_FORMATS.includes(format)) {
-    try {
-      const { items } = await checkDocument(bytes, format);
-      ev.docCheck = { connect: items.filter((i) => i.kind === "connect").length, code: items.filter((i) => i.kind === "code").length };
-    } catch {
-      // 檢查不了的文件不影響其他的查證
-    }
+    ev.docCheck = summarizeCheck(await checkDocument(bytes, format));
   }
   if (format !== "pdf" && format !== "eml") for (const packet of xmpPackets(bytes)) readXmp(ev, packet);
   if (format === "png") {

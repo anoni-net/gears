@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { assess } from "../../src/tools/email/assess.ts";
-import { decodeWords, looksLikeEmail, parseAddress, parseAuth, parseEmail } from "../../src/tools/email/parse.ts";
+import { decodeWords, htmlToText, looksLikeEmail, parseAddress, parseAuth, parseEmail } from "../../src/tools/email/parse.ts";
 import { LEGIT_EML, PDF_BYTES, PHISH_EML } from "../helpers/emails.ts";
 
 const enc = new TextEncoder();
@@ -141,4 +141,34 @@ test("驗證結果的註解與引號裡的分號不會被當成另一項結果",
   expect(r.results.map((x) => [x.method, x.result])).toEqual([["spf", "fail"], ["dkim", "none"]]);
   // 沒有結束的括號：後面的都不看
   expect(parseAuth("mx.example.net; spf=fail (oops; dmarc=pass").results.map((x) => x.method)).toEqual(["spf"]);
+});
+
+test("常拿來夾帶程式的附件類型", () => {
+  const attach = (name: string) => assess(parseEmail(["From: a@example.org", 'Content-Type: application/octet-stream; name="x"', `Content-Disposition: attachment; filename="${name}"`, "", "x"].join("\r\n"))).notes.some((n) => n.code === "dangerous-attachment");
+  for (const name of ["a.exe", "a.doc", "a.XLS", "a.ppt", "a.rtf", "a.xlsb", "a.dotm", "a.xlam", "a.ppam", "a.chm", "a.url", "a.rdp", "a.ps1", "a.xll", "a.mht", "a.htm", "a.docm", "a.exe. "]) expect(attach(name), name).toBe(true);
+  for (const name of ["a.docx", "a.xlsx", "a.pdf", "a.jpg", "a.txt", "document"]) expect(attach(name), name).toBe(false);
+});
+
+test("地址：角括號裡沒有完整的地址時，改取第一個帶著 @ 的字", () => {
+  expect(parseAddress('"王小明" <ming@example.org>')).toEqual({ name: "王小明", address: "ming@example.org", domain: "example.org" });
+  expect(parseAddress("a@example.org <not an address>")).toMatchObject({ address: "a@example.org", name: undefined });
+  expect(parseAddress("ming@example.org")).toMatchObject({ address: "ming@example.org" });
+  for (const none of ["", "王小明", "@", "a@", "@b", "<>", "< @ >"]) expect(parseAddress(none), none).toBeUndefined();
+});
+
+test("HTML 內文：script、樣式與註解拿掉，沒有結尾時後面的字留著，超出範圍的字元編號不會出錯", () => {
+  expect(htmlToText("<style>p{}</style><p>一</p><!-- x --><script>evil()</script>二<br>三")).toBe("一\n二\n三");
+  expect(htmlToText("一<script>二")).toBe("一二");
+  expect(htmlToText("一<!-- 二")).toBe("一<!-- 二");
+  expect(htmlToText("1 &lt; 2 &#65;&#x42;")).toBe("1 < 2 AB");
+  expect(htmlToText("a&#99999999;b&#xFFFFFFFF;c&#0;")).toBe("a\ufffdb\ufffdc\ufffd");
+  expect(parseEmail("From: a@example.org\n\nhttps://example.org/&#99999999;").links).toHaveLength(1);
+});
+
+test("名稱裡看起來像 email 的字：前後有別的字、好幾個小老鼠都找得到，不完整的不算", () => {
+  const shown = (name: string) => assess(parseEmail(`From: "${name}" <a@example.com>\n\nx`)).notes.find((n) => n.code === "display-name")?.value;
+  expect(shown("Bank service@bank.example (support)")).toBe("service@bank.example");
+  expect(shown("x@y z@mail.bank.example.")).toBe("z@mail.bank.example");
+  expect(shown("a@b@bank.example")).toBe("a@b@bank.example");
+  for (const name of ["Alice", "@bank.example", "a@.example", "a@bank", "a@example.com"]) expect(shown(name)).toBeUndefined();
 });

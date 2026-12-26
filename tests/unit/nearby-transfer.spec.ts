@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { type Data, Inbox } from "../../src/tools/nearby/channel.ts";
+import { type Data, INBOX_ITEMS, Inbox } from "../../src/tools/nearby/channel.ts";
 import { CHUNK, MAX_TOTAL, parseMessage } from "../../src/tools/nearby/protocol.ts";
 import { TooLargeError, receiveFiles, sendFiles } from "../../src/tools/nearby/transfer.ts";
 import { pair } from "../helpers/channel-pair.ts";
@@ -88,4 +88,37 @@ test("佇列：先到的訊息留著，關掉之後已經排進來的仍取得�
   expect(await second).toBe("two");
   expect(await box.next()).toBe("three");
   await expect(box.next()).rejects.toThrow("closed");
+});
+
+test("佇列：排得太多時停下來，放掉已經排著的，取走的不算在內", async () => {
+  const big = () => new ArrayBuffer(1024 * 1024);
+  const box = new Inbox();
+  // 一邊收一邊取走，總量再多也沒關係
+  for (let i = 0; i < 200; i++) {
+    box.push(big());
+    await box.next();
+  }
+  expect(() => {
+    for (let i = 0; i < 200; i++) box.push(big());
+  }).toThrow("bad-message");
+  await expect(box.next()).rejects.toThrow("bad-message");
+  // 停下來之後再送的都丟掉
+  box.push("late");
+  await expect(box.next()).rejects.toThrow("bad-message");
+  const many = new Inbox();
+  expect(() => {
+    for (let i = 0; i <= INBOX_ITEMS; i++) many.push("x");
+  }).toThrow("bad-message");
+});
+
+test("讀者按下接收之前對方就送檔案：關掉連線，按下時當成出錯", async () => {
+  const meta = { name: "a.bin", size: 10, type: "", sha256: "0".repeat(64) };
+  for (const early of [new ArrayBuffer(10), JSON.stringify({ t: "file", i: 0 })]) {
+    const [a, b] = pair();
+    a.send(JSON.stringify({ t: "files", files: [meta] }));
+    const incoming = await receiveFiles(b);
+    a.send(early);
+    await expect(a.next()).rejects.toThrow("closed");
+    await expect(incoming.accept(() => {})).rejects.toThrow("bad-message");
+  }
 });

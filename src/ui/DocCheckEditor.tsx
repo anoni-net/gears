@@ -1,9 +1,10 @@
 import { useEffect, useState } from "preact/hooks";
 import { t, tDynamic } from "../i18n/index.ts";
-import { type CheckItem, type DocCheck, type HostGroup, checkDocument, groupByHost, hostOf, isUnc } from "../tools/doc-check/index.ts";
+import { type CheckItem, type DocCheck, type HostGroup, groupByHost, hostOf, isUnc } from "../tools/doc-check/index.ts";
 import { track, trackFail } from "./analytics.ts";
 import type { FileEditorProps } from "./types.ts";
 import { callout } from "./callout.ts";
+import { checkDocInWorker } from "./parse-client.ts";
 import { ShellSplit } from "./shell-slots.tsx";
 
 // 文件開啟前檢查：列出文件打開時會連到哪裡、會不會執行程式。只讀檔案的結構，不打開、
@@ -78,17 +79,19 @@ export function DocCheckEditor({ blob, format, onDone, onCancel }: FileEditorPro
   const [building, setBuilding] = useState<[number, number] | null>(null);
 
   useEffect(() => {
-    let alive = true;
+    const control = new AbortController();
     void (async () => {
-      const check = await checkDocument(new Uint8Array(await blob.arrayBuffer()), format);
-      if (!alive) return;
+      // 檔案讀不出來時也要有結果，不能停在檢查中
+      const check = await checkDocInWorker({ blob, format }, control.signal).then(
+        (r) => r.check,
+        (): DocCheck => ({ items: [], partial: "broken" }),
+      );
+      if (control.signal.aborted) return;
       setResult(check);
-      if (check.partial === "broken") trackFail("doc-check", "broken");
+      if (check.partial === "broken" || check.partial === "stopped") trackFail("doc-check", check.partial === "stopped" ? "stalled" : "broken");
       else track("tool-done", { tool: "doc-check" });
     })();
-    return () => {
-      alive = false;
-    };
+    return () => control.abort();
   }, [blob]);
 
   // 轉成安全的 PDF：每一頁畫成圖片，組成只有圖片的新 PDF
@@ -119,10 +122,11 @@ export function DocCheckEditor({ blob, format, onDone, onCancel }: FileEditorPro
   const linkGroups = groupByHost(links);
   const linkCount = links.reduce((sum, i) => sum + (i.count ?? 1), 0);
   const embedded = of("embedded");
-  const verdict = connect.length ? "connect" : code.length ? "code" : "clean";
+  const replaced = of("replaced");
+  const verdict = connect.length ? "connect" : code.length ? "code" : result.partial || replaced.length ? "incomplete" : "clean";
   const unc = [...connect, ...links].some((i) => i.url && isUnc(i.url));
   const pdf = format === "pdf";
-  const office = ["docx", "xlsx", "pptx", "docm", "xlsm", "pptm", "odt", "ods", "odp", "odg"].includes(format);
+  const office = ["docx", "xlsx", "pptx", "docm", "xlsm", "pptm", "odt", "ods", "odp", "odg", "rtf"].includes(format);
 
   return (
     <ShellSplit
@@ -152,6 +156,13 @@ export function DocCheckEditor({ blob, format, onDone, onCancel }: FileEditorPro
         <section aria-labelledby="doc-check-code">
           <h3 id="doc-check-code">{t("docCheck.section.code")}</h3>
           <Items items={code} />
+        </section>
+      ) : null}
+      {replaced.length ? (
+        <section aria-labelledby="doc-check-replaced">
+          <h3 id="doc-check-replaced">{t("docCheck.section.replaced")}</h3>
+          <p class="hint">{t("docCheck.replacedNote")}</p>
+          <Items items={replaced} />
         </section>
       ) : null}
       {embedded.length ? (

@@ -37,7 +37,15 @@ const FAIL = new Set(["fail", "softfail", "permerror", "policy"]);
 const same = (a: string | undefined, b: string | undefined) => !!a && !!b && sameSite(a, b);
 
 // 會執行程式或常拿來釣魚的附件類型
-const DANGEROUS = /\.(exe|scr|com|pif|bat|cmd|js|jse|vbs|vbe|wsf|hta|lnk|msi|jar|iso|img|vhd|html?|svg|docm|xlsm|pptm|one)$/i;
+const DANGEROUS = new RegExp(
+  `\\.(${[
+    "exe|scr|com|pif|bat|cmd|ps1|js|jse|vbs|vbe|wsf|hta|cpl|msi|msix|appinstaller|jar|reg|chm", // 程式
+    "lnk|url|rdp|library-ms|search-ms|settingcontent-ms|iso|img|vhdx?", // 捷徑、遠端桌面與映像檔
+    "html?|mht|mhtml|svg", // 網頁
+    "docm?|dotm?|xlsm|xlsb|xls|xlt|xltm|xlam|xll|pptm?|potm?|ppsm?|ppam|sldm|rtf|one", // 可以帶巨集與舊版的 Office
+  ].join("|")})[. ]*$`,
+  "i",
+);
 
 // 最上面的 Received 再往上，都是收下信的那一端加的。有的服務每一項檢查各寫一筆（Proton Mail），
 // 都在那個範圍裡、由同一台伺服器記下時合在一起看，其他情況只看最上面那一筆
@@ -56,6 +64,18 @@ function recorder(record: AuthRecord, msg: Message): { authserv?: string; receiv
   const authserv = record.authserv ?? (receiver?.endsWith(".outlook.com") ? "outlook.com" : undefined);
   const site = (host: string | undefined) => (host && /[a-z]$/.test(host) && host.includes(".") ? registrableDomain(host) : undefined);
   return { authserv, receiver, confirmed: !!site(authserv) && site(authserv) === site(receiver) };
+}
+
+// 名稱裡看起來像 email 的字。先切成一段一段，再看有沒有小老鼠與後面的網域，一次用一個正規表示式比對時，
+// 很長的名稱要好幾十秒
+function addressIn(name: string): string | undefined {
+  for (const word of name.split(/[\s<>"]+/)) {
+    const at = word.indexOf("@", 1);
+    if (at < 0) continue;
+    const last = [...word.matchAll(/\.[a-z]{2,}/gi)].at(-1);
+    if (last && last.index > at + 1) return word.slice(0, last.index + last[0].length);
+  }
+  return undefined;
 }
 
 export function assess(msg: Message): Assessment {
@@ -93,7 +113,7 @@ export function assess(msg: Message): Assessment {
   if (msg.from && msg.otherFrom.length) notes.push({ code: "multiple-from", value: msg.otherFrom.map((f) => f.address).join(" "), other: msg.from.address });
   const reply = msg.replyTo.find((r) => !same(r.domain, domain));
   if (reply && msg.from) notes.push({ code: "reply-to", value: reply.address, other: msg.from.address });
-  const shown = msg.from?.name && /[^\s<>"]+@[^\s<>"]+\.[a-z]{2,}/i.exec(msg.from.name)?.[0];
+  const shown = msg.from?.name && addressIn(msg.from.name);
   if (shown && msg.from && shown.toLowerCase() !== msg.from.address.toLowerCase()) notes.push({ code: "display-name", value: shown, other: msg.from.address });
   const bounce = msg.returnPath?.split("@").pop();
   if (bounce && domain && !same(bounce, domain)) notes.push({ code: "return-path", value: bounce.toLowerCase() });

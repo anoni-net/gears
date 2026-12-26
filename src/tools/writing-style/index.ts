@@ -1,3 +1,4 @@
+import { Taken } from "../../core/ranges.ts";
 import { type PiiKind, findPiiInText } from "../redact/pii.ts";
 
 // 寫作習慣檢查：匿名交出的文字，常因為寫作習慣被認出是誰寫的，例如固定用的表情符號、
@@ -97,7 +98,8 @@ function laugh(text: string, out: Habit[]) {
 
 function punctRepeat(text: string, out: Habit[]) {
   const rules: [RegExp, string][] = [
-    [/[!！]+[?？]+[!！?？]*|[?？]+[!！]+[!！?？]*/g, "？"],
+    // 重複的字只從第一個開始比對，不然整串驚嘆號會從每一個重新比對到底
+    [/(?<![!！])[!！]+[?？]+[!！?？]*|(?<![?？])[?？]+[!！]+[!！?？]*/g, "？"],
     [/[!！]{2,}/g, "！"],
     [/[?？]{2,}/g, "？"],
     [/。{2,}|\.{3,}|…{3,}|(?<!…)…(?!…)|⋯+/g, "……"],
@@ -134,8 +136,10 @@ function punctHalfwidth(text: string, out: Habit[]) {
     // 往前找到上一個句子的開頭，那一段有中文就是中文句子。英文句子裡的不動
     if (!isHan(before) && !isHan(after)) {
       const atEnd = after === undefined || after === "\n";
-      const from = Math.max(text.lastIndexOf("\n", i - 1), ...["。", "！", "？", "!", "?"].map((p) => text.lastIndexOf(p, i - 1)));
-      if (!atEnd || !".!?".includes(c) || !/\p{Script=Han}/u.test(text.slice(from + 1, i))) continue;
+      if (!atEnd || !".!?".includes(c)) continue;
+      let from = i - 1;
+      while (from >= 0 && !"\n。！？!?".includes(text[from]!)) from--;
+      if (!/\p{Script=Han}/u.test(text.slice(from + 1, i))) continue;
     }
     // 連同前後的空白一起換掉
     push(out, text, "punct-halfwidth", b + 1, a, { fix: FULL[c]! });
@@ -143,11 +147,12 @@ function punctHalfwidth(text: string, out: Habit[]) {
 }
 
 function quotes(text: string, out: Habit[]) {
-  for (const m of text.matchAll(new RegExp(`["“]([^"“”\\n]*${HAN}[^"“”\\n]*)["”]`, "gu"))) {
-    push(out, text, "quotes", m.index, m.index + m[0].length, { fix: `「${m[1]}」` });
-  }
-  for (const m of text.matchAll(new RegExp(`[‘]([^‘’\\n]*${HAN}[^‘’\\n]*)[’]`, "gu"))) {
-    push(out, text, "quotes", m.index, m.index + m[0].length, { fix: `『${m[1]}』` });
+  // 引號裡要有中文才算。沒有中文時，結尾的那個引號可能是下一段的開頭，從它接著找
+  for (const [pattern, open, close] of [[/["“]([^"“”\n]*)["”]/g, "「", "」"], [/‘([^‘’\n]*)’/g, "『", "』"]] as const) {
+    for (let m = pattern.exec(text); m; m = pattern.exec(text)) {
+      if (/\p{Script=Han}/u.test(m[1]!)) push(out, text, "quotes", m.index, m.index + m[0].length, { fix: `${open}${m[1]}${close}` });
+      else pattern.lastIndex = m.index + m[0].length - 1;
+    }
   }
 }
 
@@ -167,14 +172,14 @@ function layout(text: string, out: Habit[]) {
   // 連續空行
   for (const m of text.matchAll(/\n[ \t　]*\n(?:[ \t　]*\n)+/g)) push(out, text, "layout", m.index, m.index + m[0].length, { fix: "\n\n" });
   // 行尾空白
-  for (const m of text.matchAll(/[ \t　]+$/gm)) if (m[0].length) push(out, text, "layout", m.index, m.index + m[0].length, { fix: "" });
+  for (const m of text.matchAll(/(?<![ \t　])[ \t　]+$/gm)) if (m[0].length) push(out, text, "layout", m.index, m.index + m[0].length, { fix: "" });
 }
 
 // 句尾語助詞：後面接標點、空白、符號或結尾才算，「耶穌」、「喔喔」裡的不算
 const PARTICLES = ["啦", "喔", "哦", "欸", "誒", "耶", "齁", "捏", "惹", "囉", "唷", "呦", "吼", "咧", "der"];
 
 function particle(text: string, out: Habit[]) {
-  const pattern = new RegExp(`(?:${PARTICLES.join("|")})+(?=[\\s\\p{P}\\p{S}\\p{Extended_Pictographic}]|$)`, "gu");
+  const pattern = new RegExp(`(?<!${PARTICLES.join("|")})(?:${PARTICLES.join("|")})+(?=[\\s\\p{P}\\p{S}\\p{Extended_Pictographic}]|$)`, "gu");
   for (const m of text.matchAll(pattern)) push(out, text, "particle", m.index, m.index + m[0].length, { suggest: "" });
   // 句子開頭的發語詞：欸你們知道嗎、齁這樣不行
   for (const m of text.matchAll(/(?<=^|[\s\p{P}])(?:欸|誒|齁|吼)(?=\p{Script=Han})/gmu)) push(out, text, "particle", m.index, m.index + m[0].length, { suggest: "" });
@@ -357,22 +362,29 @@ const FINDERS: [HabitCode, (text: string, out: Habit[]) => void][] = [
   ["english", english],
 ];
 
+// 讀者已經換上的代稱在文字裡的位置
+function keptIn(text: string, keep: readonly string[]): Taken {
+  const kept = new Taken(text.length);
+  for (const word of keep) {
+    if (!word) continue;
+    for (let i = text.indexOf(word); i !== -1; i = text.indexOf(word, i + word.length)) kept.add(i, i + word.length);
+  }
+  return kept;
+}
+
 // keep 是讀者已經換上的代稱（〔Email〕、[phone]），出現的地方先佔位、不回報，
 // 代稱裡的英文才不會被標成中英夾雜
 export function findHabits(text: string, keep: readonly string[] = []): Habit[] {
   const result: Habit[] = [];
-  const kept: { start: number; end: number }[] = [];
-  for (const word of keep) {
-    if (!word) continue;
-    for (let i = text.indexOf(word); i !== -1; i = text.indexOf(word, i + word.length)) kept.push({ start: i, end: i + word.length });
-  }
+  // 代稱與前面的規則已經找到的
+  const taken = keptIn(text, keep);
   for (const [, find] of FINDERS) {
     const found: Habit[] = [];
     find(text, found);
     for (const habit of found.sort((a, b) => a.start - b.start)) {
       if (habit.end <= habit.start && habit.code !== "layout") continue;
-      if (result.some((r) => r.start < habit.end && r.end > habit.start)) continue;
-      if (kept.some((r) => r.start < habit.end && r.end > habit.start)) continue;
+      if (taken.overlaps(habit.start, habit.end)) continue;
+      taken.add(habit.start, habit.end);
       result.push(habit);
     }
   }
@@ -386,9 +398,9 @@ function tidy(text: string): string {
     .replace(/，(?=[。！？；：）」』\n]|$)/g, "")
     .replace(/(^|\n)[，、]+/g, "$1")
     // 全形標點前後不留空白
-    .replace(/[ \t]+(?=[，。！？；：、」』）])/g, "")
+    .replace(/(?<![ \t])[ \t]+(?=[，。！？；：、」』）])/g, "")
     .replace(/([，。！？；：、「『（])[ \t]+/g, "$1")
-    .replace(/[ \t]+$/gm, "");
+    .replace(/(?<![ \t])[ \t]+$/gm, "");
 }
 
 // 只修正 codes 裡、而且有 fix 的項目。修正一次可能讓另一個習慣浮出來（刪掉表情符號後兩個驚嘆號接在一起），最多重做三次
@@ -397,9 +409,14 @@ export function fixHabits(text: string, codes: readonly HabitCode[] = FIXABLE): 
   for (let round = 0; round < 3; round++) {
     const habits = findHabits(current).filter((h) => codes.includes(h.code) && h.fix !== undefined);
     if (!habits.length) break;
-    let next = current;
-    for (const h of [...habits].sort((a, b) => b.start - a.start)) next = next.slice(0, h.start) + h.fix + next.slice(h.end);
-    next = tidy(next);
+    // 找到的習慣依位置排好、不會重疊，接成新的文字
+    const parts: string[] = [];
+    let at = 0;
+    for (const h of habits) {
+      parts.push(current.slice(at, h.start), h.fix!);
+      at = h.end;
+    }
+    const next = tidy(parts.join("") + current.slice(at));
     if (next === current) break;
     current = next;
   }
@@ -428,17 +445,23 @@ const isHanLike = (c: string | undefined) => isHan(c) || c === "〔" || c === "�
 // 套用讀者選的幾處建議，例如把「視頻」改成「影片」、刪掉「啦」。其他地方一個字都不動。
 // 換上中文時，夾在中文之間的空白一起拿掉（「的 App 會」改成「的應用程式會」）
 export function applyHabits(text: string, chosen: Habit[]): string {
-  let next = text;
+  // 從後面往前換，換好的一段一段放進 done（最後面的在最前面），還沒處理到的是 text 的前 cut 個字
+  const done: string[] = [];
+  let cut = text.length;
+  // 換好的部分最前面的字
+  const first = () => done.at(-1)?.[0];
   for (const h of [...chosen].sort((a, b) => b.start - a.start)) {
     const to = replacementOf(h);
-    if (to === undefined || next.slice(h.start, h.end) !== h.text) continue;
+    if (to === undefined || h.end > cut || text.slice(h.start, h.end) !== h.text) continue;
     let start = h.start;
     let end = h.end;
-    if (!to || isHanLike(to[0])) while (start > 0 && next[start - 1] === " " && isHanLike(next[start - 2])) start--;
-    if (!to || isHanLike(to.at(-1))) while (end < next.length && next[end] === " " && isHanLike(next[end + 1])) end++;
-    next = next.slice(0, start) + to + next.slice(end);
+    if ((!to || isHanLike(to[0])) && start > 0 && text[start - 1] === " " && isHanLike(text[start - 2])) start--;
+    if ((!to || isHanLike(to.at(-1))) && end < cut && text[end] === " " && isHanLike(end + 1 < cut ? text[end + 1] : first())) end++;
+    if (end < cut) done.push(text.slice(end, cut));
+    if (to) done.push(to);
+    cut = start;
   }
-  return tidy(next);
+  return tidy(text.slice(0, cut) + done.reverse().join(""));
 }
 
 // 各類習慣的數量
@@ -466,15 +489,11 @@ export function nextAlias(text: string, format: (letter: string) => string): str
 export function replaceTerm(text: string, term: string, alias: string, keep: readonly string[] = []): { text: string; count: number } {
   const word = term.trim();
   if (!word) return { text, count: 0 };
-  const kept: { start: number; end: number }[] = [];
-  for (const k of [...keep, alias]) {
-    if (!k) continue;
-    for (let i = text.indexOf(k); i !== -1; i = text.indexOf(k, i + k.length)) kept.push({ start: i, end: i + k.length });
-  }
+  const kept = keptIn(text, [...keep, alias]);
   const chosen: Habit[] = [];
   for (let i = text.indexOf(word); i !== -1; i = text.indexOf(word, i + word.length)) {
     const end = i + word.length;
-    if (kept.some((r) => r.start < end && r.end > i)) continue;
+    if (kept.overlaps(i, end)) continue;
     chosen.push({ code: "pii", start: i, end, text: word, suggest: alias });
   }
   return { text: chosen.length ? applyHabits(text, chosen) : text, count: chosen.length };
@@ -503,11 +522,7 @@ export interface ModelTerm {
 const MODEL_ALIAS: Partial<Record<string, AliasKind>> = { person: "person", org: "org", address: "place" };
 
 export function modelTerms(text: string, spans: readonly { kind: string; start: number; end: number }[], keep: readonly string[] = []): ModelTerm[] {
-  const kept: { start: number; end: number }[] = [];
-  for (const k of keep) {
-    if (!k) continue;
-    for (let i = text.indexOf(k); i !== -1; i = text.indexOf(k, i + k.length)) kept.push({ start: i, end: i + k.length });
-  }
+  const kept = keptIn(text, keep);
   // 緊接在一起、其中一段只有一個字的接成一個詞：模型有時把「新竹科學園區」切成「新竹科學園」與「區」兩段、
   // 類別還不同，類別取比較長的那一段。兩段都比較長時是不同的東西（地址後面接著單位名稱），不接
   const chars = (start: number, end: number) => [...text.slice(start, end)].length;
@@ -527,7 +542,7 @@ export function modelTerms(text: string, spans: readonly { kind: string; start: 
     const term = text.slice(span.start, span.end).trim();
     // 只有一個字的不列：換掉時其他詞裡的同一個字也會一起被換掉
     // 跨過換行的（逐字稿的兩段之間）換不到，不列
-    if ([...term].length < 2 || term.includes("\n") || kept.some((r) => r.start < span.end && r.end > span.start)) continue;
+    if ([...term].length < 2 || term.includes("\n") || kept.overlaps(span.start, span.end)) continue;
     const key = `${kind}\u0000${term}`;
     if (!out.has(key)) out.set(key, { kind, term });
   }

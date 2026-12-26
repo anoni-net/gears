@@ -51,9 +51,12 @@ const SETTLE_MS = 8000;
 const ASK_MS = 5000;
 
 // 重新載入之後告訴讀者已經換上新版本、暫存區有沒有帶過來。記在 history.state，重新載入時會保留，
-// 不寫進 localStorage 這類會留在裝置上的地方
+// 不寫進 localStorage 這類會留在裝置上的地方。CARRIED 記的是拿回暫存區要用的 token：history.state 只有
+// 這個分頁讀得到，同一個網域的其他頁面拿不到，也就領不走暫放的暫存區。2026-12-22 以前的頁面記的是 true
 const UPDATED = "gearsUpdated";
 const CARRIED = "gearsCarried";
+
+const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 function ask<T>(target: ServiceWorker, message: unknown): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -86,12 +89,13 @@ function settle(worker: ServiceWorker): Promise<void> {
 // 讀者按了重新載入換新版本，暫存區已經交給新版本，離開前不必再確認（src/app.tsx 的 useKeepTray）
 export const isReloading = () => reloading;
 
-function reload(carried: boolean) {
+// token 是空的代表沒有帶著暫存區
+function reload(token = "") {
   if (reloading) return;
   reloading = true;
   // 自動換上的也顯示「已換上新版本」。原本不顯示，讀者重新整理之後還是舊版、切出去再回來才換好，
   // 不知道中間發生了什麼（2026-10-22）
-  history.replaceState({ ...(history.state ?? {}), [UPDATED]: true, [CARRIED]: carried }, "");
+  history.replaceState({ ...(history.state ?? {}), [UPDATED]: true, [CARRIED]: token }, "");
   location.reload();
 }
 
@@ -113,12 +117,13 @@ export function useOffline(idle: boolean, carry: Carry): OfflineState {
   const finish = async (next: ServiceWorker | null) => {
     if (next) await settle(next);
     const snapshot = carry.snapshot();
-    if (!snapshot) return reload(false);
+    if (!snapshot) return reload();
     const target = next?.state === "activated" ? next : navigator.serviceWorker.controller;
     try {
       if (!target) throw new Error("no service worker");
-      await ask(target, { type: "hold", tray: snapshot });
-      reload(true);
+      const token = newToken();
+      await ask(target, { type: "hold", tray: snapshot, token });
+      reload(token);
     } catch {
       setUpdating(false);
       setCarryFailed(true);
@@ -144,7 +149,7 @@ export function useOffline(idle: boolean, carry: Carry): OfflineState {
     const controller = navigator.serviceWorker?.controller;
     if (!carried) return;
     const shown = wasUpdated ? "kept" : null;
-    (controller ? ask<{ tray: TraySnapshot | null }>(controller, { type: "take" }) : Promise.reject(new Error("no controller")))
+    (controller ? ask<{ tray: TraySnapshot | null }>(controller, { type: "take", token: typeof carried === "string" ? carried : "" }) : Promise.reject(new Error("no controller")))
       .then(({ tray }) => {
         if (!tray) throw new Error("nothing held");
         carry.restore(tray);
@@ -204,7 +209,7 @@ export function useOffline(idle: boolean, carry: Carry): OfflineState {
     ready,
     // 沒有東西會遺失、讀者還沒操作過時直接換，不出現提示。已經在操作的，提示也出現，原本只等分頁切到背景、
     // 畫面上什麼都不顯示，讀者要切到從空白開始的工具或放進檔案才看得到提示（2026-10-22 的使用回饋）
-    update: carryFailed ? () => reload(false) : waiting && (!idle || touched) ? () => void start(false) : null,
+    update: carryFailed ? () => reload() : waiting && (!idle || touched) ? () => void start(false) : null,
     idle,
     updating,
     carryFailed,

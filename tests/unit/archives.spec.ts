@@ -120,3 +120,23 @@ test("HTML：清除之後 UTF-8 與 Big5 的中文一個位元組都不變（0x8
     expect(Buffer.from(out).toString("latin1")).not.toContain("SECRET");
   }
 });
+
+test("HTML：照瀏覽器的規則認註解的結尾，後面看得到的內容不會一起拿掉", async () => {
+  const clean = async (html: string) => new TextDecoder().decode((await stripMetadata.run(enc.encode(html), "html")).data);
+  expect(await clean("<p>一</p><!-- a --!><p>二</p><!-- b --><p>三</p>")).toBe("<p>一</p><p>二</p><p>三</p>");
+  expect(await clean("<!--><p>一</p><!---><p>二</p><!-- c -->")).toBe("<p>一</p><p>二</p>");
+  expect(await clean("<p>一</p><!-- 沒有結尾")).toBe("<p>一</p>");
+  // script 這類裡面的不動，結束標籤可以有空白。引號裡的 > 不是標籤的結尾
+  expect(await clean("<script>'<!-- x -->'</script ><meta name=author content=\"a>b\"><title><!-- t --></title>")).toBe("<script>'<!-- x -->'</script ><title><!-- t --></title>");
+  // 沒有寫完的標籤留著，後面的照樣處理
+  expect(await clean("<script>1<meta name=author content=x><p>一</p>")).toBe("<script>1<p>一</p>");
+  expect(await clean("<p title=\"<meta 'x\">一</p><meta name=author content=x>")).toBe("<p title=\"<meta 'x\">一</p>");
+});
+
+test("開頭有很多註解的檔案很快判斷完", () => {
+  const from = performance.now();
+  expect(sniff(enc.encode(`<!--${"--><!--".repeat(500)}x`))).not.toBe("html");
+  expect(sniff(enc.encode(`${"<!-- a -->\n".repeat(200)}<p>x</p>`))).toBe("html");
+  expect(sniff(enc.encode("<!--> <!-- b --!> <html>"))).toBe("html");
+  expect(performance.now() - from).toBeLessThan(500);
+});

@@ -63,7 +63,7 @@ export function tagFinding(key: string, value: string | undefined): Finding {
     .replace(/^com\.apple\.quicktime\./, "")
     .trim();
   const code = LOOKUP.get(name) ?? "other";
-  const text = value?.replace(/\0+$/, "").trim().slice(0, 80) || undefined;
+  const text = value?.replace(/(?<!\0)\0+$/, "").trim().slice(0, 80) || undefined;
   if (code === "location") return { code, value: (text && iso6709(text)) ?? text };
   if (code === "other") return other(key, text);
   return { code, value: text };
