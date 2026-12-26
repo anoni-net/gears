@@ -47,6 +47,22 @@ test("遠端傳送的伺服器說明：對照表不放 Cloudflare 那一欄，�
   await expect(page.getByTestId("remote-server")).toContainText("你經由 onion 連線，不經過 Cloudflare。");
 });
 
+test("遠端傳送與面對面傳送連到 Send 的 onion 版，寫明對方要用 Tor Browser", async ({ page }) => {
+  const hint = page.getByTestId("send-hint");
+  const link = page.getByTestId("send-hint-link");
+  await page.goto("./remote/");
+  await page.getByTestId("file-input").setInputFiles([{ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Send") }]);
+  await page.getByRole("button", { name: "送出暫存區的檔案" }).click();
+  await expect(hint).toContainText("對方要用 Tor Browser 才能打開下載連結");
+  await expect(link).toHaveAttribute("href", `http://send.${ONION_HOST}/`);
+  await expect(link).toHaveAttribute("target", "_blank");
+  // Tor Browser 關掉 WebRTC，面對面傳送在建議 OnionShare 的地方並列 Send
+  await page.addInitScript(() => Object.defineProperty(globalThis, "RTCPeerConnection", { value: undefined, configurable: true }));
+  await page.goto("./nearby/");
+  await expect(page.getByRole("alert")).toContainText("OnionShare");
+  await expect(link).toHaveAttribute("href", `http://send.${ONION_HOST}/`);
+});
+
 test("設計原則在根目錄，桌面的了解更多、頁尾與使用者區都連到 onion 版的網址，沒有 clearnet 的 anoni.net", async ({ page }) => {
   await page.goto("./");
   await expect(page.getByRole("link", { name: "了解更多：瀏覽器裡就能完成" })).toHaveAttribute("href", "/about/#browser");
