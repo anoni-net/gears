@@ -6,9 +6,9 @@ export const ONION_HOST = "anoninetru5tflukgfaehun7q6khowgmymcff3gtk5oyesqazhmfx
 
 export const IS_ONION = typeof __GEARS_ONION__ !== "undefined" && __GEARS_ONION__;
 
-// 頁尾連回社群首頁。onion 版連到 onion 的首頁，讀者不必離開 Tor 網路
-// 對方不會同時開著頁面時，遠端傳送的畫面介紹社群的 Send（anoni-net/gears#273）。
-// onion 版先不顯示，等 Send 的 onion 版在 Tor Browser 確認過再連過去
-export const SEND_URL = IS_ONION ? "" : "https://send.anoni.net/";
+// 對方不會同時開著頁面時，遠端傳送與面對面傳送的畫面介紹社群的 Send（anoni-net/gears#273）。
+// onion 版連到 Send 的 onion 版，讀者不必離開 Tor 網路
+export const SEND_URL = IS_ONION ? `http://send.${ONION_HOST}/` : "https://send.anoni.net/";
 
+// 頁尾連回社群首頁。onion 版連到 onion 的首頁
 export const COMMUNITY_URL = IS_ONION ? `http://${ONION_HOST}/` : "https://anoni.net/";

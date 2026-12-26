@@ -248,15 +248,17 @@ test("送出端的畫面介紹 Send，對方不會同時開著頁面時改用，
   await page.getByRole("button", { name: "回到桌面" }).click();
   await page.getByRole("link", { name: /^遠端傳送 / }).click();
   await page.getByRole("button", { name: "送出暫存區的檔案" }).click();
-  await expect(page.getByTestId("remote-send")).toContainText("對方不會同時開著頁面時");
-  const link = page.getByTestId("remote-send-link");
+  await expect(page.getByTestId("send-hint")).toContainText("對方不會同時開著頁面時");
+  const link = page.getByTestId("send-hint-link");
   await expect(link).toHaveAttribute("href", "https://send.anoni.net/");
   await expect(link).toHaveAttribute("target", "_blank");
+  // 對方要用 Tor Browser 的說明只在 onion 版（tests/onion/）
+  await expect(page.getByTestId("send-hint")).not.toContainText("Tor Browser");
   // 只傳文字訊息或視訊通話的畫面不顯示
   await page.goto("./remote/");
   await page.getByRole("button", { name: "只傳文字訊息或視訊通話" }).click();
   await expect(page.getByTestId("remote-privacy")).toBeVisible();
-  await expect(page.getByTestId("remote-send")).toHaveCount(0);
+  await expect(page.getByTestId("send-hint")).toHaveCount(0);
 });
 
 test("遠端傳送的畫面連到伺服器說明，在新分頁打開，路線與對照表寫在說明頁，看完回到遠端傳送", async ({ page }) => {
