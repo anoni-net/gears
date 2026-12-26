@@ -47,7 +47,7 @@ export function tDynamic(key: string, vars?: Record<string, string | number>): s
 }
 
 // 列舉：中文用頓號，英文用逗號
-export const list = (items: string[]) => items.join(t("list.separator"));
+export const list = (items: readonly string[]) => items.join(t("list.separator"));
 
 // 建置時產生每個語系的頁面用（vite.config.ts）
 export const messagesOf = (id: Locale) => MESSAGES[id];

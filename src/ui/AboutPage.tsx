@@ -1,9 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { MODEL_CATALOG, catalogRange } from "../core/model-catalog.ts";
-import { MODEL_GROUPS, RUNTIME_MB, type StorageRow, formatSize, scanStorage } from "../core/storage.ts";
+import { MODEL_GROUPS, RUNTIME_MB, TRANSFORMERS_RUNTIME_MB, type StorageRow, formatSize, scanStorage } from "../core/storage.ts";
 import { LARGE_FILE } from "../core/tool.ts";
-import { getLocale, t, tDynamic } from "../i18n/index.ts";
+import { getLocale, list, t, tDynamic } from "../i18n/index.ts";
 import { navigate, onRouteClick, routeUrl } from "../router.ts";
 import { useDeviceSupport } from "./device-support.ts";
 import { IconCircle } from "./Icon.tsx";
@@ -67,7 +67,7 @@ function ModelTable() {
             <tr key={m.id} data-model={m.id} role="row">
               <th scope="row" role="rowheader">
                 <a href={m.source} target="_blank" rel="noopener noreferrer">
-                  {m.name}
+                  {list(m.names)}
                 </a>
               </th>
               <td class="about-use" role="cell">{tDynamic(`about.use.${m.id}`)}</td>
@@ -213,7 +213,8 @@ export function AboutPage({ offlineReady }: { offlineReady: boolean }) {
         <h3 id="models-list">{t("about.models.list.title")}</h3>
         <p>{t("about.models.list.intro")}</p>
         <ModelTable />
-        <p class="hint">{t("about.models.list.runtime", { size: `${RUNTIME_MB} MB` })}</p>
+        <p class="hint">{t("about.models.list.runtime", { size: `${RUNTIME_MB} MB`, other: `${TRANSFORMERS_RUNTIME_MB} MB` })}</p>
+        <p class="hint">{t("about.models.list.lab")}</p>
       </section>
 
       <section aria-labelledby="confirm">
@@ -238,7 +239,7 @@ export function AboutPage({ offlineReady }: { offlineReady: boolean }) {
       <section aria-labelledby="tradeoffs">
         <h2 id="tradeoffs">{t("about.tradeoffs.title")}</h2>
         <h3 id="tradeoffs-download">{t("about.tradeoffs.download.title")}</h3>
-        <p data-testid="about-range">{t("about.tradeoffs.download.body", { min: formatSize(min.bytes), max: formatSize(max.bytes), minName: min.name, maxName: max.name })}</p>
+        <p data-testid="about-range">{t("about.tradeoffs.download.body", { min: formatSize(min.bytes), max: formatSize(max.bytes), minName: list(min.names), maxName: list(max.names) })}</p>
         <p>{withLink(t("about.tradeoffs.download.manage"), <PageLink id="storage">{t("storage.title")}</PageLink>)}</p>
         <h3 id="tradeoffs-device">{t("about.tradeoffs.device.title")}</h3>
         <p>{t("about.tradeoffs.device.body")}</p>

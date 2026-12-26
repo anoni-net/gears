@@ -80,6 +80,9 @@ export function compareKeys(a: StorageKey, b: StorageKey): number {
 // runtime 是遮蔽用的那一份 WebAssembly 的網址。Transformers.js 另帶一份 onnxruntime（檔名開頭相同、
 // 雜湊不同），用過逐字稿不代表遮蔽的執行環境已經在。數字照沒有壓縮的大小，寧可多寫
 export const RUNTIME_MB = 14;
+// Transformers.js 帶的那一份 onnxruntime，逐字稿、個資辨識、標點建議與查證的相近圖片共用。多數瀏覽器用 asyncify 版
+// （沒有壓縮 26.9 MB），Safari 26 以前沒有 WebGPU 時用約 14 MB 的版本，所以設計原則頁寫「最多」
+export const TRANSFORMERS_RUNTIME_MB = 27;
 // 文字辨識的兩個模型，從 ppocr-models.json 的大小算出（設計原則頁的模型表也用這一份）
 export const OCR_MB = Math.round((ppocr.det.bytes + ppocr.rec.bytes) / 1e6);
 
@@ -116,7 +119,7 @@ export function modelNames(key: StorageKey, urls: readonly string[] = []): strin
   const id = catalogId(key);
   if (id) {
     const found = MODEL_CATALOG.find((m) => m.id === id);
-    return found ? [found.name] : [];
+    return found ? [...found.names] : [];
   }
   if (key.group !== "llm") return [];
   return Object.values(llm)

@@ -1,4 +1,4 @@
-import { KEEP_CACHE, LLM_CACHE } from "../core/storage.ts";
+import { KEEP_CACHE, LLM_CACHE, TRANSFORMERS_RUNTIME_MB } from "../core/storage.ts";
 import { assetsUrl } from "../core/models.ts";
 import { DINO_MB, DINO_MODEL } from "../tools/verify/dino-model.ts";
 import type { DinoReply, DinoRequest } from "./dino.worker.ts";
@@ -32,20 +32,17 @@ export const dinoCrashedBefore = () => {
   }
 };
 
-// Transformers.js 的 asyncify 版 WebAssembly（Worker 實際載入的那一份），沒有壓縮的大小 26.9 MB。沒用過逐字稿、個資辨識或標點建議的讀者第一次也要下載
-const RUNTIME_MB = 27;
-
 // 還要下載多少 MB：模型不在 transformers-cache 時算模型，執行環境不在 gears-keep 時加上執行環境。
 // 不能用 Cache API 時（私密瀏覽、Tor Browser）每次都要下載，照第一次的大小寫
 export async function dinoDownloadMb(): Promise<number> {
   try {
-    if (typeof caches === "undefined") return DINO_MB + RUNTIME_MB;
+    if (typeof caches === "undefined") return DINO_MB + TRANSFORMERS_RUNTIME_MB;
     const model = new URL(assetsUrl(DINO_MODEL.dir, "onnx/model_int8.onnx"), location.href).href;
     const runtime = new URL(runtimeWasmUrl, location.href).href;
     const has = async (cache: string, url: string) => (await caches.has(cache)) && !!(await (await caches.open(cache)).match(url, { ignoreVary: true }));
-    return ((await has(LLM_CACHE, model)) ? 0 : DINO_MB) + ((await has(KEEP_CACHE, runtime)) ? 0 : RUNTIME_MB);
+    return ((await has(LLM_CACHE, model)) ? 0 : DINO_MB) + ((await has(KEEP_CACHE, runtime)) ? 0 : TRANSFORMERS_RUNTIME_MB);
   } catch {
-    return DINO_MB + RUNTIME_MB;
+    return DINO_MB + TRANSFORMERS_RUNTIME_MB;
   }
 }
 

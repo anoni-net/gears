@@ -26,7 +26,7 @@ test("處理檔案的工具在還沒選檔案的畫面列出", async ({ page }) 
 test("查證列出比對相近圖片的模型", async ({ page }) => {
   const dino = MODEL_CATALOG.find((m) => m.id === "dino")!;
   await page.goto("./verify/");
-  await expect(page.getByTestId("tool-models").locator("li")).toHaveText([new RegExp(dino.name)]);
+  await expect(page.getByTestId("tool-models").locator("li")).toHaveText([new RegExp(dino.names[0]!)]);
 
 });
 

@@ -1,6 +1,6 @@
 import { MODEL_CATALOG, TOOL_MODELS } from "../core/model-catalog.ts";
 import { formatSize } from "../core/storage.ts";
-import { t, tDynamic } from "../i18n/index.ts";
+import { list, t, tDynamic } from "../i18n/index.ts";
 import { routeUrl } from "../router.ts";
 
 // 工具頁最下面的「用到的開源模型」（AGENTS.md「設計語言」骨架的第五塊）：標了開源本機模型的工具列出用到的模型、
@@ -19,7 +19,7 @@ export function ToolModels({ id }: { id: string }) {
         {models.map((m) => (
           <li key={m.id} data-model={m.id}>
             <a href={m.source} target="_blank" rel="noopener noreferrer">
-              {m.name}
+              {list(m.names)}
             </a>
             <span>{tDynamic(`toolmodels.use.${m.id}`)}</span>
             <small>

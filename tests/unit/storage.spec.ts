@@ -70,7 +70,7 @@ test("遮蔽的自動尋找還要下載多少：執行環境兩者共用，文�
 
 test("每一列寫出模型的名稱，語言模型依網址列出存著的那幾個", () => {
   expect(modelNames({ group: "faces" })).toEqual(["YuNet"]);
-  expect(modelNames({ group: "ocr" })).toEqual(["PP-OCRv5 mobile、PP-OCRv6 small"]);
+  expect(modelNames({ group: "ocr" })).toEqual(["PP-OCRv5 mobile", "PP-OCRv6 small"]);
   expect(modelNames({ group: "transcribe", model: "base" })).toEqual(["Whisper base"]);
   expect(modelNames({ group: "vad" })[0]).toMatch(/^Silero VAD /);
   for (const group of ["speaker", "punct", "pii", "dino"] as const) expect(modelNames({ group })).toHaveLength(1);
