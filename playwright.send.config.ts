@@ -10,12 +10,16 @@ const GEARS_PORT = 4178;
 export default defineConfig({
   testDir: "tests/send",
   forbidOnly: !!process.env.CI,
+  // 2026-12-27 有一次在 CI 上，Send 的下載頁停在空白，下載按鈕沒有出現。本機重複打開 362 次都重現不了，原因還不清楚。
+  // 跟其他瀏覽器測試一樣重試一次，並留下失敗那一次的 trace（不是重試的那一次），再發生時才查得到
+  retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
   // Send 的下載頁用 service worker 邊下載邊解密，不能擋掉
   use: {
     baseURL: SEND,
     ...devices["Desktop Chrome"],
     locale: "en-US",
+    trace: process.env.CI ? "retain-on-failure" : "off",
     launchOptions: { args: [`--host-resolver-rules=MAP send.${ONION_HOST}:80 127.0.0.1:1443`] },
   },
   webServer: [
