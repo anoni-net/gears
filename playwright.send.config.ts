@@ -10,7 +10,8 @@ const GEARS_PORT = 4178;
 export default defineConfig({
   testDir: "tests/send",
   forbidOnly: !!process.env.CI,
-  // 2026-12-27 有一次在 CI 上，Send 的下載頁停在空白，下載按鈕沒有出現。本機重複打開 362 次都重現不了，原因還不清楚。
+  // 2026-12-27 有一次在 CI 上，Send 的下載頁停在空白，下載按鈕沒有出現。很可能是 Send 5.3.8 以前第一次打開時會等
+  // service worker、沒有時間上限（anoni-net/send#194，5.3.9 修正），當時沒有留下紀錄，不能確定。
   // 跟其他瀏覽器測試一樣重試一次，並留下失敗那一次的 trace（不是重試的那一次），再發生時才查得到
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
