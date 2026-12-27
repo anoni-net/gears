@@ -206,10 +206,11 @@ test("貼上不是工作台的代碼時說明，繼續等正確的代碼", async
   await expect(page.getByTestId("nearby-paste")).toBeVisible();
 });
 
-test("瀏覽器關掉 WebRTC 時（Tor Browser）說明，建議改用 OnionShare", async ({ page }) => {
+test("瀏覽器關掉 WebRTC 時（Tor Browser）說明，建議改用 OnionShare 或 Send", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(globalThis, "RTCPeerConnection", { value: undefined, configurable: true }));
   await page.goto("./nearby/");
   await expect(page.getByRole("alert")).toContainText("OnionShare");
+  await expect(page.getByTestId("send-hint-link")).toHaveAttribute("href", "https://send.anoni.net/");
 });
 
 test("找不到區網位址時說明要先連上 Wi-Fi 或熱點", async ({ page }) => {
