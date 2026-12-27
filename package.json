@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "test": "playwright test",
     "test:onion": "playwright test -c playwright.onion.config.ts",
+    "test:send": "playwright test -c playwright.send.config.ts",
     "test:unit": "playwright test --project=unit",
     "build:server": "vite build -c vite.server.config.ts"
   },

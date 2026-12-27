@@ -1,0 +1,20 @@
+# 互通測試用的 Send（npm run test:send，anoni-net/gears#272）。映像跟正式站同一個來源，照 digest 鎖定。
+# 只給本機連，資料放在記憶體裡，容器停掉就沒有。Send 換版本時，跟社群正式站的版本一起更新這裡的 digest。
+# 專案名稱寫死，不跟社群工作區的 send/ 或其他叫 send 的目錄撞在一起
+name: gears-send-test
+services:
+  redis:
+    image: "redis:8.8.6-alpine@sha256:f2a81bb5cd94f961ba0975cad64f47f2c0bf4efc2b360ce77b5422092b728a73"
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    tmpfs: ["/data"]
+  send:
+    image: "ghcr.io/anoni-net/send:5.3.8@sha256:1216ec8d9ba2608a3a6e9356008cd6c138cce0b06ff3bb9a120b8dbb8ef842bb"
+    depends_on: [redis]
+    ports: ["127.0.0.1:1443:1234"]
+    environment:
+      NODE_ENV: production
+      PORT: "1234"
+      REDIS_HOST: redis
+      BASE_URL: http://localhost:1443
+      # 上限調低，測得到超過上限的情況
+      MAX_FILE_SIZE: "1048576"

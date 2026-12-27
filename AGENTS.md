@@ -14,7 +14,7 @@
 | `src/tools/redact/`、自動尋找（人臉、文字、個資）、畫面內容的檢查、從截圖讀網址 | [docs/tools/redact.md](./docs/tools/redact.md) | 遮蔽時保留拍攝資訊、遮蔽的自動尋找、檢查畫面內容、從截圖讀出網址、PDF 的遮蔽 |
 | `src/tools/` 的 `strip-metadata/`、`blend/`、`print-dots/`、`pdf-pages/`、`video-frames/`、`doc-check/`，`src/core/` 的格式解析、HEIC、縮圖、列印追蹤點、PDF 頁面選取、關鍵影格、開啟前檢查 | [docs/tools/files.md](./docs/tools/files.md) | 清除中繼資料支援的格式、其他欄位的內容、文件、音訊與影片、壓縮檔與其他格式、HEIC、縮成常見尺寸、列印文件的追蹤點、選擇 PDF 的頁面、影片的關鍵影格、文件開啟前檢查 |
 | `src/tools/` 的 `verify/`、`email/`、`software-verify/`：查證（相近的圖片、來源標示、PDF 簽章、內容憑證、ProofMode）、信件檢查、下載的軟體驗證 | [docs/tools/verify.md](./docs/tools/verify.md) | 查證、信件檢查與信件的查證、下載的軟體驗證 |
-| `src/tools/nearby/`、`src/tools/remote/`、`server/`、`tools/coturn/`、`tools/relay-compose.yml` | [docs/tools/transfer.md](./docs/tools/transfer.md) | 面對面傳送、遠端傳送的轉送服務 |
+| `src/tools/nearby/`、`src/tools/remote/`、`src/tools/drop-off/`、`tests/send/`、`server/`、`tools/coturn/`、`tools/relay-compose.yml` | [docs/tools/transfer.md](./docs/tools/transfer.md) | 面對面傳送、遠端傳送的轉送服務、寄放檔案 |
 | `src/tools/` 的 `qrcode/`、`qr-read/`、`url-check/` | [docs/tools/qr.md](./docs/tools/qr.md) | QR code 的內容格式、165 反詐騙清單 |
 | `src/tools/transcribe/`、語音模型、標點建議 | [docs/tools/transcribe.md](./docs/tools/transcribe.md) | 逐字稿 |
 | `src/tools/writing-style/` | [docs/tools/writing-check.md](./docs/tools/writing-check.md) | 寫作習慣檢查 |
@@ -90,6 +90,7 @@ npm run build        # 建置到 dist/
 npm run typecheck    # TypeScript 型別檢查
 npm test             # 單元測試與三種瀏覽器核心的測試
 npm run test:unit    # 只執行單元測試，不需要瀏覽器
+npm run test:send    # 寄放檔案跟真的 Send 互通，需要 Docker
 npm run build:server # 轉送服務打包成 dist-server/relay.mjs，node scripts/check-relay.mjs 確認跑得起來
 ```
 
