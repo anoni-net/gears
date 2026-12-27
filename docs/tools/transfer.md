@@ -56,3 +56,16 @@
 - 部署：`vite.server.config.ts` 連同 `ws` 打包成單一個 `dist-server/relay.mjs`，`deploy.yml` 推到 `build` 分支的 `server/`，推送前用 `scripts/check-relay.mjs` 實際開房、配對、轉送一次。m6 用 docker compose 在 `node:24-slim`（鎖定 digest）的容器裡執行（`tools/relay-compose.yml`，主機用 apt 裝的 Node.js 是 18，不拿來執行），只聽本機的 8790，根目錄唯讀，記憶體上限 512 MB、程序數上限 128、CPU 上限 1.5 個核心。主機上的 `/srv/anoni-net-gears/relay-compose.yml` 要跟範本相同，改了任何一邊都同步另一邊（2026-12-15 發現主機已經換成新的映像、範本沒有跟著改）。拉取腳本發現 `server/` 有更新時重建容器。`ws` 只給轉送服務用，放在 devDependencies，不進網頁的執行期相依
 - nginx：clearnet 是 `/gears/relay/`，經過 Cloudflare（內容由兩端另外加密，Cloudflare 只經手密文，寫在伺服器說明頁），onion 是 `gears.<onion>/relay/`，兩個入口接到同一個程序，一端走 clearnet、一端走 onion 也配得起來。`X-Relay-Client` 帶計算開房次數用的鍵：clearnet 用 Cloudflare 的 `CF-Connecting-IP`，onion 一律是 `onion`（`tools/nginx-gears.conf`）。這個標頭誰都能自己帶，能直接採信是因為 m6 上 anoni.net 的 server block include 了 `cloudflare-allow.conf`，不經過 Cloudflare 的外部連線在 nginx 就被擋下。2026-12-15 起兩個 location 另外限制同時開著的連線數（`limit_conn`）：clearnet 每個來源 64 條（鍵跟 `clientKey` 一樣，IPv6 取前 64 位元），多人共用一個 IP 的工作坊與學校也夠用。onion 的讀者共用一個鍵，只限制整個入口 300 條。超過時回 429，不寫進 error log（`limit_conn_log_level info`）。clearnet 的 location 只收 `Origin` 是 `https://anoni.net` 的連線，其他網站的頁面連不進來，沒有帶 `Origin` 的（瀏覽器以外的程式）照樣放行。onion 的 location 只收 `http://gears.<onion>`，2026-12-15 用 Tor Browser 從 onion 版的頁面連線確認過送出的 `Origin`。這兩個 location 不記 access log，被擋下的連線不會留下紀錄，改了設定之後用 curl 帶 `Upgrade` 與 `Origin` 確認。2026-11-19 曾在範本另外抄一份 Cloudflare 的網段來判斷，跟 m6 既有的那一份重複，當天收回。上線時把這兩個 location 加進 m6 的設定
 - 單元測試（`tests/unit/relay.spec.ts`）在 Node 裡起轉送服務、用真的 WebSocket 連線：配對與轉送、面對面傳送的傳輸流程經過轉送（含 24 MB 的檔案）、斷線重連、等太久關閉、各種拒絕與限制
+
+## 寄放檔案
+
+遠端傳送要兩端同時開著頁面，對方隔天才看訊息或在不同時區時傳不過去。寄放檔案把加密過的檔案交給社群的 [Send](https://send.anoni.net/)（anoni-net/send）保管，對方之後用連結下載（#272）。上傳的協定在 `src/tools/drop-off/`，畫面與對外連線還沒開放。
+
+- `send-crypto.ts`：Send 的檔案格式（RFC 8188 的 `aes128gcm`）、檔名的加密與驗證金鑰。改寫自 Send 的 `app/ece.js` 與 `app/keychain.js`，拿掉 `Buffer`，這個檔案維持 MPL-2.0（2026-12-27 維護者決定，照抄要多帶 `buffer` 與 `base64-js` 兩個執行期套件）
+- `upload.ts` 的 `dropOff()`：連上 Send 的 `/api/ws`，送出設定、逐塊加密與上傳，等伺服器回 `ok` 才算成功。瀏覽器的緩衝超過 4 MB 時先等它降下來。錯誤分成連不上、斷線、太頻繁、太大、被拒絕、伺服器出錯與取消
+- 金鑰每次寄放都重新產生，重試也一樣，`dropOff()` 不接受外面給的金鑰。Send 加密檔名時 IV 固定是 0，同一把金鑰用兩次，兩份檔名的內容就可能被推出來
+- 連結由 `dropLink()` 用固定的網址組，伺服器回傳的網址不採用，編號的格式不對就停下來。金鑰接在連結的 `#` 後面，網址被換掉時金鑰會跟著交出去
+- 不用 Send 的密碼功能（只有 100 次 PBKDF2，而且綁定網址，一般版與 onion 版不能互通），需要另一層保護時先用 age 加密
+- 對方下載到一半中斷不算一次。下載次數用完，Send 就刪除檔案
+- 單元測試（`tests/unit/drop-off.spec.ts`）用 RFC 8188 的範例與 Send 原始碼產生的對照值比對輸出，上傳的流程連到測試裡假的 Send
+- 互通測試（`npm run test:send`，`tests/send/`）用 Docker 起真的 Send，寄放之後用它的頁面下載，逐位元組比對。映像的 digest 寫在 `tests/send/compose.yml`，社群的 Send 換版本時一起更新。本機測完容器會停下來但留著，用 `docker compose -f tests/send/compose.yml down` 清掉

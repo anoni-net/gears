@@ -118,6 +118,10 @@ jobs:
       # onion 版（GEARS_TARGET=onion）建得起來、沒有連到 clearnet，網站放在根目錄也打得開
       - if: env.FIRST == 'true'
         run: npm run test:onion
+      # 寄放檔案（src/tools/drop-off/）跟真的 Send 互通：用 Docker 起一個 Send，寄放之後用它的頁面下載。
+      # 只需要 Chromium，放在第二片，第一片已經有單元測試與 onion 版
+      - if: matrix.name == 'chromium' && matrix.shard == 2
+        run: npm run test:send
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
