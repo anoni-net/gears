@@ -532,6 +532,25 @@ h1.tool-title {
   color: var(--muted);
 }
 
+/* 只有截圖時的說明（src/ui/ScreenshotHelp.tsx）：外框是說明的提示框，這裡只排標題與步驟 */
+.callout > h2:first-child {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.callout > ol {
+  margin: var(--sp-2) 0;
+  padding-left: var(--sp-5);
+}
+
+.callout > ol li + li {
+  margin-top: var(--sp-1);
+}
+
+.callout > .buttons {
+  margin-top: var(--sp-2);
+}
+
 /* 使用方式的流程（ToolHeader）：每一步一個圖示，圖示的右上角標出第幾步。手機上由上往下，圖示之間用細線連起來，
    寬一點的畫面由左往右排成三欄。圖示圈沿用設計原則頁示意圖的 .fig-icon */
 .howto-flow {

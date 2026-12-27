@@ -78,3 +78,12 @@ test("首頁與處理檔案的工具的搜尋描述，前半段寫「檔案不�
     expect(messages["meta.remote.description"], locale).not.toContain(phrase);
   }
 });
+
+test("影片的關鍵影格寫進 HTML 的內容有只有截圖時的做法，其他工具沒有", () => {
+  for (const { id } of LOCALES) {
+    const messages = messagesOf(id) as Record<string, string>;
+    const title = messages["frames.shot.title"]!;
+    expect(staticContent("video-frames", { messages, home: "/gears/" }), id).toContain(title);
+    expect(staticContent("redact", { messages, home: "/gears/" }), id).not.toContain(title);
+  }
+});

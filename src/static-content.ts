@@ -56,9 +56,20 @@ export function staticContent(id: string, { messages, home }: Options): string {
     // 工具：名稱、說明、三步的使用方式（howto.<id>.<n>），接著是同一組的其他工具
     const steps = [1, 2, 3].map((n) => messages[`howto.${id}.${n}`]).filter((step): step is string => !!step);
     const own = TOOL_GROUPS.find((g) => (g.tools as readonly string[]).includes(id));
+    // 影片的關鍵影格：只有截圖時的做法，跟畫面一樣放在使用方式前面（src/ui/ScreenshotHelp.tsx）
+    const shot =
+      id === "video-frames"
+        ? [
+            `<h2>${m("frames.shot.title")}</h2>`,
+            `<p>${m("frames.shot.intro")}</p>`,
+            `<ol>${[1, 2, 3].map((n) => `<li>${m(`frames.shot.${n}`)}</li>`).join("")}</ol>`,
+            `<p>${m("frames.shot.note")}</p>`,
+          ]
+        : [];
     parts = [
       `<h1>${m(`tool.${id}`)}</h1>`,
       `<p>${m(`tool.${id}.desc`)}</p>`,
+      ...shot,
       ...(steps.length ? [`<h2>${m("intro.howto")}</h2>`, `<ol>${steps.map((step) => `<li>${escape(step)}</li>`).join("")}</ol>`] : []),
       ...(own ? [group(own, id)] : []),
       back,
