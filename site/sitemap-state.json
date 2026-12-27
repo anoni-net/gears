@@ -1,15 +1,15 @@
 {
  "": {
-  "sha": "f03d049aebfee6e6",
-  "lastmod": "2026-12-03"
+  "sha": "b86e42ab163c7966",
+  "lastmod": "2026-12-27"
  },
  "zh-cn/": {
-  "sha": "1ab6c0d6257d8cd6",
-  "lastmod": "2026-12-03"
+  "sha": "781361f26e756310",
+  "lastmod": "2026-12-27"
  },
  "en/": {
-  "sha": "e561f7ee8e1fe4a9",
-  "lastmod": "2026-12-03"
+  "sha": "dec7b9f332b81d8a",
+  "lastmod": "2026-12-27"
  },
  "strip-metadata": {
   "sha": "5eb398a43cb729ed",
@@ -60,28 +60,28 @@
   "lastmod": "2026-12-03"
  },
  "encrypt": {
-  "sha": "2cf92567612fa58f",
-  "lastmod": "2026-12-03"
+  "sha": "88b60e1b7690bfb6",
+  "lastmod": "2026-12-27"
  },
  "zh-cn/encrypt": {
-  "sha": "15b934a462006dc6",
-  "lastmod": "2026-12-03"
+  "sha": "bc496aa4f6a578ec",
+  "lastmod": "2026-12-27"
  },
  "en/encrypt": {
-  "sha": "1a652dee1509d475",
-  "lastmod": "2026-12-03"
+  "sha": "502e13ee32e01fdd",
+  "lastmod": "2026-12-27"
  },
  "decrypt": {
-  "sha": "03f6736dbf1afd8e",
-  "lastmod": "2026-12-03"
+  "sha": "43e63be9080e36a3",
+  "lastmod": "2026-12-27"
  },
  "zh-cn/decrypt": {
-  "sha": "75906d7062a98ef1",
-  "lastmod": "2026-12-03"
+  "sha": "832088a803ec1083",
+  "lastmod": "2026-12-27"
  },
  "en/decrypt": {
-  "sha": "211cf2ba951d4dcf",
-  "lastmod": "2026-12-03"
+  "sha": "2a998efab2ea66c6",
+  "lastmod": "2026-12-27"
  },
  "transcribe": {
   "sha": "08588ac2ed56ba07",
@@ -144,16 +144,16 @@
   "lastmod": "2026-12-03"
  },
  "qrcode": {
-  "sha": "ee217782346cec60",
-  "lastmod": "2026-11-25"
+  "sha": "025915d4c4179ced",
+  "lastmod": "2026-12-27"
  },
  "zh-cn/qrcode": {
-  "sha": "a6b9ead8521b58ff",
-  "lastmod": "2026-11-25"
+  "sha": "778ca6e7eee9cc24",
+  "lastmod": "2026-12-27"
  },
  "en/qrcode": {
-  "sha": "affcbce48c9547a3",
-  "lastmod": "2026-11-25"
+  "sha": "39f1efc59d36e73e",
+  "lastmod": "2026-12-27"
  },
  "url-check": {
   "sha": "468034e4054fae50",
@@ -180,40 +180,40 @@
   "lastmod": "2026-11-21"
  },
  "passphrase": {
-  "sha": "e77a46ef054d0840",
-  "lastmod": "2026-11-25"
+  "sha": "fc904946da64c881",
+  "lastmod": "2026-12-27"
  },
  "zh-cn/passphrase": {
-  "sha": "f18f8492bd8fc048",
-  "lastmod": "2026-11-25"
+  "sha": "dafdf5132f22c43a",
+  "lastmod": "2026-12-27"
  },
  "en/passphrase": {
-  "sha": "c1e9a4300c2fa2e6",
-  "lastmod": "2026-11-25"
+  "sha": "c401d672b44b8547",
+  "lastmod": "2026-12-27"
  },
  "age-keygen": {
-  "sha": "f6049bb3bccbfd2b",
-  "lastmod": "2026-11-27"
+  "sha": "829d8309afd9760e",
+  "lastmod": "2026-12-27"
  },
  "zh-cn/age-keygen": {
-  "sha": "67410c8f87784260",
-  "lastmod": "2026-11-27"
+  "sha": "304c4ca2f30d307e",
+  "lastmod": "2026-12-27"
  },
  "en/age-keygen": {
-  "sha": "8b3d7a122141e110",
-  "lastmod": "2026-11-27"
+  "sha": "4863d05fe80366d0",
+  "lastmod": "2026-12-27"
  },
  "text-crypt": {
-  "sha": "04e5e3e3ace5ae1a",
-  "lastmod": "2026-11-25"
+  "sha": "4604211aeeb908b1",
+  "lastmod": "2026-12-27"
  },
  "zh-cn/text-crypt": {
-  "sha": "6bf98f761156c736",
-  "lastmod": "2026-11-25"
+  "sha": "441f39e7b72c736e",
+  "lastmod": "2026-12-27"
  },
  "en/text-crypt": {
-  "sha": "2eb8f9d1a5355bdb",
-  "lastmod": "2026-11-25"
+  "sha": "20a2adfa7fdf1995",
+  "lastmod": "2026-12-27"
  },
  "verify": {
   "sha": "9b5da1680111d9c4",
@@ -264,28 +264,40 @@
   "lastmod": "2026-11-25"
  },
  "nearby": {
-  "sha": "5113723b617b3c82",
-  "lastmod": "2026-11-25"
+  "sha": "c1986b1f3bfb4c77",
+  "lastmod": "2026-12-27"
  },
  "zh-cn/nearby": {
-  "sha": "e01a5761e38a3929",
-  "lastmod": "2026-11-25"
+  "sha": "e49b3c05b20ac826",
+  "lastmod": "2026-12-27"
  },
  "en/nearby": {
-  "sha": "3761ae91335ffc95",
-  "lastmod": "2026-11-25"
+  "sha": "ded2471a8894b1da",
+  "lastmod": "2026-12-27"
  },
  "remote": {
-  "sha": "44e8ea02103c243a",
-  "lastmod": "2026-11-25"
+  "sha": "af3ed11621633c8d",
+  "lastmod": "2026-12-27"
  },
  "zh-cn/remote": {
-  "sha": "82b89846ba96780f",
-  "lastmod": "2026-11-25"
+  "sha": "da0ee6d0782a95dc",
+  "lastmod": "2026-12-27"
  },
  "en/remote": {
-  "sha": "7717f258fcbe27a4",
-  "lastmod": "2026-11-25"
+  "sha": "ab82a5877a41e147",
+  "lastmod": "2026-12-27"
+ },
+ "drop-off": {
+  "sha": "01833478ed2622e6",
+  "lastmod": "2026-12-27"
+ },
+ "zh-cn/drop-off": {
+  "sha": "be430ae6e4726e13",
+  "lastmod": "2026-12-27"
+ },
+ "en/drop-off": {
+  "sha": "922d9c989d7242ff",
+  "lastmod": "2026-12-27"
  },
  "about": {
   "sha": "6465e8698d9c6043",

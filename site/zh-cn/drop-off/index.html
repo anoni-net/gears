@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' https://aa.anoni.net/api/send https://form.anoni.net/api/v1/client/cmc9borto0008lj014bq33jqq/responses wss://send.anoni.net/api/ws; worker-src 'self' blob:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="description" content="把文件加密之后寄放在社区的 Send，生成下载链接交给对方。可以选择下载的次数与保存的时间，到期自动删除，不必注册。" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#e0f4ff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#082b3a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/gears/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/gears/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/gears/manifest.webmanifest" />
+    <title>寄放文件，对方之后再下载 | Gears 文件工作台</title>
+    <link rel="canonical" href="https://anoni.net/gears/zh-cn/drop-off/" />
+    <link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/drop-off/" />
+    <link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/drop-off/" />
+    <link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/drop-off/" />
+    <link rel="alternate" hreflang="x-default" href="https://anoni.net/gears/drop-off/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="anoni.net Gears" />
+    <meta property="og:title" content="寄放文件，对方之后再下载 | Gears 文件工作台" />
+    <meta property="og:description" content="把文件加密之后寄放在社区的 Send，生成下载链接交给对方。可以选择下载的次数与保存的时间，到期自动删除，不必注册。" />
+    <meta property="og:url" content="https://anoni.net/gears/zh-cn/drop-off/" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="zh_TW" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:image" content="https://assets.anoni.net/gears/og/gears-zh-cn-4dc4a1af.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="文件工作台 Gears" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="module" crossorigin src="/gears/assets/index-Dp0ck9Ym.js"></script>
+    <link rel="modulepreload" crossorigin href="/gears/assets/rolldown-runtime-COiEfhsA.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/jsxRuntime-BaBGrBn7.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/tool-Nx96v2Ma.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/zip-C9WPaVQb.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/bytes-B3l63Pop.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/xml-Bwed4hM3.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/ooxml-macro-C-x7Yx2D.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/provenance-aBschmPS.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/preload-helper-Cae5K5pF.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/doc-check-Dl-ymhfC.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/sha2-BAG4GCN3.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/webp-D4NeD7N6.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/pii-DaMqGyiq.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/body-pii-DctlLBJ4.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/models-CtnPWIjh.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/filename-GfUBUul2.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/parse-client-4_4YPJbZ.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/analytics-CwcifFl6.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/wasm-DdAUNWSt.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/models-CIS1dTJw.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/canvas-access-DbNX1FoL.js">
+    <link rel="modulepreload" crossorigin href="/gears/assets/image-decode-BFlf4Uzz.js">
+    <link rel="stylesheet" crossorigin href="/gears/assets/index-CXG1aUBx.css">
+  </head>
+  <body>
+    <p id="legacy-browser" class="legacy-browser" role="alert" hidden>这个浏览器的版本太旧，没有办法运行文件工作台。iPhone 与 iPad 请更新到 iOS 16.4 以上，电脑请把 Safari、Chrome、Firefox 更新到最新版。</p>
+    <div id="app"><div class="frame static-page"><h1>寄放文件</h1><p>对方不会同时在线时，把加密过的文件寄放在社区的 Send，生成一个链接，对方之后再下载。</p><h2>使用方法</h2><ol><li>按「选择文件」把文件放进暂存区，选好加密的方式、可以下载的次数与保存的时间。</li><li>按「寄放文件」，加密过的文件会交给社区的 Send 保管。</li><li>把链接传给对方，密语用另一个渠道告诉对方。对方下载之后，用「解密」打开。</li></ol><h2>安全地发送</h2><p>加密之后再发送，只有对方能打开。</p><ul><li><a href="/gears/zh-cn/encrypt/">加密</a><br>只给对方看的文件</li><li><a href="/gears/zh-cn/decrypt/">解密</a><br>打开收到的 .age 文件</li><li><a href="/gears/zh-cn/text-crypt/">加密文本</a><br>只给对方看的一段消息</li><li><a href="/gears/zh-cn/nearby/">面对面传送</a><br>当面把文件传给对方</li><li><a href="/gears/zh-cn/remote/">远程传送</a><br>把文件交给不在身边的人</li><li><a href="/gears/zh-cn/age-keygen/">age 密钥生成器</a><br>让别人加密文件给你</li><li><a href="/gears/zh-cn/passphrase/">密语与密码生成器</a><br>好记又够强的密语</li><li><a href="/gears/zh-cn/qrcode/">QR code 生成器</a><br>网址、Wi-Fi 密码、联系信息</li></ul><p><a href="/gears/zh-cn/">回到桌面</a></p></div></div>
+    <noscript>文件工作台需要 JavaScript 才能在你的浏览器里处理文件。请在浏览器的设置里开启 JavaScript，Tor Browser 请把安全级别调回「标准」。</noscript>
+    <script src="/gears/legacy-check.js"></script>
+  </body>
+</html>

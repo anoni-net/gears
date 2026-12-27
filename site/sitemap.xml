@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://anoni.net/gears/</loc>
-    <lastmod>2026-12-03</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/" />
@@ -10,7 +10,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/zh-cn/</loc>
-    <lastmod>2026-12-03</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/" />
@@ -18,7 +18,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/en/</loc>
-    <lastmod>2026-12-03</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/" />
@@ -122,7 +122,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/encrypt/</loc>
-    <lastmod>2026-12-03</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/encrypt/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/encrypt/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/encrypt/" />
@@ -130,7 +130,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/zh-cn/encrypt/</loc>
-    <lastmod>2026-12-03</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/encrypt/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/encrypt/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/encrypt/" />
@@ -138,7 +138,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/en/encrypt/</loc>
-    <lastmod>2026-12-03</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/encrypt/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/encrypt/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/encrypt/" />
@@ -146,7 +146,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/decrypt/</loc>
-    <lastmod>2026-12-03</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/decrypt/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/decrypt/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/decrypt/" />
@@ -154,7 +154,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/zh-cn/decrypt/</loc>
-    <lastmod>2026-12-03</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/decrypt/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/decrypt/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/decrypt/" />
@@ -162,7 +162,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/en/decrypt/</loc>
-    <lastmod>2026-12-03</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/decrypt/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/decrypt/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/decrypt/" />
@@ -290,7 +290,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/qrcode/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/qrcode/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/qrcode/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/qrcode/" />
@@ -298,7 +298,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/zh-cn/qrcode/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/qrcode/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/qrcode/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/qrcode/" />
@@ -306,7 +306,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/en/qrcode/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/qrcode/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/qrcode/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/qrcode/" />
@@ -362,7 +362,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/passphrase/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/passphrase/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/passphrase/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/passphrase/" />
@@ -370,7 +370,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/zh-cn/passphrase/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/passphrase/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/passphrase/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/passphrase/" />
@@ -378,7 +378,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/en/passphrase/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/passphrase/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/passphrase/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/passphrase/" />
@@ -386,7 +386,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/age-keygen/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/age-keygen/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/age-keygen/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/age-keygen/" />
@@ -394,7 +394,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/zh-cn/age-keygen/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/age-keygen/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/age-keygen/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/age-keygen/" />
@@ -402,7 +402,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/en/age-keygen/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/age-keygen/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/age-keygen/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/age-keygen/" />
@@ -410,7 +410,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/text-crypt/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/text-crypt/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/text-crypt/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/text-crypt/" />
@@ -418,7 +418,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/zh-cn/text-crypt/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/text-crypt/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/text-crypt/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/text-crypt/" />
@@ -426,7 +426,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/en/text-crypt/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/text-crypt/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/text-crypt/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/text-crypt/" />
@@ -530,7 +530,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/nearby/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/nearby/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/nearby/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/nearby/" />
@@ -538,7 +538,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/zh-cn/nearby/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/nearby/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/nearby/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/nearby/" />
@@ -546,7 +546,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/en/nearby/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/nearby/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/nearby/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/nearby/" />
@@ -554,7 +554,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/remote/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/remote/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/remote/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/remote/" />
@@ -562,7 +562,7 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/zh-cn/remote/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/remote/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/remote/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/remote/" />
@@ -570,11 +570,35 @@
   </url>
   <url>
     <loc>https://anoni.net/gears/en/remote/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/remote/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/remote/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/remote/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://anoni.net/gears/remote/" />
+  </url>
+  <url>
+    <loc>https://anoni.net/gears/drop-off/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/drop-off/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/drop-off/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/drop-off/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://anoni.net/gears/drop-off/" />
+  </url>
+  <url>
+    <loc>https://anoni.net/gears/zh-cn/drop-off/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/drop-off/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/drop-off/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/drop-off/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://anoni.net/gears/drop-off/" />
+  </url>
+  <url>
+    <loc>https://anoni.net/gears/en/drop-off/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://anoni.net/gears/drop-off/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://anoni.net/gears/zh-cn/drop-off/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anoni.net/gears/en/drop-off/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://anoni.net/gears/drop-off/" />
   </url>
   <url>
     <loc>https://anoni.net/gears/about/</loc>
