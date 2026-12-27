@@ -31,7 +31,8 @@ const OWNERS: Record<string, string[]> = {
   blend: ["BlendEditor.tsx"],
   printDots: ["PrintDotsEditor.tsx"],
   pdfPages: ["PdfPagesEditor.tsx"],
-  frames: ["VideoFramesEditor.tsx"],
+  // 只有截圖時的說明在還沒選檔案的畫面
+  frames: ["VideoFramesEditor.tsx", "ScreenshotHelp.tsx"],
   heic: ["HeicConvert.tsx"],
   docCheck: ["DocCheckEditor.tsx"],
   // 查證也讀 .eml，匯出的紀錄寫出同樣的寄件驗證結果

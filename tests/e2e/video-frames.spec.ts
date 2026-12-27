@@ -103,3 +103,17 @@ test("瀏覽器播放不了的檔案說明原因", async ({ page }) => {
   await page.getByTestId("file-input").setInputFiles({ name: "broken.mp4", mimeType: "video/mp4", buffer: broken });
   await expect(page.getByTestId("frames-status")).toContainText("沒有辦法播放這部影片", { timeout: 40_000 });
 });
+
+test("還沒選影片時說明只有截圖怎麼找出處，按鈕打開遮蔽，選了影片之後不顯示", async ({ page }) => {
+  await page.goto("./zh-cn/video-frames/");
+  const help = page.getByTestId("screenshot-help");
+  await expect(help.getByRole("heading", { name: "只有截图，没有视频文件？" })).toBeVisible();
+  await expect(help.getByRole("listitem")).toHaveCount(3);
+  // 只寫做法，不連到任何搜尋服務
+  await expect(help.getByRole("link")).toHaveCount(0);
+  // 其他工具沒有這一段
+  await help.getByRole("button", { name: "遮蔽这张截图" }).click();
+  await expect(page).toHaveURL(/\/zh-cn\/redact\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("遮蔽");
+  await expect(help).toHaveCount(0);
+});
