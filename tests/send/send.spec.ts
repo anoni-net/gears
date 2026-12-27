@@ -1,6 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { decrypt, encrypt } from "../../src/tools/age/index.ts";
+import { readZip } from "../../src/core/zip.ts";
 import { DropError, dropLink, dropOff } from "../../src/tools/drop-off/upload.ts";
 
 const SITE = "http://localhost:1443/";
@@ -44,4 +45,24 @@ test("超過 Send 的上限時說明太大，效期超過上限時說明被拒�
   const code = (p: Promise<unknown>) => p.then(() => "ok", (e: DropError) => e.code);
   expect(await code(dropOff(new Blob([pattern(1_200_000)]), "big.bin", options))).toBe("too-large");
   expect(await code(dropOff(new Blob([pattern(10)]), "a.bin", { ...options, seconds: 30 * 86400 }))).toBe("rejected");
+});
+
+test("從 Gears 的畫面寄放兩個檔案，在 Send 下載之後用密語解密，是裝著兩個檔案的 zip", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.goto("http://localhost:4178/drop-off/");
+  await page.getByTestId("transfer-input").setInputFiles([
+    { name: "名單.csv", mimeType: "text/csv", buffer: Buffer.from("姓名,電話") },
+    { name: "筆記.txt", mimeType: "text/plain", buffer: Buffer.from("筆記的內容") },
+  ]);
+  await page.getByRole("textbox", { name: "密語" }).fill("correct horse battery");
+  await page.locator(".drop-off").getByRole("button", { name: "寄放檔案", exact: true }).click();
+  const link = await page.getByTestId("drop-off-link").inputValue();
+  // CSP 擋下連線時會在主控台留下錯誤
+  expect(errors).toEqual([]);
+
+  const got = await download(page, link.replace(/^http:\/\/send\.[a-z2-7]{56}\.onion\//, SITE));
+  expect(got.name).toBe("gears.zip.age");
+  const zip = readZip(await decrypt(got.data, "correct horse battery"));
+  expect(zip.entries.map((e) => e.name)).toEqual(["gears-1.csv", "gears-2.txt"]);
 });

@@ -48,9 +48,12 @@ const policy = (connect: string, extra: string[] = []) => [
 ].join("; ");
 
 // 頁面的 meta 標籤只允許自己的網域，加上使用統計的送出網址（社群自架的 Umami，見 src/ui/analytics.ts）
-// 與建議與回饋的送出網址（社群自架的表單伺服器，見 src/feedback.ts，onion 版送到 onion 的表單伺服器）
+// 、建議與回饋的送出網址（社群自架的表單伺服器，見 src/feedback.ts，onion 版送到 onion 的表單伺服器）
 const FEEDBACK_ENDPOINT = ONION ? FEEDBACK_ENDPOINT_ONION : FEEDBACK_ENDPOINT_CLEARNET;
-const CSP = policy(ONION ? `'self' ${FEEDBACK_ENDPOINT}` : `'self' ${ANALYTICS_ENDPOINT} ${FEEDBACK_ENDPOINT}`);
+// 寄放檔案的上傳端點（社群的 Send，見 src/ui/DropOffTool.tsx），只開這一個路徑。Node 裡沒有 __GEARS_ONION__，
+// src/site.ts 的 SEND_ENDPOINT 在這裡一律是 clearnet 的，所以依建置目標另外組
+const SEND_ENDPOINT = ONION ? `ws://send.${ONION_HOST}/api/ws` : "wss://send.anoni.net/api/ws";
+const CSP = policy(ONION ? `'self' ${FEEDBACK_ENDPOINT} ${SEND_ENDPOINT}` : `'self' ${ANALYTICS_ENDPOINT} ${FEEDBACK_ENDPOINT} ${SEND_ENDPOINT}`);
 
 // 伺服器用標頭送的 CSP 多開兩個地方，給逐字稿的 Worker 下載別的網域的模型（見
 // src/core/models.ts）。Worker 只吃標頭的 CSP。頁面同時有標頭與 meta 標籤時兩者
@@ -68,6 +71,7 @@ const HEADER_CSP = policy(
     "'self'",
     ...(ONION ? [] : [ANALYTICS_ENDPOINT]),
     FEEDBACK_ENDPOINT,
+    SEND_ENDPOINT,
     ...Object.values(whisper)
       .filter((m) => m.host === "hf")
       .map((m) => `https://huggingface.co/${m.repo}/resolve/${m.revision}/`),

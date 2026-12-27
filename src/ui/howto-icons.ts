@@ -17,6 +17,7 @@ export const HOWTO_ICONS: Record<string, readonly [IconName, IconName, IconName]
   "text-crypt": ["content-paste", "message-lock-outline", "content-copy"],
   nearby: ["wifi", "qrcode-scan", "cellphone-link"],
   remote: ["file-upload-outline", "link-variant", "send-lock-outline"],
+  "drop-off": ["file-upload-outline", "package-up", "link-variant"],
   "age-keygen": ["key-plus", "share-variant-outline", "download-outline"],
   passphrase: ["format-list-checks", "dice-multiple-outline", "content-copy"],
   qrcode: ["format-list-checks", "qrcode", "download-outline"],

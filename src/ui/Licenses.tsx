@@ -34,6 +34,7 @@ const GROUPS: { id: string; entries: Entry[] }[] = [
       { id: "pdf-lib", url: fileUrl("pdf-lib") },
       { id: "libheif", url: fileUrl("libheif") },
       { id: "zxing", url: fileUrl("zxing") },
+      { id: "send", url: fileUrl("send") },
     ],
   },
   {

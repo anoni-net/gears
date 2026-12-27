@@ -52,6 +52,8 @@ export const createTools: CreateTool[] = [
   { id: "nearby", output: "file", tray: true },
   // 遠端傳送：對方不在身邊時，經過社群的轉送服務傳暫存區的檔案，兩端之間加密，收到的檔案放進暫存區
   { id: "remote", output: "file", tray: true },
+  // 寄放檔案：對方不會同時在線上時，把加密過的檔案交給社群的 Send 保管，產生連結讓對方之後下載
+  { id: "drop-off", output: "text", tray: true },
 ];
 
 export const toolIds = [...fileTools, ...editorTools, ...createTools].map((t) => t.id);

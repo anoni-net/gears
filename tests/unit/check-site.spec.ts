@@ -52,4 +52,7 @@ test("onion 版連到 clearnet 的 anoni.net 時列出來，授權說明的文�
   expect(clearnetRefs(leaky)).toEqual(["assets/Tool-A.js：https://aa.anoni.net"]);
   const send = site({ ...ok, "assets/RemoteTool-A.js": 'href:"https://send.anoni.net/"' });
   expect(clearnetRefs(send)).toEqual(["assets/RemoteTool-A.js：https://send.anoni.net"]);
+  // 寄放檔案的上傳端點是 WebSocket，頁面的 CSP 裡也會寫到
+  const upload = site({ ...ok, "assets/DropOffTool-A.js": 'new WebSocket("wss://send.anoni.net/api/ws")' });
+  expect(clearnetRefs(upload)).toEqual(["assets/DropOffTool-A.js：wss://send.anoni.net"]);
 });

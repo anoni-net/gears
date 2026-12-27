@@ -16,7 +16,7 @@ import { RemoteSession, type SessionState } from "../tools/remote/session.ts";
 import { track, trackFail } from "./analytics.ts";
 import { useTray } from "./hooks.ts";
 import { Icon } from "./Icon.tsx";
-import { EmptyTrayPicker, SendHint, size, useOutgoing, useWakeLock } from "./transfer-ui.tsx";
+import { DropOffHint, EmptyTrayPicker, size, useOutgoing, useWakeLock } from "./transfer-ui.tsx";
 import type { CreateToolProps } from "./types.ts";
 import { useWorking } from "./working.ts";
 import { ProgressBar } from "./ProgressBar.tsx";
@@ -593,7 +593,7 @@ export function RemoteTool(_props: CreateToolProps) {
       <>
         {out.picker}
         {privacy}
-        <SendHint />
+        <DropOffHint />
       </>
     );
     actions = (

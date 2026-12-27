@@ -28,6 +28,7 @@ const ICONS: Record<string, { icon: IconName; tags?: TagId[] }> = {
   "video-frames": { icon: "movie-search-outline" },
   nearby: { icon: "cellphone-link", tags: ["camera"] },
   remote: { icon: "send-lock-outline", tags: ["camera", "server"] },
+  "drop-off": { icon: "package-up", tags: ["server"] },
 };
 
 // 桌面的工具依讀者的目的分組（2026-10-16 起）。原本依操作方式分成「處理檔案」與「從空白開始」，
@@ -35,7 +36,7 @@ const ICONS: Record<string, { icon: IconName; tags?: TagId[] }> = {
 // tests/unit/tool-meta.spec.ts 會檢查
 export const TOOL_GROUPS = [
   { id: "handover", tools: ["strip-metadata", "blend", "redact", "print-dots", "writing-style", "heic-to-jpeg", "pdf-pages", "transcribe"] },
-  { id: "send", tools: ["encrypt", "decrypt", "text-crypt", "nearby", "remote", "age-keygen", "passphrase", "qrcode"] },
+  { id: "send", tools: ["encrypt", "decrypt", "text-crypt", "nearby", "remote", "drop-off", "age-keygen", "passphrase", "qrcode"] },
   { id: "check", tools: ["verify", "video-frames", "doc-check", "email-check", "software-verify", "url-check", "qr-read"] },
 ] as const;
 

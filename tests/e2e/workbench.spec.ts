@@ -118,12 +118,12 @@ test("桌面的圖示標籤：卡片上的圖示帶著補充說明，最下方�
   await expect(page.getByRole("link", { name: /^網址檢查 開源本機模型：從截圖讀出網址時用到/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /^查證檔案 開源本機模型：比對裁切、加字之後的相近圖片時用到/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /^寫作習慣檢查 開源本機模型：找人名、地址與單位時用到/ })).toBeVisible();
-  await expect(page.locator(".tool-rows .tool-tag")).toHaveCount(9);
+  await expect(page.locator(".tool-rows .tool-tag")).toHaveCount(10);
 
   const legend = page.getByTestId("tag-legend");
   await expect(legend.locator("dt")).toHaveText(["開源本機模型", "相機", "經過伺服器"]);
   // 經過伺服器的說明連到遠端傳送的伺服器說明頁
-  await expect(legend.getByRole("link", { name: "遠端傳送的伺服器" })).toHaveAttribute("href", "/gears/remote-server/");
+  await expect(legend.getByRole("link", { name: "隱私說明" })).toHaveAttribute("href", "/gears/privacy/");
   await expect(page.getByRole("img", { name: "經過伺服器：加密之後經過社群的轉送服務" })).toBeVisible();
   await expect(legend).toContainText("模型第一次使用時才下載");
   await expect(legend).toContainText("瀏覽器會先詢問是否允許");

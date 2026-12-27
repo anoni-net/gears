@@ -1,9 +1,9 @@
-// 面對面傳送與遠端傳送共用的畫面：選要送出的檔案、介紹 Send、檔案大小、傳送時不讓螢幕關掉。
+// 面對面傳送與遠端傳送共用的畫面：選要送出的檔案、介紹寄放檔案、檔案大小、傳送時不讓螢幕關掉。
 
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { TrayFile, TrayState } from "../core/tray.ts";
 import { t } from "../i18n/index.ts";
-import { IS_ONION, SEND_URL } from "../site.ts";
+import { navigate, onRouteClick, routeUrl } from "../router.ts";
 import { tray } from "../state.ts";
 import { Icon } from "./Icon.tsx";
 import { outputName } from "./output-name.ts";
@@ -37,14 +37,13 @@ export function EmptyTrayPicker({ note }: { note: string }) {
   );
 }
 
-// 兩種傳送都要兩端同時在線，對方不會同時開著頁面時改用社群的 Send。保存期限與次數由 Send 的畫面說明。
-// 從 onion 版寄放時，Send 給的下載連結也是 onion 網址，先寫明對方要用 Tor Browser
-export function SendHint() {
+// 兩種傳送都要兩端同時在線，對方不會同時開著頁面時改用寄放檔案。暫存區的檔案換工具之後還在
+export function DropOffHint() {
   return (
-    <p class="hint" data-testid="send-hint">
-      {t(IS_ONION ? "transfer.send.onion" : "transfer.send.note")}{" "}
-      <a href={SEND_URL} target="_blank" rel="noopener" data-testid="send-hint-link">
-        {t("transfer.send.link")}
+    <p class="hint" data-testid="drop-off-hint">
+      {t("transfer.dropOff.note")}{" "}
+      <a href={routeUrl("drop-off")} onClick={(e) => onRouteClick(e, () => navigate("drop-off"))}>
+        {t("transfer.dropOff.link")}
       </a>
     </p>
   );

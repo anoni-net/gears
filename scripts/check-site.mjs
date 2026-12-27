@@ -6,7 +6,8 @@
 // 匯入的 ./檔名 與 "assets/檔名"。少了任何一個就列出來，結束碼 1。
 //
 // 加上 --onion 時另外檢查 onion 版沒有連到 clearnet 的 anoni.net：頁面、程式、樣式與 manifest
-// 裡不能出現 https://anoni.net、aa.anoni.net（使用統計）、assets.anoni.net（社群的檔案伺服器）。
+// 裡不能出現 https://anoni.net、aa.anoni.net（使用統計）、assets.anoni.net（社群的檔案伺服器），以及
+// send.anoni.net 的下載連結與 wss:// 的上傳端點（寄放檔案）。
 // 授權說明的文字檔（.txt）會寫到檔案的出處，不算。
 //
 // 2026-10-17 的部署是這樣壞掉的：頁面與 sw.js 只換了雜湊、大小不變，rsync 判斷沒變
@@ -62,7 +63,7 @@ export function missingFiles(site, base = "/gears/") {
   return [...missing].sort();
 }
 
-const CLEARNET = /https:\/\/(?:(?:aa|assets|send)\.)?anoni\.net\b/;
+const CLEARNET = /(?:https|wss):\/\/(?:(?:aa|assets|send)\.)?anoni\.net\b/;
 
 export function clearnetRefs(site) {
   const found = [];
