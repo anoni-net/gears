@@ -3,6 +3,10 @@ import { createHash } from "node:crypto";
 import { type AddressInfo } from "node:net";
 import { type WebSocket as ServerSocket, WebSocketServer } from "ws";
 import { sealFile, sealInfo, sealedSize, toBase64Url, verifierOf } from "../../src/tools/drop-off/send-crypto.ts";
+import { MAX_TOTAL, pack, uniqueNames } from "../../src/tools/drop-off/pack.ts";
+import { entryData, readZip } from "../../src/core/zip.ts";
+import { LARGE_FILE } from "../../src/core/tool.ts";
+import { encryptChecked } from "../../src/tools/age/index.ts";
 import { DropError, type DropOptions, dropLink, dropOff } from "../../src/tools/drop-off/upload.ts";
 
 // 金鑰與 salt 是 RFC 8188 3.1 節的範例，Send 自己的測試用的也是這一組。對照值由 anoni-net/send f64df62d 的
@@ -168,4 +172,24 @@ test("取消時關掉連線，還沒開始就取消時不連線", async () => {
 
 test("連不上時說明是連線的問題", async () => {
   expect(await codeOf(dropOff(file(10), "a", { endpoint: "ws://127.0.0.1:1/api/ws", downloads: 1, seconds: 60 }))).toBe("connect");
+});
+
+test("一個檔案直接交出去，兩個以上包成一個 zip，內容不變、同名的檔案不會互相蓋掉", async () => {
+  const one = { name: "gears-1.jpg", blob: file(10) };
+  expect(await pack([one])).toBe(one);
+  const packed = await pack([{ name: "筆記.txt", blob: file(10) }, { name: "筆記.txt", blob: file(20) }, { name: "README", blob: file(5) }]);
+  expect(packed.name).toBe("gears.zip");
+  const zip = new Uint8Array(await packed.blob.arrayBuffer());
+  const { entries } = readZip(zip);
+  expect(entries.map((e) => e.name)).toEqual(["筆記.txt", "筆記-2.txt", "README"]);
+  expect(await entryData(zip, entries[1]!)).toEqual(pattern(20));
+  expect(uniqueNames(["a.txt", "A.txt", "a-2.txt", ".env", ".env"])).toEqual(["a.txt", "A-2.txt", "a-2-2.txt", ".env", ".env-2"]);
+});
+
+test("合計的上限留了空間，加密之後仍然是 Gears 可以解密的大小", async () => {
+  // 額外的大小：每 64 KB 多 16 個位元組，加上檔頭
+  const sealed = await encryptChecked(pattern(300_000), { passphrase: "correct horse battery", armored: false, scryptLogN: 10 });
+  const perBlock = 16;
+  const header = sealed.length - 300_000 - Math.ceil(300_000 / 65536) * perBlock;
+  expect(MAX_TOTAL + Math.ceil(MAX_TOTAL / 65536) * perBlock + header + 64 * 1024).toBeLessThan(LARGE_FILE);
 });

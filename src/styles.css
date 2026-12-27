@@ -3805,6 +3805,17 @@ footer .languages a {
   padding-left: var(--sp-5);
 }
 
+/* 寄放檔案（src/ui/DropOffTool.tsx）：選項、連結與密語各自成一塊，之間的距離一致 */
+.drop-off {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-4);
+}
+
+.drop-off > * {
+  margin: 0;
+}
+
 /* 遠端傳送：分享連結與經過伺服器的說明（src/ui/RemoteTool.tsx） */
 .remote-link label {
   display: block;

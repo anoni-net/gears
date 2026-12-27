@@ -72,6 +72,16 @@ export async function encrypt(data: Uint8Array, opts: EncryptOptions): Promise<U
   return opts.armored ? new TextEncoder().encode(armor.encode(out)) : out;
 }
 
+// 用密語加密時，完成後用同一組密語解密一次，確認解得回來才交出去。加密檔案與寄放檔案共用
+export async function encryptChecked(data: Uint8Array, opts: EncryptOptions): Promise<Uint8Array> {
+  const out = await encrypt(data, opts);
+  if (opts.passphrase) {
+    const back = await decrypt(out, opts.passphrase);
+    if (back.length !== data.length || back.some((b, i) => b !== data[i])) throw new Error("verify");
+  }
+  return out;
+}
+
 // key 是密語，或 AGE-SECRET-KEY- 開頭的私鑰（可以多把，一行一把）。後量子的私鑰是
 // AGE-SECRET-KEY-PQ-1 開頭，同樣交給 typage 的 addIdentity
 export async function decrypt(data: Uint8Array, key: string): Promise<Uint8Array> {

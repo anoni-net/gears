@@ -28,6 +28,7 @@ export const NEXT_ACTIONS = {
   send: [
     { tool: "nearby", kind: "create" },
     { tool: "remote", kind: "create" },
+    { tool: "drop-off", kind: "create" },
   ],
   "decrypt-check": [editor("doc-check")],
   "decrypt-save": [],

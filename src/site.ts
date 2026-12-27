@@ -6,9 +6,10 @@ export const ONION_HOST = "anoninetru5tflukgfaehun7q6khowgmymcff3gtk5oyesqazhmfx
 
 export const IS_ONION = typeof __GEARS_ONION__ !== "undefined" && __GEARS_ONION__;
 
-// 對方不會同時開著頁面時，遠端傳送與面對面傳送的畫面介紹社群的 Send（anoni-net/gears#273）。
-// onion 版連到 Send 的 onion 版，讀者不必離開 Tor 網路
+// 社群的 Send，寄放檔案（src/ui/DropOffTool.tsx）用它組下載連結。onion 版用 Send 的 onion 版，讀者不必離開 Tor 網路
 export const SEND_URL = IS_ONION ? `http://send.${ONION_HOST}/` : "https://send.anoni.net/";
+// 上傳的端點，CSP 只開這一個路徑（vite.config.ts）
+export const SEND_ENDPOINT = IS_ONION ? `ws://send.${ONION_HOST}/api/ws` : "wss://send.anoni.net/api/ws";
 
 // 頁尾連回社群首頁。onion 版連到 onion 的首頁
 export const COMMUNITY_URL = IS_ONION ? `http://${ONION_HOST}/` : "https://anoni.net/";

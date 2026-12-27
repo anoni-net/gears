@@ -55,6 +55,7 @@ const OWNERS: Record<string, string[]> = {
   software: ["SoftwareVerifyTool.tsx"],
   nearby: ["NearbyTool.tsx"],
   remote: ["RemoteTool.tsx"],
+  dropOff: ["DropOffTool.tsx"],
   // age 是加密的格式，加密、解密、加密文字與金鑰產生器共用
   age: ["AgeEditors.tsx", "AgeKeyFields.tsx", "KeygenTool.tsx", "TextCryptTool.tsx"],
 };

@@ -22,7 +22,7 @@ import {
   rtcAvailable,
 } from "./nearby.ts";
 import { decodeQrFromVideo } from "./qr-scan.ts";
-import { EmptyTrayPicker, SendHint, size, useOutgoing, useWakeLock } from "./transfer-ui.tsx";
+import { DropOffHint, EmptyTrayPicker, size, useOutgoing, useWakeLock } from "./transfer-ui.tsx";
 import type { CreateToolProps } from "./types.ts";
 import { useWorking } from "./working.ts";
 import { PrivacyLink } from "./PrivacyLink.tsx";
@@ -304,7 +304,7 @@ export function NearbyTool(_props: CreateToolProps) {
         <p class="error" role="alert">
           {t("nearby.noRtc")}
         </p>
-        <SendHint />
+        <DropOffHint />
       </div>
     );
   }

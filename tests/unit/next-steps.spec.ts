@@ -63,8 +63,8 @@ test("已經加密過的不再建議加密", () => {
 
 test("加密之後：用密語時提醒用另一個管道告訴對方，用公鑰時提醒確認公鑰，接著是交給對方的方式", () => {
   const passphrase: Report = { removed: [], kept: [], notes: [{ code: "age-passphrase" }] };
-  expect(keys(file("jpeg", [{ tool: "encrypt", format: "age", report: passphrase }]))).toEqual(["encrypt-passphrase", "send:nearby+remote"]);
-  expect(keys(file("jpeg", [{ tool: "encrypt", format: "age", report: { removed: [], kept: [] } }]))).toEqual(["encrypt-key", "send:nearby+remote"]);
+  expect(keys(file("jpeg", [{ tool: "encrypt", format: "age", report: passphrase }]))).toEqual(["encrypt-passphrase", "send:nearby+remote+drop-off"]);
+  expect(keys(file("jpeg", [{ tool: "encrypt", format: "age", report: { removed: [], kept: [] } }]))).toEqual(["encrypt-key", "send:nearby+remote+drop-off"]);
 });
 
 test("解密之後：文件可以先做開啟前檢查，提醒關掉分頁就清空", () => {

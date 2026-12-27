@@ -1,14 +1,14 @@
 import { useState } from "preact/hooks";
 import type { Report } from "../core/tool.ts";
 import { t } from "../i18n/index.ts";
-import { decrypt, encrypt, keysAvailable } from "../tools/age/index.ts";
+import { decrypt, encryptChecked, keysAvailable } from "../tools/age/index.ts";
 import { useAgeKey } from "./AgeKeyFields.tsx";
 import { trackFail } from "./analytics.ts";
 import type { FileEditorProps } from "./types.ts";
 import { useWorking } from "./working.ts";
 import { Missing } from "./Missing.tsx";
 
-// 加密任何檔案。用密語加密時，完成後用同一組密語解密一次，確認解得回來才交出去。
+// 加密任何檔案，用密語加密時會解回來比對一次（encryptChecked）
 export function EncryptEditor({ blob, onDone, onCancel }: FileEditorProps) {
   const { key, fields, missing } = useAgeKey();
   const [armored, setArmored] = useState(false);
@@ -20,11 +20,7 @@ export function EncryptEditor({ blob, onDone, onCancel }: FileEditorProps) {
     setStatus("working");
     try {
       const data = new Uint8Array(await blob.arrayBuffer());
-      const out = await encrypt(data, { ...key, armored });
-      if ("passphrase" in key) {
-        const back = await decrypt(out, key.passphrase);
-        if (back.length !== data.length || back.some((b, i) => b !== data[i])) throw new Error("verify");
-      }
+      const out = await encryptChecked(data, { ...key, armored });
       const notes: Report["notes"] = [
         "passphrase" in key ? { code: "age-passphrase" } : { code: "age-recipients", count: key.recipients.length },
       ];

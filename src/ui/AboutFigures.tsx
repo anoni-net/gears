@@ -4,7 +4,7 @@ import type { IconName } from "./icon-paths.ts";
 
 // 設計原則頁的三張示意圖（src/ui/AboutPage.tsx）。圖形是放大的 MDI 圖示、外框與箭頭，標籤是一般的文字，
 // 三個語系各自換行，深淺色跟著 CSS 變數。整句的說明放在 figcaption，圖裡不放 h2、h3，不進左欄的本頁目錄。
-// 內容跟頁面的文字一致：伺服器經手的只寫跟檔案有關的兩件事（存取紀錄另外寫在說明），
+// 內容跟頁面的文字一致：伺服器經手的只寫跟檔案有關的三件事，遠端傳送與寄放檔案放在同一格（存取紀錄另外寫在說明），
 // SHA-256 照 about.models.open.3 寫比對的時機，確認流程停在「套用」，不說成每個工具都會留下新版本
 
 function Node({ icon, title, note, tone }: { icon: IconName; title: string; note?: string; tone?: "accent" | "danger" }) {
@@ -27,7 +27,7 @@ const Arrow = () => (
   </span>
 );
 
-// 總覽：兩層設計與裝置的邊界。檔案、工具與模型都在分頁裡，跟檔案有關、會經過伺服器的只有模型下載與遠端傳送的密文
+// 總覽：兩層設計與裝置的邊界。檔案、工具與模型都在分頁裡，跟檔案有關、會經過伺服器的只有模型下載，以及遠端傳送與寄放檔案的密文
 export function LayersFigure() {
   return (
     <figure class="about-fig" data-testid="about-fig-layers">

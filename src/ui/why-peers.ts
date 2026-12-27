@@ -27,6 +27,7 @@ export const BUILT_ON: readonly { id: string; section: BuiltSection; names: Peer
   { id: "libheif", section: "code", names: [{ name: "libheif", url: "https://github.com/strukturag/libheif" }, { name: "libde265", url: "https://github.com/strukturag/libde265" }] },
   { id: "barcode", section: "code", names: [{ name: "ZXing-C++", url: "https://github.com/zxing-cpp/zxing-cpp" }, { name: "jsQR", url: "https://github.com/cozmo/jsQR" }] },
   { id: "crypto", section: "code", names: [{ name: "typage", url: "https://github.com/FiloSottile/typage" }, { name: "noble", url: "https://paulmillr.com/noble/" }] },
+  { id: "send", section: "code", names: [{ name: "Send", url: "https://github.com/anoni-net/send" }] },
   { id: "openpgpjs", section: "code", names: [{ name: "OpenPGP.js", url: "https://openpgpjs.org/" }] },
   { id: "c2pars", section: "code", names: [{ name: "c2pa-rs", url: "https://github.com/contentauth/c2pa-rs" }] },
   { id: "pkijs", section: "code", names: [{ name: "PKI.js", url: "https://github.com/PeculiarVentures/PKI.js" }] },

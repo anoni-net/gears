@@ -29,6 +29,7 @@ Gears 處理要交出去的檔案：清除照片與文件的中繼資料、遮�
 - 用密語或 age 公鑰加密任何檔案或一段文字，以及解密，也可以產生自己的 age 金鑰
 - 面對面傳送：兩台裝置連上同一個 Wi-Fi 或手機熱點，互掃 QR code 配對，用 WebRTC 直接傳暫存區的檔案，不經過任何伺服器
 - 遠端傳送：產生一個連結交給不在身邊的人，傳送暫存區的檔案，連上之後也能互傳文字訊息、視訊通話。內容在兩端之間加密，經過社群的中繼伺服器或 Cloudflare 的 TURN 中繼，各自經過哪裡寫在[伺服器說明](https://anoni.net/gears/remote-server/)，onion 版不提供視訊通話
+- 寄放檔案：對方不會同時在線上時，把檔案加密之後寄放在社群的 [Send](https://send.anoni.net/)，產生下載連結交給對方，可以選擇下載的次數與保存的時間，最長 7 天，一次最多 255 MB
 - 網址檢查：比對 165 反詐騙的停止解析清單、標出真正的網域、清除追蹤碼
 - QR code 的產生與讀取：文字、Wi-Fi、聯絡資料、活動、位置、Email、電話與簡訊，讀取時拆成欄位，也讀得出登機證、商品條碼、台灣的電子發票、Tor bridge、VPN 設定與付款碼，有風險的另外提醒
 - 密語與密碼產生器
@@ -99,6 +100,7 @@ Tools in the first version:
 - Encrypt any file or a piece of text with a passphrase or an age public key, decrypt, and generate your own age key
 - Nearby transfer: pair two devices on the same Wi-Fi or phone hotspot by scanning each other's QR code, and send files from the tray directly over WebRTC, without going through any server
 - Remote transfer: create a link for someone who isn't with you and send the files in your tray, then exchange text messages or make a video call once connected. Everything is encrypted between the two ends and passes through the community's relay server or Cloudflare's TURN relay; the [server page](https://anoni.net/gears/en/remote-server/) says what goes where. The onion version has no video calls
+- Drop off files: when the other person won't be online at the same time, encrypt files, leave them with the community's [Send](https://send.anoni.net/) and share a download link. Choose how many downloads and how long to keep them, up to 7 days and 255 MB at a time
 - Check a link against Taiwan's 165 anti-fraud blocklist, show the real domain, and remove tracking parameters
 - Generate and read QR codes: text, Wi-Fi, contacts, events, locations, email, phone and SMS. Scanned codes are broken into fields, including boarding passes, product barcodes, Taiwan e-invoices, Tor bridges, VPN settings and payment codes, with warnings where sharing or scanning carries a risk
 - Generate passphrases and passwords

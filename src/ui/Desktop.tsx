@@ -106,11 +106,11 @@ export function Desktop({ onTask }: Props) {
                   </dt>
                   <dd>
                     {tDynamic(`tag.${tag}.desc`)}
-                    {/* 經過伺服器的說明接著連到遠端傳送的伺服器說明頁 */}
+                    {/* 經過伺服器的說明接著連到隱私說明，遠端傳送與寄放檔案各有一段 */}
                     {tag === "server" ? (
                       <>
-                        <a href={routeUrl("remote-server")} onClick={(e) => onRouteClick(e, () => navigate("remote-server"))}>
-                          {t("remote-server.title")}
+                        <a href={routeUrl("privacy")} onClick={(e) => onRouteClick(e, () => navigate("privacy"))}>
+                          {t("privacy.title")}
                         </a>
                         {t("tag.server.end")}
                       </>
