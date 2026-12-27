@@ -8,7 +8,7 @@ services:
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     tmpfs: ["/data"]
   send:
-    image: "ghcr.io/anoni-net/send:5.3.8@sha256:1216ec8d9ba2608a3a6e9356008cd6c138cce0b06ff3bb9a120b8dbb8ef842bb"
+    image: "ghcr.io/anoni-net/send:5.3.9@sha256:17c98e77c1c3885767c814d060df12158235db169f1f8b5d562f6e9a40683a07"
     depends_on: [redis]
     ports: ["127.0.0.1:1443:1234"]
     environment:
