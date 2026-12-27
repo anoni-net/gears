@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' http://form.anoninetru5tflukgfaehun7q6khowgmymcff3gtk5oyesqazhmfxtyd.onion/api/v1/client/cmc9borto0008lj014bq33jqq/responses ws://send.anoninetru5tflukgfaehun7q6khowgmymcff3gtk5oyesqazhmfxtyd.onion/api/ws; worker-src 'self' blob:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="description" content="从视频挑出画面明显不同的几帧存成图片，拿去以图搜图，找出视频原本的出处。截取的图片不带元数据，文件不用上传。" />
+    <meta name="description" content="手边有视频时，自动挑出画面不同的几帧拿去以图搜图，文件不用上传。只有一张截图时，照着三个步骤找出视频原本的出处。" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#e0f4ff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#082b3a" media="(prefers-color-scheme: dark)" />
@@ -21,14 +21,14 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="anoni.net Gears" />
     <meta property="og:title" content="视频截图做以图搜图（关键帧） | Gears 文件工作台" />
-    <meta property="og:description" content="从视频挑出画面明显不同的几帧存成图片，拿去以图搜图，找出视频原本的出处。截取的图片不带元数据，文件不用上传。" />
+    <meta property="og:description" content="手边有视频时，自动挑出画面不同的几帧拿去以图搜图，文件不用上传。只有一张截图时，照着三个步骤找出视频原本的出处。" />
     <meta property="og:url" content="http://gears.anoninetru5tflukgfaehun7q6khowgmymcff3gtk5oyesqazhmfxtyd.onion/zh-cn/video-frames/" />
     <meta property="og:locale" content="zh_CN" />
     <meta property="og:locale:alternate" content="zh_TW" />
     <meta property="og:locale:alternate" content="en_US" />
-    <script type="module" crossorigin src="/assets/index-Cg1XJZh7.js"></script>
+    <script type="module" crossorigin src="/assets/index-C3F6Ywg3.js"></script>
     <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-COiEfhsA.js">
-    <link rel="modulepreload" crossorigin href="/assets/jsxRuntime-DHdjIddb.js">
+    <link rel="modulepreload" crossorigin href="/assets/jsxRuntime-ezO0PfXi.js">
     <link rel="modulepreload" crossorigin href="/assets/tool-Nx96v2Ma.js">
     <link rel="modulepreload" crossorigin href="/assets/zip-C9WPaVQb.js">
     <link rel="modulepreload" crossorigin href="/assets/bytes-B3l63Pop.js">
@@ -43,17 +43,17 @@
     <link rel="modulepreload" crossorigin href="/assets/body-pii-DctlLBJ4.js">
     <link rel="modulepreload" crossorigin href="/assets/models-D0ssO-Cn.js">
     <link rel="modulepreload" crossorigin href="/assets/filename-GfUBUul2.js">
-    <link rel="modulepreload" crossorigin href="/assets/parse-client-BolzhSRy.js">
-    <link rel="modulepreload" crossorigin href="/assets/analytics-CW6v9O-f.js">
+    <link rel="modulepreload" crossorigin href="/assets/parse-client-BluL8p2L.js">
+    <link rel="modulepreload" crossorigin href="/assets/analytics-D9G-o3Mw.js">
     <link rel="modulepreload" crossorigin href="/assets/wasm-DdAUNWSt.js">
     <link rel="modulepreload" crossorigin href="/assets/models-WvOaXnBg.js">
     <link rel="modulepreload" crossorigin href="/assets/canvas-access-DbNX1FoL.js">
-    <link rel="modulepreload" crossorigin href="/assets/image-decode-C8k3G_qU.js">
-    <link rel="stylesheet" crossorigin href="/assets/index-CXG1aUBx.css">
+    <link rel="modulepreload" crossorigin href="/assets/image-decode-Cy2KEgHG.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-BVJzN_g3.css">
   </head>
   <body>
     <p id="legacy-browser" class="legacy-browser" role="alert" hidden>这个浏览器的版本太旧，没有办法运行文件工作台。iPhone 与 iPad 请更新到 iOS 16.4 以上，电脑请把 Safari、Chrome、Firefox 更新到最新版。</p>
-    <div id="app"><div class="frame static-page"><h1>视频的关键帧</h1><p>从收到的视频挑出画面明显不同的几帧存成图片，再用以图搜图（用图片找出网络上相同的图片）找出视频原本的出处。</p><h2>使用方法</h2><ol><li>按「选择文件」，选收到的视频。</li><li>自动挑出画面明显不同的几帧，勾选要留下的，放进暂存区。</li><li>下载这几张图，用 Google 智能镜头、TinEye 这类以图搜图服务找出视频原本的出处。</li></ol><h2>检查收到的</h2><p>收到文件、邮件或链接时，先确认来源是否可信。</p><ul><li><a href="/zh-cn/verify/">查证文件</a><br>收到的照片与文档</li><li><a href="/zh-cn/doc-check/">文档打开前检查</a><br>来路不明的文档</li><li><a href="/zh-cn/email-check/">邮件检查</a><br>可疑的通知邮件</li><li><a href="/zh-cn/software-verify/">下载的软件验证</a><br>下载的 Tor Browser 与 Tails</li><li><a href="/zh-cn/url-check/">网址检查</a><br>可疑的链接</li><li><a href="/zh-cn/qr-read/">QR code 与条码读取</a><br>扫到的链接、付款码与票券</li></ul><p><a href="/zh-cn/">回到桌面</a></p></div></div>
+    <div id="app"><div class="frame static-page"><h1>视频的关键帧</h1><p>从收到的视频挑出画面明显不同的几帧存成图片，再用以图搜图（用图片找出网络上相同的图片）找出视频原本的出处。</p><h2>只有截图，没有视频文件？</h2><p>下面的工具要先有视频文件。手边只有一张截图时，可以直接用截图去搜：</p><ol><li>先裁掉播放按钮、进度条与字幕，只留下视频的画面。</li><li>用手机打开 Google App 或 Chrome，点搜索栏里的相机图标，选这张截图，再拖动选框，圈出招牌、建筑、人物服装这类有特色的部分。圈得小一点，结果会更准。</li><li>从结果里找视频网站或新闻网站的页面，比较发布的日期，越早的越接近原本的出处。找不到时，换同一段视频的另一个画面，或换 Bing、Yandex、TinEye 再试一次。</li></ol><p>以图搜图要把截图上传给该服务。截图里有不相关的人脸、账号或电话时，先用「遮蔽」盖住。</p><h2>使用方法</h2><ol><li>按「选择文件」，选收到的视频。</li><li>自动挑出画面明显不同的几帧，勾选要留下的，放进暂存区。</li><li>下载这几张图，用 Google 智能镜头、TinEye 这类以图搜图服务找出视频原本的出处。</li></ol><h2>检查收到的</h2><p>收到文件、邮件或链接时，先确认来源是否可信。</p><ul><li><a href="/zh-cn/verify/">查证文件</a><br>收到的照片与文档</li><li><a href="/zh-cn/doc-check/">文档打开前检查</a><br>来路不明的文档</li><li><a href="/zh-cn/email-check/">邮件检查</a><br>可疑的通知邮件</li><li><a href="/zh-cn/software-verify/">下载的软件验证</a><br>下载的 Tor Browser 与 Tails</li><li><a href="/zh-cn/url-check/">网址检查</a><br>可疑的链接</li><li><a href="/zh-cn/qr-read/">QR code 与条码读取</a><br>扫到的链接、付款码与票券</li></ul><p><a href="/zh-cn/">回到桌面</a></p></div></div>
     <noscript>文件工作台需要 JavaScript 才能在你的浏览器里处理文件。请在浏览器的设置里开启 JavaScript，Tor Browser 请把安全级别调回「标准」。</noscript>
     <script src="/legacy-check.js"></script>
   </body>
