@@ -66,6 +66,8 @@ async function pickAndAdd(page: Page) {
   await page.getByRole("button", { name: `放進暫存區（${count - 1} 張）` }).click();
   await expect(page.locator(".preview img")).toBeVisible();
   await expect(page.locator("section.tray li").getByText(/^frame-\d+-\d\d\.\d\.jpg$/)).toHaveCount(count - 1);
+  // 挑出來的影格也是圖片，讀者已經有影片，不顯示只有截圖的說明
+  await expect(page.getByTestId("screenshot-help")).toHaveCount(0);
 }
 
 test("H.264 的 MP4：挑出三個場景的畫面，勾選之後加進暫存區", async ({ page }) => {
@@ -116,4 +118,36 @@ test("還沒選影片時說明只有截圖怎麼找出處，按鈕打開遮蔽�
   await expect(page).toHaveURL(/\/zh-cn\/redact\/$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("遮蔽");
   await expect(help).toHaveCount(0);
+});
+
+test("選了圖片時說明留在檔案畫面上，按鈕用那張圖打開遮蔽", async ({ page }) => {
+  await page.goto("./video-frames/");
+  const data = await page.evaluate(async () => {
+    const c = document.createElement("canvas");
+    c.width = 390;
+    c.height = 844;
+    const x = c.getContext("2d")!;
+    x.fillStyle = "#369";
+    x.fillRect(0, 0, c.width, c.height);
+    const blob = await new Promise<Blob>((resolve) => c.toBlob((b) => resolve(b!), "image/png"));
+    return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  });
+  await page.getByTestId("file-input").setInputFiles({ name: "screenshot.png", mimeType: "image/png", buffer: Buffer.from(data) });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("screenshot.png");
+  const help = page.getByTestId("screenshot-help");
+  await expect(help.getByRole("heading", { name: "這是圖片，影片的關鍵影格要有影片檔" })).toBeVisible();
+  await expect(help.getByRole("listitem")).toHaveCount(3);
+  await expect(help.getByRole("link")).toHaveCount(0);
+  await help.getByRole("button", { name: "遮蔽這張截圖" }).click();
+  // 留在同一個檔案，直接打開遮蔽的編輯畫面
+  await expect(page.getByRole("heading", { level: 2, name: "遮蔽", exact: true })).toBeVisible();
+  await expect(help).toHaveCount(0);
+});
+
+test("從其他工具選圖片時沒有截圖的說明", async ({ page }) => {
+  await page.goto("./strip-metadata/");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await page.getByTestId("file-input").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("photo.png");
+  await expect(page.getByTestId("screenshot-help")).toHaveCount(0);
 });

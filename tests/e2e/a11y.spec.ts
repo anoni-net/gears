@@ -112,6 +112,13 @@ test("影片的關鍵影格挑完畫面之後沒有無障礙問題", async ({ pa
   expect(await audit(page)).toEqual([]);
 });
 
+test("影片的關鍵影格選了圖片時的說明沒有無障礙問題", async ({ page }) => {
+  await page.goto("./video-frames/");
+  await page.getByTestId("file-input").setInputFiles({ name: "screenshot.png", mimeType: "image/png", buffer: Buffer.from(qrPng(encodeQr("screenshot", "M"), 6)) });
+  await expect(page.getByTestId("screenshot-help")).toBeVisible();
+  expect(await audit(page)).toEqual([]);
+});
+
 test("查證的畫面沒有無障礙問題", async ({ page }) => {
   await page.goto("./verify/");
   await page.getByTestId("verify-input").setInputFiles([

@@ -9,6 +9,7 @@ import type { Box } from "../tools/redact/index.ts";
 import { callout } from "./callout.ts";
 import { FileEditorView } from "./registry.tsx";
 import { ScreenCheck } from "./ScreenCheck.tsx";
+import { ScreenshotHelp } from "./ScreenshotHelp.tsx";
 import { Icon, IconCircle } from "./Icon.tsx";
 import { TOOL_META } from "./tool-meta.ts";
 import { useObjectUrl } from "./hooks.ts";
@@ -647,6 +648,9 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
   // 遮蔽關掉時清掉，之後從工具列打開遮蔽不會再帶進來
   const [screenFound, setScreenFound] = useState<{ version: number; boxes: Box[]; maybe: Box[] } | null>(null);
   const canRedact = editorTools.some((tool) => tool.id === "redact" && tool.accepts(current.format));
+  // 影片的關鍵影格只收影片，從搜尋進來的人手上多半是截圖。選了圖片時把截圖的做法留在畫面上，
+  // 否則說明會跟著選檔前的畫面一起消失。從影片挑出來的影格也是圖片，不顯示
+  const screenshotHelp = preferred === "video-frames" && isImage && !editing && file.versions[0]!.tool !== "video-frames";
 
   // 哪一處發起的清除：工具列表與「接下來」是 tools，文件內容的選項是 content。「停止」只出現在發起的那一處
   const [running, setRunning] = useState<"tools" | "content" | null>(null);
@@ -698,7 +702,7 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
     // 版面：檔名與下載同一列，接著是檔案本身（預覽與處理紀錄），最後是找到的資訊與工具。寬螢幕上
     // 檔案本身在左欄、找到的資訊與工具在右欄，手機上排成一欄，順序一樣（styles.css）
     <section
-      class={`file${(isImage || media) && !wide ? " has-preview" : ""}`}
+      class={`file${(isImage || media) && !wide ? " has-preview" : ""}${screenshotHelp ? " has-help" : ""}`}
       aria-labelledby="file-title"
       ref={section}
     >
@@ -715,6 +719,8 @@ export function FileView({ file, others, index, busy, preferred, onOpenTool }: P
         {current.tool && !editing ? <Output version={current} name={outputName(file, index)} /> : null}
       </div>
       </Slot>
+
+      {screenshotHelp ? <ScreenshotHelp picked onRedact={canRedact ? () => setEditing("redact") : undefined} /> : null}
 
       {/* 左欄是檔案本身：現在的樣子，以及怎麼變成這樣。右欄是動作：找到的資訊與工具，或是打開的編輯畫面。
           處理紀錄放在預覽下面，看結果時順著讀到這一步做了什麼。只有原檔時也顯示，第一次處理之後，
