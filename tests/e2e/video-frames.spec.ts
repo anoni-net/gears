@@ -99,6 +99,8 @@ test("MediaRecorder 錄的 WebM（沒有索引，Firefox 跳轉不準，改成�
 });
 
 test("瀏覽器播放不了的檔案說明原因", async ({ page }) => {
+  // WebKit 偶爾不回報錯誤，openVideo 等滿 30 秒才說明，測試的上限要比它長（預設也是 30 秒）
+  test.setTimeout(60_000);
   await page.goto("./video-frames/");
   // 檔頭是 MP4、內容是亂碼
   const broken = Buffer.concat([Buffer.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0]), Buffer.alloc(4096, 7)]);
