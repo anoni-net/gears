@@ -169,6 +169,8 @@ export const en: Record<MessageKey, string> = {
   "meta.video-frames.description": "Pick clearly different frames from a video for a reverse image search. No upload needed. Only have a screenshot? Find the source in three steps.",
   "frames.shot.title": "Only have a screenshot, not the video?",
   "frames.shot.intro": "The tool below needs the video file. With just a screenshot, you can search with the image itself:",
+  "frames.shot.picked.title": "This is an image, and key frames need a video file",
+  "frames.shot.picked.intro": "This tool can only pick frames from a video. To find where the video came from, you can search with this screenshot:",
   "frames.shot.1": "Crop out the play button, progress bar and captions, so only the picture is left.",
   "frames.shot.2": "On your phone, open the Google app or Chrome, tap the camera icon in the search bar and pick the screenshot. Drag the box around something distinctive, such as a sign, a building or clothing. A smaller area gives more specific results.",
   "frames.shot.3": "In the results, look for pages on video or news sites and compare their dates. The earliest is likely the closest to the source. If nothing turns up, try another moment from the same video, or try Bing, Yandex or TinEye.",

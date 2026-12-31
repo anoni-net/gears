@@ -1100,6 +1100,15 @@ h4 {
       "main panel";
   }
 
+  /* 影片的關鍵影格選了圖片時的說明（src/ui/ScreenshotHelp.tsx），跨兩欄放在檔名下面 */
+  .file.has-preview.has-help {
+    grid-template-areas:
+      "head head"
+      "help help"
+      "main panel";
+  }
+
+  .file.has-preview > .file-help { grid-area: help; }
   .file.has-preview > .file-head { grid-area: head; }
   .file.has-preview > .file-main { grid-area: main; }
   .file.has-preview > .panel,

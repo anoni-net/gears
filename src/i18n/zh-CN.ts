@@ -170,6 +170,8 @@ export const zhCN: Record<MessageKey, string> = {
   "meta.video-frames.description": "手边有视频时，自动挑出画面不同的几帧拿去以图搜图，文件不用上传。只有一张截图时，照着三个步骤找出视频原本的出处。",
   "frames.shot.title": "只有截图，没有视频文件？",
   "frames.shot.intro": "下面的工具要先有视频文件。手边只有一张截图时，可以直接用截图去搜：",
+  "frames.shot.picked.title": "这是图片，视频的关键帧要有视频文件",
+  "frames.shot.picked.intro": "这里只能从视频挑出画面。想用这张截图找出视频原本的出处，可以直接拿截图去搜：",
   "frames.shot.1": "先裁掉播放按钮、进度条与字幕，只留下视频的画面。",
   "frames.shot.2": "用手机打开 Google App 或 Chrome，点搜索栏里的相机图标，选这张截图，再拖动选框，圈出招牌、建筑、人物服装这类有特色的部分。圈得小一点，结果会更准。",
   "frames.shot.3": "从结果里找视频网站或新闻网站的页面，比较发布的日期，越早的越接近原本的出处。找不到时，换同一段视频的另一个画面，或换 Bing、Yandex、TinEye 再试一次。",
